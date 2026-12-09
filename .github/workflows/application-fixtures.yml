@@ -1,0 +1,38 @@
+name: Collect application compatibility fixtures
+on:
+  push:
+    branches: [test/application-compatibility]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: native
+      - uses: actions/checkout@v6
+        with:
+          repository: TheRainbowPhoenix/MiscPythonExtra
+          ref: master
+          path: misc
+      - uses: actions/checkout@v6
+        with:
+          repository: TheRainbowPhoenix/CPyVid
+          ref: master
+          path: video
+      - name: Fetch released sample movies
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p release
+          gh release download 0.0.1 -R TheRainbowPhoenix/CPyVid -p '*.gmpak' -p '*.py' -D release
+      - name: Record source revisions and package
+        run: |
+          for x in native misc video; do git -C "$x" rev-parse HEAD; done > revisions.txt
+          tar --exclude=.git -czf application-fixtures.tar.gz native misc video release revisions.txt
+      - uses: actions/upload-artifact@v6
+        with:
+          name: application-fixtures
+          path: application-fixtures.tar.gz

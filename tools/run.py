@@ -14,6 +14,7 @@ def main():
     p.add_argument("--qemu",type=Path,required=True)
     p.add_argument("--kernel",type=Path,required=True)
     p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--machine",default="classpad,vram=0x0c000000")
     p.add_argument("--timeout",type=float,default=25)
     p.add_argument("--expect",default="hello.py")
     p.add_argument("--expect-nested",default="apps/nested.py")
@@ -22,7 +23,7 @@ def main():
     out=a.out.resolve();out.mkdir(parents=True,exist_ok=False)
     sock=out/"qmp.sock"
     serial=out/"serial.log"
-    command=[str(a.qemu.resolve()),"-M","exword","-kernel",str(a.kernel.resolve()),
+    command=[str(a.qemu.resolve()),"-M",a.machine,"-kernel",str(a.kernel.resolve()),
              "-display","none","-monitor","none","-serial","file:"+str(serial),
              "-qmp","unix:"+str(sock)+",server=on,wait=off","-no-reboot",
              "-d","guest_errors,unimp","-D",str(out/"qemu.log")]

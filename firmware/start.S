@@ -20,7 +20,7 @@ _start:
     bra 3b
     nop
 .align 2
-.Lstack: .long 0x8cfffff0
+.Lstack: .long 0x8cfcfff0 /* below HH3 firmware; not in gint's VBR */
 .Lbss: .long __bss_start
 .Lend: .long __bss_end
 .Lvbr: .long vectors
@@ -53,7 +53,7 @@ fault:
     bra 4b
     nop
 .align 2
-.Lfstack: .long 0x8cfff000
+.Lfstack: .long 0x8cfbfff0 /* separate emergency stack */
 .Levt: .long 0xff000024
 .Ltea: .long 0xff00000c
 .Lfault: .long firmware_fault

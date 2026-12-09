@@ -12,32 +12,76 @@ void *memset(void*d,int c,size_t n){return zero(d,c,n);}
 static unsigned slen(const char*s){unsigned n=0;while(s[n])n++;return n;}
 static int eq(const char*a,const char*b){while(*a&&*a==*b){a++;b++;}return *a==*b;}
 static int prefix(const char*a,const char*b){while(*b)if(*a++!=*b++)return 0;return 1;}
-struct block {uint32_t size;struct block *next;};
+/* ClassPad malloc ABI: a 4-byte PAYLOAD size immediately before the
+ * returned pointer. Only FREE blocks overlay the first payload word with
+ * a next pointer. gint's HH3 realloc directly reads that size word and may
+ * return a split tail via Mem_Free, so an 8-byte private header is wrong. */
+struct block { uint32_t size; struct block *next; };
 static struct block *free_head;
-struct block **free_list_head=&free_head;
-void init_heap(void){free_head=(void*)HEAP_START;free_head->size=HEAP_END-HEAP_START;free_head->next=0;}
-void *os_malloc(size_t n){
-    if(n>HEAP_END-HEAP_START-16)return 0;
-    n=(n+15u)&~7u;if(n<16)n=16;
-    struct block **link=&free_head;
-    while(*link){struct block *b=*link;
-        if(b->size>=n){
-            if(b->size-n>=16){struct block *next=(void*)((uint8_t*)b+n);next->size=b->size-n;next->next=b->next;*link=next;b->size=n;}
-            else *link=b->next;
-            b->next=0;return b+1;
-        }link=&b->next;
-    }serial("PE: OOM\n");return 0;
+struct block **free_list_head = &free_head;
+static uintptr_t block_end(const struct block *b) {
+    return (uintptr_t)b + 4u + b->size;
 }
-void os_free(void *p){
-    if(!p)return;
-    struct block *b=(struct block*)p-1;
-    if((uintptr_t)b<HEAP_START||(uintptr_t)b>=HEAP_END||b->size<16||b->size>HEAP_END-(uintptr_t)b){serial("PE: invalid free\n");halt();}
-    struct block **link=&free_head,*prev=0;
-    while(*link&&(uintptr_t)*link<(uintptr_t)b){prev=*link;link=&prev->next;}
-    if((*link&&(uintptr_t)b+b->size>(uintptr_t)*link)||(prev&&(uintptr_t)prev+prev->size>(uintptr_t)b)){serial("PE: overlapping free\n");halt();}
-    b->next=*link;*link=b;
-    if(b->next&&(uint8_t*)b+b->size==(uint8_t*)b->next){b->size+=b->next->size;b->next=b->next->next;}
-    if(prev&&(uint8_t*)prev+prev->size==(uint8_t*)b){prev->size+=b->size;prev->next=b->next;}
+void init_heap(void) {
+    free_head = (void *)HEAP_START;
+    free_head->size = HEAP_END - HEAP_START - 4u;
+    free_head->next = 0;
+}
+void *os_malloc(size_t n) {
+    if (!n || n > HEAP_END - HEAP_START - 4u) return 0;
+    n = (n + 3u) & ~3u;
+    struct block **link = &free_head;
+    while (*link) {
+        struct block *b = *link;
+        if (b->size >= n) {
+            uint32_t remaining = b->size - n;
+            if (remaining >= 8u) {
+                /* Match the original allocator: split from the high end. */
+                b->size = remaining - 4u;
+                b = (void *)block_end(b);
+                b->size = n;
+            } else {
+                *link = b->next;
+            }
+            return (uint8_t *)b + 4u;
+        }
+        link = &b->next;
+    }
+    serial("PE: OOM\n");
+    return 0;
+}
+void os_free(void *p) {
+    if (!p) return;
+    uintptr_t addr = (uintptr_t)p;
+    if ((addr & 3u) || addr < HEAP_START + 4u || addr >= HEAP_END) {
+        serial("PE: invalid free pointer\n");
+        halt();
+    }
+    struct block *b = (void *)(addr - 4u);
+    if (b->size < 4u || (b->size & 3u) || b->size > HEAP_END - addr) {
+        serial("PE: invalid free size\n");
+        halt();
+    }
+    struct block **link = &free_head, *prev = 0;
+    while (*link && (uintptr_t)*link < (uintptr_t)b) {
+        prev = *link;
+        link = &prev->next;
+    }
+    if ((*link && block_end(b) > (uintptr_t)*link) ||
+        (prev && block_end(prev) > (uintptr_t)b)) {
+        serial("PE: overlapping free\n");
+        halt();
+    }
+    b->next = *link;
+    *link = b;
+    if (b->next && block_end(b) == (uintptr_t)b->next) {
+        b->size += 4u + b->next->size;
+        b->next = b->next->next;
+    }
+    if (prev && block_end(prev) == (uintptr_t)b) {
+        prev->size += 4u + b->size;
+        prev->next = b->next;
+    }
 }
 void *os_sbrk(long n){(void)n;return (void*)-1;}
 int os_sbrk_mode(int n){(void)n;return 1;}
@@ -72,7 +116,9 @@ int os_read(int n,void *buf,int count){
     if(n<3||n>=32||!fd[n].e)return -18;if(count<0)return -2;
     const struct fs_entry*e=fd[n].e;
     if((unsigned)count>e->size-fd[n].pos)count=e->size-fd[n].pos;
-    copy(buf,(void*)(FS_ADDR+e->offset+fd[n].pos),count);fd[n].pos+=count;return count;
+    copy(buf,(void*)(FS_ADDR+e->offset+fd[n].pos),count);fd[n].pos+=count;
+    serial("PE: File_Read "); serial(e->path); serial(" bytes="); hex(count); serial("\n");
+    return count;
 }
 int os_lseek(int n,int off,int whence){
     if(n<3||n>=32||!fd[n].e)return -18;
@@ -140,4 +186,9 @@ uint16_t*os_vram(void){return (uint16_t*)VRAM;}
 void os_lcd_size(unsigned*w,unsigned*h){*w=WIDTH;*h=HEIGHT;}
 void os_lcd_clear(void){for(unsigned i=0;i<WIDTH*HEIGHT;i++)VRAM[i]=0xffff;}
 void os_lcd_refresh(void){serial("PE: LCD_Refresh\n");}
-int os_no_key(void){return 0;}
+int os_any_key(void) {
+    volatile uint16_t *matrix = (volatile uint16_t *)0xa44b0000u;
+    for (unsigned i = 0; i < 6; i++)
+        if (matrix[i]) return 1;
+    return 0;
+}

@@ -5,7 +5,7 @@ extern int os_open(const char*,int),os_close(int),os_read(int,void*,int),os_lsee
            os_stat(const char*,struct file_stat*),os_fstat(int,struct file_stat*),
            os_getaddr(int,int,const void**),os_readonly(void),os_flush(int),
            os_findfirst(const uint16_t*,int*,uint16_t*,struct find_info*),
-           os_findnext(int,uint16_t*,struct find_info*),os_findclose(int),os_no_key(void);
+           os_findnext(int,uint16_t*,struct find_info*),os_findclose(int),os_any_key(void);
 extern struct block **free_list_head;
 extern uint16_t *os_vram(void);
 extern void os_lcd_size(unsigned*,unsigned*),os_lcd_clear(void),os_lcd_refresh(void);
@@ -34,7 +34,7 @@ static void init_symbols(void){
     SYM("File_Write",os_readonly);SYM("File_Remove",os_readonly);SYM("File_Mkdir",os_readonly);SYM("File_Rename",os_readonly);
     SYM("File_Flush",os_flush);SYM("File_FindFirst",os_findfirst);SYM("File_FindNext",os_findnext);SYM("File_FindClose",os_findclose);
     SYM("LCD_GetVRAMAddress",os_vram);SYM("LCD_GetSize",os_lcd_size);SYM("LCD_ClearScreen",os_lcd_clear);
-    SYM("LCD_Refresh",os_lcd_refresh);SYM("Input_IsAnyKeyDown",os_no_key);
+    SYM("LCD_Refresh",os_lcd_refresh);SYM("Input_IsAnyKeyDown",os_any_key);
     hexstr(env_table+17,(uintptr_t)symbols);hexstr(env_len+21,used);
 }
 void firmware_fault(uint32_t spc,uint32_t ssr,uint32_t evt,uint32_t tea){
@@ -46,8 +46,20 @@ void firmware_main(void){
     if(boot->magic!=0x50454254u||boot->entry<0x8c052800u||boot->entry>=0x8c200000u||(boot->entry&1)){serial("PE: invalid entry\n");halt();}
     init_heap();init_fs();init_symbols();os_lcd_clear();
     void *a=os_malloc(4096),*b=os_malloc(4*1024*1024);
-    if(!a||!b){serial("PE: allocator check failed\n");halt();}os_free(b);os_free(a);
+    if(!a||!b||((uint32_t*)a)[-1]<4096||((uint32_t*)b)[-1]<4*1024*1024){
+        serial("PE: allocator ABI check failed\n");halt();
+    }
+    os_free(b);os_free(a);
+    serial("PE: allocator ABI OK\n");
     serial("PE: ABI_READY entry=");hex(boot->entry);serial("\n");
+    /* Direct boot starts with IMASK=15; a normal OS-to-HH3 call does not.
+     * gint saves and restores IMASK around driver initialization, so leave
+     * it unmasked before entering the application. The board powers up with
+     * interrupt priorities zero and gint installs its own vectors. */
+    uint32_t sr;
+    __asm__ volatile("stc sr,%0" : "=r"(sr));
+    sr &= ~0xf0u;
+    __asm__ volatile("ldc %0,sr" : : "r"(sr) : "memory");
     int rc=((int(*)(int,char**,char**))(uintptr_t)boot->entry)(1,argv,env);
     serial("PE: APP_RETURN ");hex(rc);serial("\n");halt();
 }

@@ -2,6 +2,8 @@
 """Launch real ExQlem, capture serial/QMP evidence, fail unless guest lists fixture."""
 import argparse
 import json
+import hashlib
+import struct
 from pathlib import Path
 import socket
 import subprocess
@@ -14,6 +16,8 @@ def main():
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--timeout",type=float,default=25)
     p.add_argument("--expect",default="hello.py")
+    p.add_argument("--expect-nested",default="apps/nested.py")
+    p.add_argument("--expect-size",type=int,default=47)
     a=p.parse_args()
     out=a.out.resolve();out.mkdir(parents=True,exist_ok=False)
     sock=out/"qmp.sock"
@@ -23,6 +27,9 @@ def main():
              "-qmp","unix:"+str(sock)+",server=on,wait=off","-no-reboot",
              "-d","guest_errors,unimp","-D",str(out/"qemu.log")]
     status="not_started";log="";qmp_errors=[]
+    def complete(log):
+        exact="PE: File_FindFirst \\fls0\\"+a.expect+"\nPE: File_FindEntry "+a.expect+"\nPE: File_FindSize "+f"{a.expect_size:08x}"+"\nPE: File_FindClose"
+        return ("PE: File_FindEntry "+a.expect_nested+"\n" in log and exact in log and "PE: FAULT" not in log)
     with (out/"stderr.log").open("wb") as err:
         proc=subprocess.Popen(command,stdout=err,stderr=err)
         try:
@@ -30,11 +37,11 @@ def main():
             while time.monotonic()<deadline and proc.poll() is None:
                 log=serial.read_text(errors="replace") if serial.exists() else ""
                 if "PE: FAULT" in log or "PE: APP_RETURN" in log or "PE: invalid" in log:break
-                if "PE: File_FindEntry "+a.expect in log and "PE: File_FindClose" in log:
+                if complete(log):
                     time.sleep(.5);break
                 time.sleep(.1)
             log=serial.read_text(errors="replace") if serial.exists() else ""
-            status="listed" if ("PE: File_FindEntry "+a.expect in log and "PE: File_FindClose" in log and "PE: FAULT" not in log) else "booted" if "PE: ABI_READY" in log else "failed"
+            status="listed" if complete(log) else "booted" if "PE: ABI_READY" in log else "failed"
             if proc.poll() is None and sock.exists():
                 try:
                     with socket.socket(socket.AF_UNIX) as s:
@@ -58,8 +65,22 @@ def main():
                 proc.terminate()
                 try:proc.wait(timeout=3)
                 except subprocess.TimeoutExpired:proc.kill();proc.wait()
-    report={"status":status,"boot": "PE: BOOT SH4BE" in log,"abi_ready":"PE: ABI_READY" in log,
-            "listed_fixture":status=="listed","serial":log,"qmp_errors":qmp_errors,"command":command}
+    # Raw VRAM is the actual ClassPad-shaped framebuffer, not the EX-word LCD.
+    vram=out/"vram.rgb565be"
+    frame={}
+    if vram.is_file():
+        data=vram.read_bytes()
+        if len(data)==320*528*2:
+            colors=set()
+            rgb=bytearray()
+            for (p,) in struct.iter_unpack(">H",data):
+                colors.add(p)
+                rgb.extend(((p>>11)*255//31,((p>>5)&63)*255//63,(p&31)*255//31))
+            (out/"vram.ppm").write_bytes(b"P6\n320 528\n255\n"+rgb)
+            frame={"sha256":hashlib.sha256(data).hexdigest(),"colors":len(colors),"bytes":len(data)}
+    if status=="listed" and frame.get("colors",0)<2:status="missing_menu_pixels"
+    report={"framebuffer":frame,"status":status,"boot": "PE: BOOT SH4BE" in log,"abi_ready":"PE: ABI_READY" in log,
+            "listed_fixture":complete(log),"serial":log,"qmp_errors":qmp_errors,"command":command}
     (out/"report.json").write_text(json.dumps(report,indent=2)+"\n")
     print(json.dumps(report,indent=2))
     return 0 if status=="listed" else 1

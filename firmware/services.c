@@ -44,7 +44,7 @@ int os_sbrk_mode(int n){(void)n;return 1;}
 static const struct fs_header *fs=(const void*)FS_ADDR;
 static const struct fs_entry *entries=(const void*)(FS_ADDR+sizeof(struct fs_header));
 static struct {const struct fs_entry *e;unsigned pos;} fd[32];
-static struct {unsigned active,index;char dir[128];} find[8];
+static struct {unsigned active,index;char dir[128],pattern[128];} find[8];
 void init_fs(void){
     if(fs->magic!=0x50454653u||fs->size>FS_LIMIT-FS_ADDR||fs->size<sizeof(*fs)||fs->count>(fs->size-sizeof(*fs))/sizeof(*entries)){serial("PE: invalid filesystem\n");halt();}
 }
@@ -94,16 +94,29 @@ int os_getaddr(int n,int off,const void**addr){
 }
 int os_readonly(void){serial("PE: read-only filesystem operation denied\n");return -5;}
 int os_flush(int n){return n>=3&&n<32&&fd[n].e?0:-18;}
+/* Iterative wildcard matching, no recursion; *.* is Casio's all-files alias. */
+static int match(const char *s,const char *p){
+    if(eq(p,"*.*"))return 1;
+    const char *star=0,*retry=0;
+    while(*s){
+        if(*p=='?'||*p==*s){s++;p++;}
+        else if(*p=='*'){star=p++;retry=s;}
+        else if(star){p=star+1;s=++retry;}
+        else return 0;
+    }
+    while(*p=='*')p++;
+    return !*p;
+}
 static int next_entry(int h,uint16_t *name,struct find_info *info){
     if(h<1||h>8||!find[h-1].active)return -2;
     unsigned d=slen(find[h-1].dir);
     while(find[h-1].index<fs->count){
         const struct fs_entry*e=entries+find[h-1].index++;const char *s=e->path;
         if(d){if(!prefix(s,find[h-1].dir)||s[d]!='/')continue;s+=d+1;}
-        if(!*s)continue;const char*t=s;while(*t&&*t!='/')t++;if(*t)continue;
+        if(!*s)continue;const char*t=s;while(*t&&*t!='/')t++;if(*t||!match(s,find[h-1].pattern))continue;
         zero(info,0,sizeof(*info));info->length=20;info->type=e->directory?5:1;info->size=e->size;
         unsigned i=0;while(s[i]){name[i]=(uint8_t)s[i];i++;}name[i]=0;
-        serial("PE: File_FindEntry ");serial(e->path);serial("\n");return 0;
+        serial("PE: File_FindEntry ");serial(e->path);serial("\n");serial("PE: File_FindSize ");hex(e->size);serial("\n");return 0;
     }serial("PE: File_FindEnd\n");return -16;
 }
 int os_findfirst(const uint16_t *pattern,int *handle,uint16_t*name,struct find_info*info){
@@ -111,8 +124,11 @@ int os_findfirst(const uint16_t *pattern,int *handle,uint16_t*name,struct find_i
     for(;i<127&&pattern[i];i++){if(pattern[i]>127)return -2;p[i]=(char)pattern[i];}
     if(pattern[i])return -2;p[i]=0;serial("PE: File_FindFirst ");serial(p);serial("\n");
     if(normalize(p,norm))return -2;unsigned len=slen(norm);
-    while(len&&norm[len-1]!='/')len--;if(len)len--;norm[len]=0;
-    for(i=0;i<8;i++)if(!find[i].active){find[i].active=1;find[i].index=0;copy(find[i].dir,norm,slen(norm)+1);*handle=i+1;
+    while(len&&norm[len-1]!='/')len--;
+    char pattern_copy[128];copy(pattern_copy,norm+len,slen(norm+len)+1);
+    if(len)len--;
+    norm[len]=0;
+    for(i=0;i<8;i++)if(!find[i].active){find[i].active=1;find[i].index=0;copy(find[i].dir,norm,slen(norm)+1);copy(find[i].pattern,pattern_copy,slen(pattern_copy)+1);*handle=i+1;
         int rc=next_entry(*handle,name,info);if(rc<0)find[i].active=0;return rc;}return -30;
 }
 int os_findnext(int h,uint16_t *name,struct find_info *info){return next_entry(h,name,info);}

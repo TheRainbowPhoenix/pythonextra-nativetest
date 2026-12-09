@@ -77,14 +77,12 @@ def matches(path):
     if len(data) != 320 * 528 * 3:
         return False
 
-    def pixel(x, y):
-        i = (y * 320 + x) * 3
-        return tuple(data[i:i+3])
-
-    return (all(pixel(x, y) == (255, 0, 255)
-                for x, y in ((9, 9), (20, 20), (30, 30))) and
-            all(pixel(x, y) == (0, 255, 255)
-                for x, y in ((0, 0), (40, 40), (319, 527))))
+    cyan = bytes((0, 255, 255))
+    magenta = bytes((255, 0, 255))
+    full = cyan * 320
+    marked = cyan * 8 + magenta * 24 + cyan * 288
+    expected = full * 8 + marked * 24 + full * (528 - 32)
+    return data == expected
 
 
 def main():
@@ -193,7 +191,7 @@ def main():
     report["serial"] = serial.read_text(errors="replace") if serial.exists() else ""
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
-    return 0 if report["status"] == "executed" and report["opened_fixture"] else 1
+    return 0 if report["status"] == "executed" and report["opened_fixture"] and not args.unmask_interrupts else 1
 
 
 if __name__ == "__main__":

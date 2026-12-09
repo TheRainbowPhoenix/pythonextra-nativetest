@@ -11,7 +11,7 @@ IDENT=b"\x7fELF\x01\x02\x01"+b"\0"*9
 BOOT=0x8cfc0000
 FW=0x8cfd0000
 FS=0x82000000
-FS_LIMIT=0x83000000
+FS_LIMIT=0x83821000
 APP_LIMIT=0x8c200000
 def parse_elf(path,lo,hi):
     raw=Path(path).read_bytes()
@@ -44,7 +44,7 @@ def filesystem(root):
             if p.stat().st_size>FS_LIMIT-FS:raise ValueError("oversized file")
             entries.append((name,0,p.read_bytes()))
         else:raise ValueError("not a regular file")
-        if sum(140+len(item[2]) for item in entries)>FS_LIMIT-FS-12:raise ValueError("fixture filesystem exceeds 16 MiB")
+        if sum(140+len(item[2]) for item in entries)>FS_LIMIT-FS-12:raise ValueError(f"fixture filesystem exceeds {FS_LIMIT-FS:,} bytes")
     data=bytearray(12+140*len(entries))
     for i,(name,dir,raw) in enumerate(entries):
         offset=len(data)

@@ -1,0 +1,48 @@
+name: Rebuild HH3 with realloc regression fix
+on:
+  push:
+    branches: [test/application-compatibility]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: ghcr.io/therainbowphoenix/gint-docker@sha256:9f358bfc47ee95cfd8ee973aabdd641d995ca4bdd1324c92dc1bd87c78d8661e
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: TheRainbowPhoenix/PythonExtra
+          ref: 977edbfed53e80f50474320a1f05545bd6e14a6c
+          submodules: recursive
+      - name: Correct SDK gint realloc shrink
+        shell: bash
+        run: |
+          set -euxo pipefail
+          src=$(find /home/dev -type f -path '*/src/kernel/hhk3_start.c' -print -quit)
+          test -n "$src"
+          python3 - "$src" <<'PY'
+          import sys
+          from pathlib import Path
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          old = '*((size_t *)ptr + new_size / 4) = *old_size_ptr - new_size - sizeof(size_t);'
+          assert s.count(old) == 1
+          assert '*old_size_ptr = new_size;' not in s
+          p.write_text(s.replace(old, old + '\n\t*old_size_ptr = new_size;'))
+          PY
+          cd "$(dirname "$src")/../.."
+          git diff -- src/kernel/hhk3_start.c
+          fxsdk build-cp
+          fxsdk build-cp install
+      - name: Build original PythonExtra revision against corrected gint
+        working-directory: ports/fxcp
+        run: make -j2
+      - name: Publish corrected HH3
+        uses: actions/upload-artifact@v7
+        with:
+          name: PythonExtra-realloc-fixed.hh3
+          path: ports/fxcp/PythonExtra.hh3
+          if-no-files-found: error

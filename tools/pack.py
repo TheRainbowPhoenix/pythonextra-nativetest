@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Build a combined ELF without modifying a single HH3 payload byte."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import struct
+E=struct.Struct(">16sHHIIIIIHHHHHH")
+P=struct.Struct(">IIIIIIII")
+IDENT=b"\x7fELF\x01\x02\x01"+b"\0"*9
+BOOT=0x8cfc0000
+FW=0x8cfd0000
+FS=0x8c200000
+HEAP=0x8c280000
+def parse_elf(path,lo,hi):
+    raw=Path(path).read_bytes()
+    if len(raw)<E.size: raise ValueError("short ELF")
+    ident,typ,mach,ver,entry,phoff,_,flags,ehsize,phsize,phnum,*_=E.unpack_from(raw)
+    if ident[:7]!=IDENT[:7] or (typ,mach,ver,ehsize,phsize)!=(2,42,1,E.size,P.size):
+        raise ValueError("expected static big-endian ELF32 SH")
+    if not 0<phnum<=128 or phoff+phnum*P.size>len(raw): raise ValueError("invalid program table")
+    segments=[]
+    for i in range(phnum):
+        typ,off,vaddr,paddr,filesz,memsz,perm,align=P.unpack_from(raw,phoff+i*P.size)
+        if typ in (2,3):raise ValueError("dynamic/interpreted ELF unsupported")
+        if typ!=1 or not memsz:continue
+        if not lo<=vaddr<hi or memsz>hi-vaddr or filesz>memsz or off+filesz>len(raw) or perm&~7:
+            raise ValueError(f"invalid segment {vaddr:#x}")
+        segments.append((vaddr,raw[off:off+filesz],memsz,perm))
+    if entry&1 or not any(a<=entry<a+n and f&1 for a,b,n,f in segments):raise ValueError("entry outside executable segment")
+    return entry,flags,segments
+
+def filesystem(root):
+    root=Path(root)
+    if not root.is_dir() or root.is_symlink():raise ValueError("expected directory")
+    entries=[]
+    for p in sorted(root.rglob("*")):
+        if p.is_symlink():raise ValueError(f"no symlinks: {p}")
+        name=p.relative_to(root).as_posix().encode("ascii")
+        if len(name)>127 or any(len(part)>63 for part in name.split(b"/")):raise ValueError("name too long")
+        if p.is_dir():entries.append((name,1,b""))
+        elif p.is_file():
+            if p.stat().st_size>HEAP-FS:raise ValueError("oversized file")
+            entries.append((name,0,p.read_bytes()))
+        else:raise ValueError("not a regular file")
+        if sum(140+len(item[2]) for item in entries)>HEAP-FS-12:raise ValueError("fixture filesystem exceeds 512 KiB")
+    data=bytearray(12+140*len(entries))
+    for i,(name,dir,raw) in enumerate(entries):
+        offset=len(data)
+        struct.pack_into(">128sIII",data,12+i*140,name,dir,len(raw),offset)
+        data+=raw
+    struct.pack_into(">III",data,0,0x50454653,len(entries),len(data))
+    return bytes(data)
+
+def write_elf(path,entry,flags,segments):
+    segments=sorted(segments,key=lambda s:s[0])
+    for (a,_,n,_),(b,*_) in zip(segments,segments[1:]):
+        if a+n>b:raise ValueError(f"overlapping segments {a:#x}, {b:#x}")
+    header=E.pack(IDENT,2,42,1,entry,E.size,0,flags,E.size,P.size,len(segments),0,0,0)
+    out=bytearray(header+b"\0"*(len(segments)*P.size))
+    for i,(a,raw,n,f) in enumerate(segments):
+        out+=b"\0"*((-len(out))%4)
+        P.pack_into(out,E.size+i*P.size,1,len(out),a,a,len(raw),n,f,4)
+        out+=raw
+    Path(path).write_bytes(out)
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--firmware",required=True);p.add_argument("--hh3",required=True)
+    p.add_argument("--root",required=True);p.add_argument("--out",required=True)
+    a=p.parse_args()
+    entry,flags,app=parse_elf(a.hh3,0x8c052800,FS)
+    fw,_,firmware=parse_elf(a.firmware,FW,0x8cff0000)
+    fs=filesystem(a.root)
+    guard=b"2023.0209.1500\0";version=b"02.01.7002.0001\0"
+    extras=[(BOOT,struct.pack(">II",0x50454254,entry),8,6),
+            (FS,fs,len(fs),6),(0x814fffe0,guard,len(guard),4),
+            (0x80020020,version,len(version),4)]
+    write_elf(a.out,fw,flags,app+firmware+extras)
+    print(json.dumps({"hh3_sha256":hashlib.sha256(Path(a.hh3).read_bytes()).hexdigest(),
+        "entry":hex(entry),"firmware_entry":hex(fw),"filesystem_bytes":len(fs),
+        "app_segments":[{"address":hex(x),"file_bytes":len(b),"memory_bytes":n} for x,b,n,_ in app]},indent=2))
+if __name__=="__main__":main()

@@ -1,0 +1,1 @@
+Not a Python app; the real file selector should filter this out.

@@ -1,0 +1,53 @@
+#include "abi.h"
+extern void *os_sbrk(long);
+extern int os_sbrk_mode(int);
+extern int os_open(const char*,int),os_close(int),os_read(int,void*,int),os_lseek(int,int,int),
+           os_stat(const char*,struct file_stat*),os_fstat(int,struct file_stat*),
+           os_getaddr(int,int,const void**),os_readonly(void),os_flush(int),
+           os_findfirst(const uint16_t*,int*,uint16_t*,struct find_info*),
+           os_findnext(int,uint16_t*,struct find_info*),os_findclose(int),os_no_key(void);
+extern struct block **free_list_head;
+extern uint16_t *os_vram(void);
+extern void os_lcd_size(unsigned*,unsigned*),os_lcd_clear(void),os_lcd_refresh(void);
+static unsigned char symbols[4096];
+static unsigned used;
+static char env_table[]="HHK_SYMBOL_TABLE=00000000";
+static char env_len[]="HHK_SYMBOL_TABLE_LEN=00000000";
+static char *env[]={env_table,env_len,0};
+static char app_name[]="\\fls0\\PythonExtra.hh3";
+static char *argv[]={app_name,0};
+static void add(const char *name,uintptr_t address){
+    while(*name)symbols[used++]=(uint8_t)*name++;
+    symbols[used++]=0;
+    for(int s=24;s>=0;s-=8)symbols[used++]=(uint8_t)(address>>s);
+    if(used>sizeof(symbols)-128){serial("PE: symbol overflow\n");halt();}
+}
+static void hexstr(char *out,uint32_t x){for(int i=28;i>=0;i-=4)*out++="0123456789abcdef"[(x>>i)&15];}
+#define SYM(n,f) add(n,(uintptr_t)(f))
+static void init_symbols(void){
+    const char*guard=GUARD;while(*guard)symbols[used++]=(uint8_t)*guard++;symbols[used++]=0;
+    SYM("Mem_Malloc",os_malloc);SYM("Mem_Free",os_free);
+    SYM("Mem_Memcpy",copy);SYM("Mem_Memset",zero);SYM("Mem_Sbrk",os_sbrk);SYM("Mem_SbrkMode",os_sbrk_mode);
+    SYM("free_list_head",free_list_head);
+    SYM("File_Open",os_open);SYM("File_Close",os_close);SYM("File_Read",os_read);
+    SYM("File_Lseek",os_lseek);SYM("File_Stat",os_stat);SYM("File_Fstat",os_fstat);SYM("File_GetAddr",os_getaddr);
+    SYM("File_Write",os_readonly);SYM("File_Remove",os_readonly);SYM("File_Mkdir",os_readonly);SYM("File_Rename",os_readonly);
+    SYM("File_Flush",os_flush);SYM("File_FindFirst",os_findfirst);SYM("File_FindNext",os_findnext);SYM("File_FindClose",os_findclose);
+    SYM("LCD_GetVRAMAddress",os_vram);SYM("LCD_GetSize",os_lcd_size);SYM("LCD_ClearScreen",os_lcd_clear);
+    SYM("LCD_Refresh",os_lcd_refresh);SYM("Input_IsAnyKeyDown",os_no_key);
+    hexstr(env_table+17,(uintptr_t)symbols);hexstr(env_len+21,used);
+}
+void firmware_fault(uint32_t spc,uint32_t ssr,uint32_t evt,uint32_t tea){
+    serial("PE: FAULT spc=");hex(spc);serial(" ssr=");hex(ssr);serial(" expevt=");hex(evt);serial(" tea=");hex(tea);serial("\n");halt();
+}
+void firmware_main(void){
+    serial("PE: BOOT SH4BE\n");
+    const struct boot_info *boot=(const void*)BOOT_ADDR;
+    if(boot->magic!=0x50454254u||boot->entry<0x8c052800u||boot->entry>=0x8c200000u||(boot->entry&1)){serial("PE: invalid entry\n");halt();}
+    init_heap();init_fs();init_symbols();os_lcd_clear();
+    void *a=os_malloc(4096),*b=os_malloc(4*1024*1024);
+    if(!a||!b){serial("PE: allocator check failed\n");halt();}os_free(b);os_free(a);
+    serial("PE: ABI_READY entry=");hex(boot->entry);serial("\n");
+    int rc=((int(*)(int,char**,char**))(uintptr_t)boot->entry)(1,argv,env);
+    serial("PE: APP_RETURN ");hex(rc);serial("\n");halt();
+}

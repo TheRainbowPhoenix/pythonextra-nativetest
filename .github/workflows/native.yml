@@ -36,7 +36,7 @@ jobs:
         run: |
           sudo tar -czf sh-cross-tools.tar.gz -C / \
             $(find /usr/bin -maxdepth 1 -name 'sh4-linux-gnu-*' -printf 'usr/bin/%f ') \
-            usr/lib/gcc-cross/sh4-linux-gnu usr/sh4-linux-gnu
+            usr/lib/gcc-cross/sh4-linux-gnu usr/libexec/gcc-cross/sh4-linux-gnu usr/sh4-linux-gnu
       - name: Upload cross compiler
         uses: actions/upload-artifact@v6
         with:

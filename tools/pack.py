@@ -10,8 +10,9 @@ P=struct.Struct(">IIIIIIII")
 IDENT=b"\x7fELF\x01\x02\x01"+b"\0"*9
 BOOT=0x8cfc0000
 FW=0x8cfd0000
-FS=0x8c200000
-HEAP=0x8c280000
+FS=0x82000000
+FS_LIMIT=0x83000000
+APP_LIMIT=0x8c200000
 def parse_elf(path,lo,hi):
     raw=Path(path).read_bytes()
     if len(raw)<E.size: raise ValueError("short ELF")
@@ -40,10 +41,10 @@ def filesystem(root):
         if len(name)>127 or any(len(part)>63 for part in name.split(b"/")):raise ValueError("name too long")
         if p.is_dir():entries.append((name,1,b""))
         elif p.is_file():
-            if p.stat().st_size>HEAP-FS:raise ValueError("oversized file")
+            if p.stat().st_size>FS_LIMIT-FS:raise ValueError("oversized file")
             entries.append((name,0,p.read_bytes()))
         else:raise ValueError("not a regular file")
-        if sum(140+len(item[2]) for item in entries)>HEAP-FS-12:raise ValueError("fixture filesystem exceeds 512 KiB")
+        if sum(140+len(item[2]) for item in entries)>FS_LIMIT-FS-12:raise ValueError("fixture filesystem exceeds 16 MiB")
     data=bytearray(12+140*len(entries))
     for i,(name,dir,raw) in enumerate(entries):
         offset=len(data)
@@ -69,12 +70,12 @@ def main():
     p.add_argument("--firmware",required=True);p.add_argument("--hh3",required=True)
     p.add_argument("--root",required=True);p.add_argument("--out",required=True)
     a=p.parse_args()
-    entry,flags,app=parse_elf(a.hh3,0x8c052800,FS)
+    entry,flags,app=parse_elf(a.hh3,0x8c052800,APP_LIMIT)
     fw,_,firmware=parse_elf(a.firmware,FW,0x8cff0000)
     fs=filesystem(a.root)
     guard=b"2023.0209.1500\0";version=b"02.01.7002.0001\0"
     extras=[(BOOT,struct.pack(">II",0x50454254,entry),8,6),
-            (FS,fs,len(fs),6),(0x814fffe0,guard,len(guard),4),
+            (FS,fs,len(fs),4),(0x814fffe0,guard,len(guard),4),
             (0x80020020,version,len(version),4)]
     write_elf(a.out,fw,flags,app+firmware+extras)
     print(json.dumps({"hh3_sha256":hashlib.sha256(Path(a.hh3).read_bytes()).hexdigest(),

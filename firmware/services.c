@@ -294,7 +294,7 @@ static int next_entry(int h,uint16_t *name,struct find_info *info){
         if(!*s)continue;const char*t=s;while(*t&&*t!='/')t++;if(*t||!match(s,find[h-1].pattern))continue;
         zero(info,0,sizeof(*info));info->length=20;info->type=directory?5:1;info->size=size;
         unsigned i=0;while(s[i]){name[i]=(uint8_t)s[i];i++;}name[i]=0;
-        serial("PE: File_FindEntry ");serial(e->path);serial("\n");serial("PE: File_FindSize ");hex(size);serial("\n");return 0;
+        serial("PE: File_FindEntry ");serial(s);serial("\n");serial("PE: File_FindSize ");hex(size);serial("\n");return 0;
     }serial("PE: File_FindEnd\n");return -16;
 }
 int os_findfirst(const uint16_t *pattern,int *handle,uint16_t*name,struct find_info*info){

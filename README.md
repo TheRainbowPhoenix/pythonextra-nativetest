@@ -1,4 +1,4 @@
-# PythonExtra native test
+# Native ClassPad HH3 test OS (pythonextra-nativetest)
 
 Bare-metal **big-endian SH4/SH4AL-DSP**, not the host MicroPython simulator. The goal is to launch the unchanged PythonExtra.hh3 under ExQlem and validate the real application file-selector startup, with serial evidence and VRAM/register dumps. No proprietary OS ROM required.
 
@@ -47,3 +47,17 @@ The synthetic allocator now implements the four-byte payload-size header expecte
 `tools/run.py` verifies the file selector using the ClassPad machine. `tools/execute.py` tests the real HH3 importing `fixtures/execute/hello.py` by checking a file open and comparing all 168,960 guest-rendered pixels against the expected pattern. Print before drawing because shell output repaints the display. This is a separate stronger test; boot or enumeration alone is not execution. See the workflow evidence for results.
 
 Local validation with ExQlem build 48431887538 and firmware build 48432182242: unmodified HH3 opened and read the complete fixture, evaluated the arithmetic assertion, printed the greeting, and drew the exact 320×528 cyan/magenta pattern. No GDB guest-state edits were needed. The fixture loops intentionally to retain the screenshot. The filesystem is read-only and this is not a full ClassPad OS replacement.
+
+## Generic single-app tests
+
+PythonExtra remains a compatibility regression; the boot descriptor now supplies the original app filename to the HH3 entry ABI. No app is relinked, patched, or replaced by the launcher. An arbitrary static big-endian ClassPad HH3/ELF fitting the reserved app range can be packed:
+
+```sh
+make all
+python3 tools/pack.py --firmware build/firmware.elf --hh3 MyAddin.hh3 --root fixtures/root --out build/myaddin.elf
+python3 tools/app_run.py --qemu /path/to/qemu-system-sh4eb --kernel build/myaddin.elf --out build/myaddin --action wait:2 --action tap:100:200 --action wait:1 --require-screen-change
+```
+
+Omit --root for an empty fixture. The generic runner captures the serial stream, CPU registers, actual framebuffer and QMP input actions. Add --expect-log for required guest output and --expect-return 0 for an app that exits. A rendered screen alone is not proof of functionality; use app-specific assertions. The legacy PE: serial prefix is retained for existing scripts. No raw-flash/Fygue filesystem, writable storage, full OS task scheduler, or proprietary ROM is provided. Applications using direct hardware paths may uncover missing ExQlem peripherals or require additional OS services.
+
+The local reference OS identifies 02.01.7002 at binary offset 0x20020 and HHK guard at 0x14fffe0; the stub supplies synthetic strings and emulator-calibrated touch coefficients, not copied firmware. Do not commit the reference OS or firmware dumps.

@@ -14,7 +14,7 @@ static unsigned used;
 static char env_table[]="HHK_SYMBOL_TABLE=00000000";
 static char env_len[]="HHK_SYMBOL_TABLE_LEN=00000000";
 static char *env[]={env_table,env_len,0};
-static char app_name[]="\\fls0\\PythonExtra.hh3";
+static char app_name[128]="\\fls0\\PythonExtra.hh3"; /* legacy descriptor fallback */
 static char *argv[]={app_name,0};
 static void add(const char *name,uintptr_t address){
     while(*name)symbols[used++]=(uint8_t)*name++;
@@ -44,6 +44,14 @@ void firmware_main(void){
     serial("PE: BOOT SH4BE\n");
     const struct boot_info *boot=(const void*)BOOT_ADDR;
     if(boot->magic!=0x50454254u||boot->entry<0x8c052800u||boot->entry>=0x8c200000u||(boot->entry&1)){serial("PE: invalid entry\n");halt();}
+    if(boot->app_name[0]){
+        unsigned i=0;
+        while(i<sizeof(app_name)-1 && boot->app_name[i]){
+            app_name[i]=boot->app_name[i];i++;
+        }
+        app_name[i]=0;
+    }
+    serial("PE: APP_NAME ");serial(app_name);serial("\n");
     init_heap();init_fs();init_symbols();os_lcd_clear();
     void *a=os_malloc(4096),*b=os_malloc(4*1024*1024);
     if(!a||!b||((uint32_t*)a)[-1]<4096||((uint32_t*)b)[-1]<4*1024*1024){

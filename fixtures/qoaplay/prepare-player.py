@@ -14,6 +14,9 @@ change("CMakeLists.txt",[
     ("Gint::Gint LibProf::LibProf JustUI::JustUI","Gint::Gint JustUI::JustUI")])
 change("src/include/pcm.h",[
     ("#define PCM_DMACHANNEL                  1","#define PCM_DMACHANNEL                  2"),
+    # Four times the original refill margin (250 ms per half). This is a
+    # latency/memory trade-off for host-loaded native test playback.
+    ("#define FRACTION_SEC                    8","#define FRACTION_SEC                    2"),
     ("#define BUFFER_SIZE(SAMPLE_RATE)        (SAMPLE_RATE/FRACTION_SEC)","#define BUFFER_SIZE(SAMPLE_RATE)        ((SAMPLE_RATE/FRACTION_SEC)&~1u)")])
 change("src/pcm.c",[
     ("    PCMGenerate(ret, false);\n\n    SCIFCopyDMA(ret->front_buf, ret->front_buf_end - ret->front_buf, GINT_CALL(PCMEmpty, (void *) ret));","    /* Prime the entire buffer, including tray and initial filter state. */\n    PCMGenerate(ret, true);\n    PCMGenerate(ret, false);\n    /* The caller starts DMA exactly once via PCMPlay. */"),

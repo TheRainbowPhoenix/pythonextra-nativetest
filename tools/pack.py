@@ -32,6 +32,8 @@ def parse_elf(path,lo,hi):
     return entry,flags,segments
 
 def filesystem(root):
+    if root is None:
+        return struct.pack(">III",0x50454653,0,12)
     root=Path(root)
     if not root.is_dir() or root.is_symlink():raise ValueError("expected directory")
     entries=[]
@@ -68,13 +70,22 @@ def write_elf(path,entry,flags,segments):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--firmware",required=True);p.add_argument("--hh3",required=True)
-    p.add_argument("--root",required=True);p.add_argument("--out",required=True)
+    p.add_argument("--root",help="Optional read-only fixture directory")
+    p.add_argument("--app-name",help="Guest filename (default: HH3 basename)")
+    p.add_argument("--out",required=True)
     a=p.parse_args()
     entry,flags,app=parse_elf(a.hh3,0x8c052800,APP_LIMIT)
     fw,_,firmware=parse_elf(a.firmware,FW,0x8cff0000)
     fs=filesystem(a.root)
     guard=b"2023.0209.1500\0";version=b"02.01.7002.0001\0"
-    extras=[(BOOT,struct.pack(">II",0x50454254,entry),8,6),
+    name=a.app_name or Path(a.hh3).name
+    if not name.lower().endswith(".hh3"):name+=".hh3"
+    if not name or any(c in name for c in "/\\\0:") or any(ord(c)<32 or ord(c)>126 for c in name):
+        raise ValueError("app name must be an ASCII filename")
+    guest_name=("\\fls0\\"+name).encode("ascii")
+    if len(guest_name)>=128:raise ValueError("app name too long")
+    boot=struct.pack(">II128s",0x50454254,entry,guest_name)
+    extras=[(BOOT,boot,len(boot),6),
             (FS,fs,len(fs),4),(0x814fffe0,guard,len(guard),4),
             (0x80020020,version,len(version),4),
             # OS 02.01.700 tells gint to read this ClassPad calibration table.
@@ -83,5 +94,6 @@ def main():
     write_elf(a.out,fw,flags,app+firmware+extras)
     print(json.dumps({"hh3_sha256":hashlib.sha256(Path(a.hh3).read_bytes()).hexdigest(),
         "entry":hex(entry),"firmware_entry":hex(fw),"filesystem_bytes":len(fs),
+        "guest_app_name":guest_name.decode("ascii"),
         "app_segments":[{"address":hex(x),"file_bytes":len(b),"memory_bytes":n} for x,b,n,_ in app]},indent=2))
 if __name__=="__main__":main()

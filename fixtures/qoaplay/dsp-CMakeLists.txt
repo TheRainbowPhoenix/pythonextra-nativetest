@@ -1,0 +1,10 @@
+# DSP/codec-only regression, deliberately no SCIF/DMA or GUI substitution.
+cmake_minimum_required(VERSION 3.15)
+project(QOAPlayDSP LANGUAGES C ASM)
+include(GenerateHH3)
+find_package(Gint 2.9 REQUIRED)
+add_executable(qoaplay_dsp probe.c src/tc.S src/qoa.c)
+target_include_directories(qoaplay_dsp PRIVATE src/include src)
+target_compile_options(qoaplay_dsp PRIVATE -O2 -g -Wa,--dsp)
+target_link_libraries(qoaplay_dsp Gint::Gint m)
+generate_hh3(TARGET qoaplay_dsp OUTPUT "QOAPlayDSP.hh3")

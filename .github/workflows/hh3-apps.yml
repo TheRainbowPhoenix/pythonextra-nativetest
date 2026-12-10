@@ -1,0 +1,132 @@
+name: Build independent ClassPad HH3 applications
+on:
+  push:
+    branches: [main, test/qoaplay-usb]
+  pull_request:
+    branches: [feat/single-hh3-stub, main]
+    paths: ['fixtures/hh3-smoke/**', 'fixtures/qoaplay/**', '.github/workflows/hh3-apps.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [smoke, usb, qoaplay-dsp]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    container:
+      image: ghcr.io/therainbowphoenix/gint-docker@sha256:9f358bfc47ee95cfd8ee973aabdd641d995ca4bdd1324c92dc1bd87c78d8661e
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install current ClassPad gint
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git clone https://github.com/TheRainbowPhoenix/gint-exword.git /tmp/gint-native
+          cd /tmp/gint-native
+          git checkout b5dcf320f03890dbe4ed4b6b1e0872c36d167f7f
+          fxsdk build-cp
+          fxsdk build-cp install
+      - name: Fetch pinned application source
+        shell: bash
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          set -euxo pipefail
+          case "$APP" in
+            smoke) cp -r fixtures/hh3-smoke /tmp/app ;;
+            usb)
+              git clone https://github.com/TheRainbowPhoenix/USB_test.git /tmp/app
+              git -C /tmp/app checkout 92c2b099ae2da9c2a464c054393972dba58601fc
+              ;;
+            qoaplay|qoaplay-dsp)
+              git clone https://git.planet-casio.com/QBos07/QOAPlay.git /tmp/app
+              git -C /tmp/app checkout 7b139c92c0eb344375700f52bced96b4b1406027
+              ;;
+          esac
+      - name: Build ClassPad HH3 and collect ELF metadata
+        shell: bash
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          set -euxo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/dist/root"
+          cd /tmp/app
+          if [ "$APP" = qoaplay ]; then
+            # This revision declares LibProf but never includes or calls it.
+            # Remove only the unused build dependency; keep app code unchanged.
+            if grep -RE '(^|[^a-zA-Z])prof_|#include.*libprof' src; then exit 1; fi
+            sed -i '/find_package(LibProf /d; s/LibProf::LibProf //g' CMakeLists.txt
+            # Current gint does not expose the old DMARS struct member.
+            # Remove the obsolete struct-layout assertion, not DMA operations.
+            python3 - <<'PY'
+          from pathlib import Path
+          p = Path("src/main.c")
+          s = p.read_text()
+          old = "    if ((uintptr_t) (&SH7305_DMA.DMARS0.word) != 0xFE009000)\n        gint_panic((uintptr_t) &SH7305_DMA.DMARS0.word);\n"
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, ""))
+          PY
+            git diff -- CMakeLists.txt src/main.c > "$GITHUB_WORKSPACE/dist/SDK-compat.patch"
+          fi
+          if [ "$APP" = qoaplay-dsp ]; then
+            cp "$GITHUB_WORKSPACE/fixtures/qoaplay/dsp-CMakeLists.txt" CMakeLists.txt
+            cp "$GITHUB_WORKSPACE/fixtures/qoaplay/dsp-main.c" probe.c
+          fi
+          fxsdk build-cp
+          case "$APP" in
+            smoke) hh3=HH3Smoke.hh3; cp root/hello.txt "$GITHUB_WORKSPACE/dist/root/" ;;
+            usb) hh3=MyAddin.hh3 ;;
+            qoaplay|qoaplay-dsp)
+              if [ "$APP" = qoaplay ]; then hh3=QOAPlay.hh3; else hh3=QOAPlayDSP.hh3; fi
+              cc -O2 -I src/include "$GITHUB_WORKSPACE/fixtures/qoaplay/make-tone.c" src/qoa.c -lm -o /tmp/make-tone
+              /tmp/make-tone "$GITHUB_WORKSPACE/dist/root/tone.qoa"
+              ;;
+          esac
+          test -s "$hh3"
+          cp "$hh3" "$GITHUB_WORKSPACE/dist/"
+          sh-elf-readelf -h -l "$hh3" | tee "$GITHUB_WORKSPACE/dist/elf.txt"
+          case "$APP" in smoke) target=hh3smoke;; usb) target=myaddin;; qoaplay) target=qoaplay;; qoaplay-dsp) target=qoaplay_dsp;; esac
+          debug=$(find build-cp -type f -name "$target" -print -quit)
+          if [ -n "$debug" ]; then
+            cp "$debug" "$GITHUB_WORKSPACE/dist/debug.elf"
+            sh-elf-nm -n "$debug" > "$GITHUB_WORKSPACE/dist/symbols.txt"
+          fi
+          sha256sum "$hh3" > "$GITHUB_WORKSPACE/dist/SHA256SUMS"
+          if test -d .git; then git rev-parse HEAD > "$GITHUB_WORKSPACE/dist/SOURCE_COMMIT"; fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-hh3-${{ matrix.app }}
+          path: dist/
+          if-no-files-found: error
+  smoke-test:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-hh3-smoke
+          path: artifacts/smoke
+      - name: Build firmware and fetch known ExQlem
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-sh4-linux-gnu binutils-sh4-linux-gnu libslirp0 libjpeg-turbo8 libgtk-3-0t64 libepoxy0 libpixman-1-0
+          make all
+          gh run download 48456000141 -R TheRainbowPhoenix/ExQlem -n ExQlem-linux-x86_64 -D artifacts/exqlem
+          tar -xzf artifacts/exqlem/ExQlem-linux-x86_64.tar.gz -C artifacts/exqlem
+      - name: Execute the freshly built independent HH3
+        run: |
+          python3 tools/pack.py --firmware build/firmware.elf --hh3 artifacts/smoke/HH3Smoke.hh3 --root artifacts/smoke/root --out build/smoke.elf
+          python3 tools/app_run.py --qemu artifacts/exqlem/bin/qemu-system-sh4eb --kernel build/smoke.elf --out build/smoke-evidence --expect-log 'PE: APP_NAME' --expect-log 'PE: File_Read hello.txt bytes=00000005' --action key:ret --action wait:2 --expect-return 0
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: native-hh3-smoke-evidence
+          path: build/smoke-evidence/

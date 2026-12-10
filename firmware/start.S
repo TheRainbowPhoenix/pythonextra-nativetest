@@ -36,8 +36,29 @@ vectors:
     bra fault
     nop
 .space 0x1fc
-    bra fault
+    bra irq
     nop
+irq:
+    mov.l .Lintevt,r0
+    mov.l @r0,r0
+    mov.l .Lscifevt,r1
+    cmp/eq r1,r0
+    bf fault
+    sts.l pr,@-r15
+    sts.l mach,@-r15
+    sts.l macl,@-r15
+    mov.l .Lscifirq,r0
+    jsr @r0
+    nop
+    lds.l @r15+,macl
+    lds.l @r15+,mach
+    lds.l @r15+,pr
+    rte
+    nop
+.align 2
+.Lintevt: .long 0xff000028
+.Lscifevt: .long 0xc00
+.Lscifirq: .long os_serial_irq
 fault:
     mov.l .Lfstack,r15
     stc spc,r4

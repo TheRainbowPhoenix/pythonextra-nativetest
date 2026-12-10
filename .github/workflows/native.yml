@@ -6,7 +6,7 @@ on:
     inputs:
       exqlem_run:
         description: ExQlem Actions run containing Linux emulator
-        default: '48456000141'
+        default: '48583896237'
         required: true
 permissions:
   contents: read
@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     env:
-      EXQLEM_RUN: ${{ inputs.exqlem_run || '48456000141' }}
+      EXQLEM_RUN: ${{ inputs.exqlem_run || '48583896237' }}
     steps:
       - uses: actions/checkout@v6
       - name: Install native emulator and cross compiler dependencies

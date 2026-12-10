@@ -32,23 +32,24 @@ class ScifAudio {
         int f=Round(flf*2)<=2047?Round(flf*2)/2:Round(flf);
         return Round((32768.0*f*16/8)/(4*nbr*64));
     }
-    static void ValidateWav(byte[] b) {
+    static long ValidateWav(byte[] b) {
         if(b.Length<44 || b.Length>4*1024*1024 || Encoding.ASCII.GetString(b,0,4)!="RIFF" || Encoding.ASCII.GetString(b,8,4)!="WAVE")throw new Exception("Use PCM mono WAV, at most 4 MiB.");
-        bool fmt=false, data=false;
+        bool fmt=false; int rate=0,bits=0,dataBytes=0;
         for(int i=12;i+8<=b.Length;) {
             int n=BitConverter.ToInt32(b,i+4);
             if(n<0||n>b.Length-i-8)throw new Exception("Truncated WAV chunk.");
             string tag=Encoding.ASCII.GetString(b,i,4);
             if(tag=="fmt ") {
                 if(n<16||BitConverter.ToUInt16(b,i+8)!=1||BitConverter.ToUInt16(b,i+10)!=1)throw new Exception("Use uncompressed mono PCM WAV.");
-                int rate=BitConverter.ToInt32(b,i+12),bits=BitConverter.ToUInt16(b,i+22);
+                rate=BitConverter.ToInt32(b,i+12);bits=BitConverter.ToUInt16(b,i+22);
                 if(rate<4000||rate>48000||(bits!=8&&bits!=16))throw new Exception("WAV: 4–48 kHz, 8/16-bit mono only.");
                 fmt=true;
             }
-            if(tag=="data"&&n>0)data=true;
+            if(tag=="data"&&n>0){if(dataBytes!=0)throw new Exception("Multiple WAV data chunks.");dataBytes=n;}
             i+=8+n+(n&1);
         }
-        if(!fmt||!data)throw new Exception("Missing WAV format/data.");
+        if(!fmt||dataBytes==0||dataBytes%(bits/8)!=0)throw new Exception("Missing or invalid WAV format/data.");
+        return ((dataBytes/(bits/8))*28800L+rate-1)/rate;
     }
     static void Pack(string template,string dest,string name,byte[] media) {
         if(media.Length>25300992-152)throw new Exception("Media exceeds the fixture filesystem limit.");
@@ -212,7 +213,7 @@ class ScifAudio {
         }
         public void Dispose(){writer.Flush();stream.Position=4;writer.Write((uint)(bytes+36));stream.Position=40;writer.Write((uint)bytes);writer.Dispose();}
     }
-    static void DecodeStream(Stream input,string rawPath,string wavPath,bool lofi,int rate,bool live){
+    static long DecodeStream(Stream input,string rawPath,string wavPath,bool lofi,int rate,bool live,long target=0){
         var decoder=new Decoder(lofi);Speaker speaker=null;
         if(live)try{speaker=new Speaker(rate);}catch(Exception e){Console.WriteLine("Audio device unavailable; capturing WAV only: "+e.Message);}
         long total=0,samples=0;byte[] b=new byte[32768];short[] pcm=new short[4096+1];
@@ -220,7 +221,7 @@ class ScifAudio {
             using(var raw=rawPath==null?null:new FileStream(rawPath,FileMode.Create,FileAccess.Write,FileShare.Read))
             using(var wav=new Wav(wavPath,rate)){
                 int n;
-                while((n=input.Read(b,0,b.Length))>0){
+                while((n=input.Read(b,0,(int)Math.Min(b.Length,target>0?target-total:b.Length)))>0){
                     if(raw!=null)raw.Write(b,0,n);total+=n;
                     int count=decoder.Decode(b,n,pcm);samples+=count;wav.Add(pcm,count);
                     if(speaker!=null)try{speaker.Add(pcm,count);}catch(Exception e){Console.WriteLine("Playback disabled; capture continues: "+e.Message);speaker.Dispose();speaker=null;}
@@ -228,11 +229,13 @@ class ScifAudio {
                 if(speaker!=null)try{speaker.Finish();}catch(Exception e){Console.WriteLine(e.Message);}
             }
         }finally{if(speaker!=null)speaker.Dispose();Console.WriteLine("Captured "+total+" SCIF bytes; "+samples+" PCM samples.");}
+        return total;
     }
     static string Quote(string s){return "\""+s.Replace("\"","\\\"")+"\"";}
     static void Launch(string[] args){
         bool lofi=args[0]=="lofi";byte[] media=File.ReadAllBytes(args[3]);
-        int rate=lofi?28800:QoaRate(media);if(lofi)ValidateWav(media);
+        int rate=lofi?28800:QoaRate(media);long target=lofi?4096L+64L*ValidateWav(media):0;
+        bool buffered=lofi&&Array.IndexOf(args,"--live")<0;
         bool capture=Array.IndexOf(args,"--capture-only")>=0;
         bool normal=Array.IndexOf(args,"--normal-clock")>=0;
         bool deterministic=Array.IndexOf(args,"--deterministic")>=0;
@@ -242,7 +245,7 @@ class ScifAudio {
         Pack(args[2],boot,lofi?"tone.wav":"tone.qoa",media);
         Console.WriteLine("Native "+args[0]+"; PCM reconstruction rate "+rate+" Hz. Output: "+folder);
         Console.WriteLine(lofi?"In the ClassPad window, press EXE to start.":"Select tone.qoa with EXE, then dismiss the two clock/coefficient screens with EXE.");
-        Console.WriteLine("Close the QEMU window to finish and finalize the WAV.");
+        Console.WriteLine(lofi?"LoFi capture finalizes at the end of the track. Buffered playback is the default; --live is experimental.":"Close the QEMU window to finish and finalize the WAV.");
         var listener=new TcpListener(IPAddress.Loopback,0);listener.Start();
         int port=((IPEndPoint)listener.LocalEndpoint).Port;
         var si=new ProcessStartInfo(Path.GetFullPath(args[1]));
@@ -262,8 +265,14 @@ class ScifAudio {
                 Thread.Sleep(20);
             }
             client=listener.AcceptTcpClient();listener.Stop();
-            DecodeStream(client.GetStream(),raw,wav,lofi,rate,!capture);
-            p.WaitForExit(3000);
+            long received=DecodeStream(client.GetStream(),raw,wav,lofi,rate,!capture&&!buffered,target);
+            if(target>0&&received!=target)Console.WriteLine("Incomplete track: expected "+target+" SCIF bytes.");
+            if(buffered&&!capture&&received==target){
+                Console.WriteLine("Capture complete; playing reconstructed WAV.");
+                try{using(var player=new System.Media.SoundPlayer(wav))player.PlaySync();}catch(Exception e){Console.WriteLine("Open audio.wav manually: "+e.Message);}
+            }
+            Console.WriteLine("WAV: "+wav+". Close the emulator to exit.");
+            p.WaitForExit();
         }finally{
             if(client!=null)client.Close();listener.Stop();
             if(p!=null){if(!p.HasExited)p.Kill();p.Dispose();}

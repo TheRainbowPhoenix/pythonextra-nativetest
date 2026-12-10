@@ -1,0 +1,44 @@
+name: Export pinned ClassPad SDK for local native regressions
+on:
+  push:
+    branches: [test/scif-deep-sweep]
+    paths: ['.github/workflows/local-sdk.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: ghcr.io/therainbowphoenix/gint-docker@sha256:9f358bfc47ee95cfd8ee973aabdd641d995ca4bdd1324c92dc1bd87c78d8661e
+    steps:
+      - name: Export compiler, SDK and dependencies
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git clone https://github.com/TheRainbowPhoenix/gint-exword.git /tmp/gint-native
+          cd /tmp/gint-native
+          git checkout d91c0668f89cdffa2ce442b64e7c3be96bd5f495
+          fxsdk build-cp
+          fxsdk build-cp install
+          prefix=/home/dev/.local
+          mkdir -p "$GITHUB_WORKSPACE/export/runtime"
+          ls -la "$prefix"
+          sh-elf-gcc -print-search-dirs
+          # Include runtime libraries for host tools; retain toolchain relative paths.
+          find "$prefix" -type f -executable -print0 | while IFS= read -r -d '' bin; do
+            if file "$bin" | grep -q 'ELF.*x86-64'; then
+              ldd "$bin" 2>/dev/null | awk '/=> \/[^ ]+/{print $3}' | while read -r lib; do
+                case "$lib" in */libc.so.*|*/libm.so.*|*/libpthread.so.*|*/libdl.so.*|*/librt.so.*) ;; *) cp -L "$lib" "$GITHUB_WORKSPACE/export/runtime/" ;; esac
+              done
+            fi
+          done
+          tar -czf "$GITHUB_WORKSPACE/export/sdk.tar.gz" -C /home/dev .local
+          tar -czf "$GITHUB_WORKSPACE/export/runtime.tar.gz" -C "$GITHUB_WORKSPACE/export" runtime
+          rm -rf "$GITHUB_WORKSPACE/export/runtime"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: classpad-local-sdk
+          path: export/*.tar.gz
+          if-no-files-found: error

@@ -12,9 +12,9 @@
 
 #define NUM_SAMPLES 44100
 #define NUM_WORDS (NUM_SAMPLES * 2)
-volatile uint32_t dsp_words[NUM_WORDS];
-volatile uint16_t dsp_tray[NUM_SAMPLES];
-volatile int16_t decoded_samples[NUM_SAMPLES];
+volatile uint32_t *dsp_words;
+volatile uint16_t *dsp_tray;
+volatile int16_t *decoded_samples;
 volatile uint32_t dsp_final_state[3];
 volatile uint32_t dsp_done;
 
@@ -59,6 +59,11 @@ int main(void)
     if(!pcm || desc.channels!=1 || desc.samplerate!=22050 || desc.samples!=NUM_SAMPLES){
         free(pcm);return 6;
     }
+    dsp_words=malloc(NUM_WORDS*sizeof(*dsp_words));
+    dsp_tray=malloc(NUM_SAMPLES*sizeof(*dsp_tray));
+    decoded_samples=malloc(NUM_SAMPLES*sizeof(*decoded_samples));
+    if(!dsp_words || !dsp_tray || !decoded_samples)return 7;
+    /* Retain capture buffers until QMP retrieves them after return. */
     for(unsigned i=0;i<NUM_SAMPLES;i++)decoded_samples[i]=pcm[i];
     logtext("QOA: decoded 44100 mono samples\n");
     dclear(C_WHITE);

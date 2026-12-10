@@ -73,6 +73,7 @@ def main():
     p.add_argument("--root",help="Optional read-only fixture directory")
     p.add_argument("--app-name",help="Guest filename (default: HH3 basename)")
     p.add_argument("--out",required=True)
+    p.add_argument("--clock-profile",choices=["sh7305-58mhz"],help="Synthetic initialized SH7305 clock registers for clock-sensitive apps")
     a=p.parse_args()
     entry,flags,app=parse_elf(a.hh3,0x8c052800,APP_LIMIT)
     fw,_,firmware=parse_elf(a.firmware,FW,0x8cff0000)
@@ -91,6 +92,11 @@ def main():
             # OS 02.01.700 tells gint to read this ClassPad calibration table.
             # Values invert ExQlem's cp_touch_raw() conversion (x/y base, divisors).
             (0x8c1bea50,struct.pack(">IIII",0x1b8,0x104,0x9e5,0x660),16,4)]
+    if a.clock_profile:
+        # Synthetic CPG setup: PLL=16, FLL=450, Iphi=58.9824 MHz, Pphi=29.4912 MHz.
+        extras.extend([(0xa4150000,struct.pack(">I",0x0f011112),4,6),
+                       (0xa4150024,struct.pack(">I",0x5000),4,6),
+                       (0xa4150050,struct.pack(">I",0x4384),4,6)])
     write_elf(a.out,fw,flags,app+firmware+extras)
     print(json.dumps({"hh3_sha256":hashlib.sha256(Path(a.hh3).read_bytes()).hexdigest(),
         "entry":hex(entry),"firmware_entry":hex(fw),"filesystem_bytes":len(fs),

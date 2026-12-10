@@ -76,7 +76,10 @@ def main():
     guard=b"2023.0209.1500\0";version=b"02.01.7002.0001\0"
     extras=[(BOOT,struct.pack(">II",0x50454254,entry),8,6),
             (FS,fs,len(fs),4),(0x814fffe0,guard,len(guard),4),
-            (0x80020020,version,len(version),4)]
+            (0x80020020,version,len(version),4),
+            # OS 02.01.700 tells gint to read this ClassPad calibration table.
+            # Values invert ExQlem's cp_touch_raw() conversion (x/y base, divisors).
+            (0x8c1bea50,struct.pack(">IIII",0x1b8,0x104,0x9e5,0x660),16,4)]
     write_elf(a.out,fw,flags,app+firmware+extras)
     print(json.dumps({"hh3_sha256":hashlib.sha256(Path(a.hh3).read_bytes()).hexdigest(),
         "entry":hex(entry),"firmware_entry":hex(fw),"filesystem_bytes":len(fs),

@@ -18,9 +18,11 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-          & $csc /nologo /target:exe /platform:anycpu /optimize+ /out:dist/ScifAudio.exe tools/windows/ScifAudio.cs
+          $source = (Resolve-Path 'tools/windows/ScifAudio.cs').Path
+          $dest = Join-Path (Resolve-Path dist).Path 'ScifAudio.exe'
+          & $csc /nologo /target:exe /platform:anycpu /optimize+ "/out:$dest" "$source"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & dist/ScifAudio.exe --self-test
+          & $dest --self-test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v7
         with:

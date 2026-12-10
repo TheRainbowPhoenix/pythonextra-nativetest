@@ -9,3 +9,21 @@ USB_test source: https://github.com/TheRainbowPhoenix/USB_test/tree/92c2b099ae2d
 ## Separate codec/DSP fixture
 
 The full QOAPlay build needs a gint implementation of `dma_transfer_repeat`, `dma_transfer_stop` and `DMA_MODE_DMARS` not present in the pinned gint revision. The independent `qoaplay-dsp` matrix entry compiles the original `src/tc.S` and `src/qoa.c` unchanged into a real HH3. It decodes the generated tone, then accepts 1/2/3 for each kernel with the original DSR settings. It deliberately omits audio output. Require the serial `QOA: DSP returned` and app return zero before treating a kernel as executable; that alone does not establish numeric accuracy. The full player build remains a separate job and is not marked successful on SDK incompatibility.
+
+## Reproduce the QOA and USB regressions
+
+After downloading the native-hh3-qoaplay-dsp artifact, pack its HH3 with its root directory. Run each kernel independently using the generic runner, e.g.:
+
+```sh
+python3 tools/app_run.py --qemu "$QEMU" --kernel build/qoaplay-dsp.elf --out build/tc --expect-log 'QOA: decoded 44100 mono samples' --action key:1 --action wait:2 --expect-log 'QOA: DSP returned' --expect-return 0
+```
+
+Use key:2 for SigmaDelta and key:3 for SigmaDelta2. All three are expected to fail on ExQlem 3df08fe: PCOPY and MOVX.W are not implemented. Do not ignore these failures when validating a DSP implementation.
+
+For USB, pack MyAddin.hh3 from the native-hh3-usb artifact, then run:
+
+```sh
+python3 tools/usb_demo_run.py --qemu "$QEMU" --kernel build/usb.elf --symbols artifacts/usb/symbols.txt --out build/usb-evidence
+````
+
+The USB test uses the pinned app's actual touch layout and read-only guest memory inspection of its receive buffer. It asserts exact fxlink text packets (both async and sync), descriptor/configuration data, and the 64-byte host-to-guest read. ExQlem PR #5 corrects USB0 event 0xa20 and BRDY delivery. It is not a physical USB/libusb test.

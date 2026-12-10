@@ -59,7 +59,7 @@ jobs:
             # Remove only the unused build dependency; keep app code unchanged.
             if grep -RE '(^|[^a-zA-Z])prof_|#include.*libprof' src; then exit 1; fi
             sed -i '/find_package(LibProf /d; s/LibProf::LibProf //g' CMakeLists.txt
-            # Current gint owns DMARS register access in its DMA driver.
+            # Current gint does not expose the old DMARS struct member.
             # Remove the obsolete struct-layout assertion, not DMA operations.
             python3 - <<'PY'
           from pathlib import Path

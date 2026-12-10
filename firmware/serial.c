@@ -19,10 +19,16 @@
 #define IPR R16(0xa4080018u)
 #define IMR R8(0xa4080094u)
 #define IMCR R8(0xa40800d4u)
-#define RX_SIZE 4096u
-#define TX_SIZE 1024u
-enum { OK=0, NO_DATA=1, BUSY=2, NOT_READY=3, ALREADY=4, NOT_OPEN=5,
-       ERROR=9, BAD_ARG=0x12 };
+/* OS 02.01.7002 uses 10-bit RX and 8-bit TX indices, with one
+ * reserved slot to distinguish full from empty. */
+#define RX_SIZE 1024u
+#define TX_SIZE 256u
+#define RX_CAP (RX_SIZE-1)
+#define TX_CAP (TX_SIZE-1)
+/* Serial_Open on the actual ClassPad OS: 3 duplicate/open-not-ready,
+ * 4 invalid mode (the current SDK Comm_Status names disagree). */
+enum { OK=0, NO_DATA=1, BUSY=2, NOT_READY=3, ALREADY=3, NOT_OPEN=3,
+       ERROR=9, BAD_ARG=0x12, BAD_MODE=4 };
 static uint8_t rx[RX_SIZE], tx[TX_SIZE];
 static volatile unsigned rh, rn, th, tn, opened, use_irq, seven;
 static unsigned old_mask;
@@ -60,7 +66,7 @@ static void pump(void) {
     if(!opened) return;
     unsigned nr=FDR&31u;
     unsigned got=0,sent=0;
-    while(nr-- && rn<RX_SIZE) {
+    while(nr-- && rn<RX_CAP) {
         uint8_t b=RDR;
         rx[(rh+rn)&(RX_SIZE-1)]=seven?b&127:b;
         rn++;got++;
@@ -77,7 +83,7 @@ static void pump(void) {
     }
     uint16_t scr=0x30;
     if(use_irq) {
-        if(rn<RX_SIZE) scr|=0x40;
+        if(rn<RX_CAP) scr|=0x40;
         if(tn) scr|=0x80;
     }
     SCR=scr;
@@ -88,7 +94,7 @@ int os_serial_open(const uint8_t m[6]) {
     if(opened) { unlock(sr);return ALREADY; }
     static const uint32_t rates[]={300,1200,2400,4800,0,9600,19200,38400,57600,115200};
     if(!m || m[0] || m[5] || m[1]>=10 || !rates[m[1]] ||
-       m[2]>2 || m[3]>1 || m[4]>1) { unlock(sr);return BAD_ARG; }
+       m[2]>2 || m[3]>1 || m[4]>1) { unlock(sr);return BAD_MODE; }
     if(SCR&0x30) { unlock(sr);return NOT_READY; }
     uint32_t hz=peripheral_hz(),rate=rates[m[1]],best=~0u,brr=0,cks=0;
     for(unsigned i=0;i<4;i++) {
@@ -123,7 +129,7 @@ static int drain(void) {
     return ERROR;
 }
 int os_serial_close(int abort_pending) {
-    if(!opened) return NOT_OPEN;
+    if(!opened) return OK;
     int rc=abort_pending?OK:drain();
     uint32_t sr=lock();
     SCR=0;FCR=6;FCR=0;
@@ -145,6 +151,7 @@ int os_serial_read(void *out,uint16_t size,uint16_t *count) {
 int os_serial_readsingle(void *out) {uint16_t n;return os_serial_read(out,1,&n);}
 int os_serial_peek(uint16_t index,void *out) {
     if(!out)return BAD_ARG;
+    *(uint8_t*)out=0;
     if(!opened)return NOT_OPEN;
     uint32_t sr=lock();pump();
     int rc=index<rn?OK:NO_DATA;
@@ -158,18 +165,22 @@ int os_serial_clearrx(void) {
     pump();unlock(sr);return OK;
 }
 uint16_t os_serial_polltx(void) {
-    uint32_t sr=lock();pump();uint16_t n=opened?TX_SIZE-tn:0;unlock(sr);return n;
+    uint32_t sr=lock();pump();uint16_t n=opened?TX_CAP-tn:0;unlock(sr);return n;
 }
 int os_serial_write(const void *buf,uint16_t size) {
     if(size&&!buf)return BAD_ARG;
     if(!opened)return NOT_OPEN;
     uint32_t sr=lock();pump();
-    if(size>TX_SIZE-tn) {unlock(sr);return BUSY;}
+    if(size>TX_CAP-tn) {unlock(sr);return BUSY;}
     const uint8_t *p=buf;
     for(unsigned i=0;i<size;i++)tx[(th+tn+i)&(TX_SIZE-1)]=seven?p[i]&127:p[i];
     tn+=size;pump();unlock(sr);return OK;
 }
-int os_serial_writesingle(uint8_t x){return os_serial_write(&x,1);}
+int os_serial_writesingle(uint8_t x){
+    if(!opened)return NOT_OPEN;
+    if(os_serial_polltx()<=1)return BUSY;
+    return os_serial_write(&x,1);
+}
 int os_serial_writeunbuffered(uint8_t x) {
     if(!opened)return NOT_OPEN;
     int rc=drain();if(rc)return rc;
@@ -177,6 +188,7 @@ int os_serial_writeunbuffered(uint8_t x) {
     return drain();
 }
 int os_serial_cleartx(void) {
-    if(!opened)return NOT_OPEN;
-    uint32_t sr=lock();SCR=0x10;th=tn=0;FCR=4;FCR=0;pump();unlock(sr);return OK;
+    /* The real OS clears the software queue; already queued SCIF FIFO
+     * bytes may still transmit. Close(true) resets the hardware FIFO. */
+    uint32_t sr=lock();th=tn=0;pump();unlock(sr);return OK;
 }

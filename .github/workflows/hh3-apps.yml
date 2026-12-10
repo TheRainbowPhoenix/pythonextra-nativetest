@@ -54,6 +54,12 @@ jobs:
           set -euxo pipefail
           mkdir -p "$GITHUB_WORKSPACE/dist/root"
           cd /tmp/app
+          if [ "$APP" = qoaplay ]; then
+            # This revision declares LibProf but never includes or calls it.
+            # Remove only the unused build dependency; keep app code unchanged.
+            if grep -RE '(^|[^a-zA-Z])prof_|#include.*libprof' src; then exit 1; fi
+            sed -i '/find_package(LibProf /d; s/LibProf::LibProf //g' CMakeLists.txt
+          fi
           fxsdk build-cp
           case "$APP" in
             smoke) hh3=HH3Smoke.hh3; cp root/hello.txt "$GITHUB_WORKSPACE/dist/root/" ;;
@@ -67,7 +73,12 @@ jobs:
           test -s "$hh3"
           cp "$hh3" "$GITHUB_WORKSPACE/dist/"
           sh-elf-readelf -h -l "$hh3" | tee "$GITHUB_WORKSPACE/dist/elf.txt"
-          sh-elf-nm -n "$hh3" > "$GITHUB_WORKSPACE/dist/symbols.txt" || true
+          case "$APP" in smoke) target=hh3smoke;; usb) target=myaddin;; qoaplay) target=qoaplay;; esac
+          debug=$(find build-cp -type f -name "$target" -print -quit)
+          if [ -n "$debug" ]; then
+            cp "$debug" "$GITHUB_WORKSPACE/dist/debug.elf"
+            sh-elf-nm -n "$debug" > "$GITHUB_WORKSPACE/dist/symbols.txt"
+          fi
           sha256sum "$hh3" > "$GITHUB_WORKSPACE/dist/SHA256SUMS"
           if test -d .git; then git rev-parse HEAD > "$GITHUB_WORKSPACE/dist/SOURCE_COMMIT"; fi
       - uses: actions/upload-artifact@v7

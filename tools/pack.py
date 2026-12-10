@@ -119,6 +119,7 @@ def main():
     p.add_argument("--app-name",help="Guest filename (default: HH3 basename)")
     p.add_argument("--out",required=True)
     p.add_argument("--clock-profile",choices=["sh7305-58mhz"],help="Synthetic initialized SH7305 clock registers for clock-sensitive apps")
+    p.add_argument("--writable",action="store_true",help="Enable bounded RAM overlay for fls0; export with tools/mirror_fls0.py")
     p.add_argument("--debug-font-rom",type=Path,help="Local 7002 ROM dump; extract only the debug font into the boot ELF")
     a=p.parse_args()
     raw=Path(a.hh3).read_bytes()
@@ -135,7 +136,7 @@ def main():
         raise ValueError("app name must be an ASCII filename")
     guest_name=("\\fls0\\"+name).encode("ascii")
     if len(guest_name)>=128:raise ValueError("app name too long")
-    boot=struct.pack(">II128s",0x50454254,entry,guest_name)
+    boot=struct.pack(">II128sI",0x50454254,entry,guest_name,0x464c5357 if a.writable else 0)
     extras=[(BOOT,boot,len(boot),6),
             (FS,fs,len(fs),4),(0x814fffe0,guard,len(guard),4),
             (0x80020020,version,len(version),4),

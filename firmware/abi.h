@@ -14,7 +14,10 @@
 #define WIDTH 320u
 #define HEIGHT 528u
 #define GUARD "2023.0209.1500"
-struct boot_info { uint32_t magic, entry; char app_name[128]; };
+#define RW_ADDR 0x8ce80000u
+#define RW_SIZE 0x140000u
+#define RW_MAGIC 0x464c5357u
+struct boot_info { uint32_t magic, entry; char app_name[128]; uint32_t rw_enable; };
 struct fs_header { uint32_t magic, count, size; };
 struct fs_entry { char path[128]; uint32_t directory, size, offset; };
 struct file_stat { uint32_t attributes, size; uint16_t dates[6]; };

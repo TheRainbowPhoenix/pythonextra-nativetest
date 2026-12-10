@@ -2,6 +2,7 @@
 #include "serial.h"
 extern void *os_sbrk(long);
 extern int os_sbrk_mode(int);
+extern int os_write(int,const void*,int),os_mkdir(const char*),os_remove(const char*);
 extern int os_open(const char*,int),os_close(int),os_read(int,void*,int),os_lseek(int,int,int),
            os_stat(const char*,struct file_stat*),os_fstat(int,struct file_stat*),
            os_getaddr(int,int,const void**),os_readonly(void),os_flush(int),
@@ -32,7 +33,7 @@ static void init_symbols(void){
     SYM("free_list_head",free_list_head);
     SYM("File_Open",os_open);SYM("File_Close",os_close);SYM("File_Read",os_read);
     SYM("File_Lseek",os_lseek);SYM("File_Stat",os_stat);SYM("File_Fstat",os_fstat);SYM("File_GetAddr",os_getaddr);
-    SYM("File_Write",os_readonly);SYM("File_Remove",os_readonly);SYM("File_Mkdir",os_readonly);SYM("File_Rename",os_readonly);
+    SYM("File_Write",os_write);SYM("File_Remove",os_remove);SYM("File_Mkdir",os_mkdir);SYM("File_Rename",os_readonly);
     SYM("File_Flush",os_flush);SYM("File_FindFirst",os_findfirst);SYM("File_FindNext",os_findnext);SYM("File_FindClose",os_findclose);
     SYM("LCD_GetVRAMAddress",os_vram);SYM("LCD_GetSize",os_lcd_size);SYM("LCD_ClearScreen",os_lcd_clear);
     SYM("LCD_Refresh",os_lcd_refresh);SYM("Input_IsAnyKeyDown",os_any_key);

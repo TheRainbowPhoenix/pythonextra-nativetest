@@ -10,15 +10,23 @@ USB_test source: https://github.com/TheRainbowPhoenix/USB_test/tree/92c2b099ae2d
 
 The full QOAPlay build needs a gint implementation of `dma_transfer_repeat`, `dma_transfer_stop` and `DMA_MODE_DMARS` not present in the pinned gint revision. The independent `qoaplay-dsp` matrix entry compiles the original `src/tc.S` and `src/qoa.c` unchanged into a real HH3. It decodes the generated tone, then accepts 1/2/3 for each kernel with the original DSR settings. It deliberately omits audio output. Require the serial `QOA: DSP returned` and app return zero before treating a kernel as executable; that alone does not establish numeric accuracy. The full player build remains a separate job and is not marked successful on SDK incompatibility.
 
-## Reproduce the QOA and USB regressions
+## Full-stream numerical regression
 
-After downloading the native-hh3-qoaplay-dsp artifact, pack its HH3 with its root directory. Run each kernel independently using the generic runner, e.g.:
+The updated QOAPlayDSP fixture decodes the complete generated mono tone (44,100 samples), runs QOAPlay's real PMULS/PXOR feeder and the original tc.S kernels, and retains 88,200 32-bit output words per run. It exports the heap capture pointers and final state via its debug ELF symbols. The host runner uses read-only QMP memory reads, a native host build of the same upstream QOA decoder and an independent high-level fixed-point filter model. No guest-state injection or software fallback for the DSP instructions is used.
 
 ```sh
-python3 tools/app_run.py --qemu "$QEMU" --kernel build/qoaplay-dsp.elf --out build/tc --expect-log 'QOA: decoded 44100 mono samples' --action key:1 --action wait:2 --expect-log 'QOA: DSP returned' --expect-return 0
+git clone https://git.planet-casio.com/QBos07/QOAPlay.git /tmp/QOAPlay
+git -C /tmp/QOAPlay checkout 7b139c92c0eb344375700f52bced96b4b1406027
+gh run download 48538961803 -n native-hh3-qoaplay-dsp -D artifacts/qoaplay
+gh run download 48538051009 -R TheRainbowPhoenix/ExQlem -n ExQlem-linux-x86_64 -D artifacts/exqlem
+tar -xzf artifacts/exqlem/ExQlem-linux-x86_64.tar.gz -C artifacts/exqlem
+make all
+python3 tools/qoa_dsp_run.py --qemu artifacts/exqlem/bin/qemu-system-sh4eb --firmware build/firmware.elf --artifact artifacts/qoaplay --source /tmp/QOAPlay --out build/qoa-dsp-evidence
 ```
 
-Use key:2 for SigmaDelta and key:3 for SigmaDelta2. All three are expected to fail on ExQlem 3df08fe: PCOPY and MOVX.W are not implemented. Do not ignore these failures when validating a DSP implementation.
+Local test: ExQlem source build 261251787557182294833b61a4ee5f5e51d93007 (PR #6, artifact 16402871040), QOAPlayDSP artifact 16402142655, fixture SHA256 c25c4f0b967bcf9b44d0d3021aa0c1001079859564829c9bad911d332f76b057. All three native HH3 runs return zero; all 44,100 decoded and volume-converted samples per mode, all 264,600 total output words and final filter states match. The supplied original QOAPlay ELF's tc.S kernels independently pass the same bitstream comparison when invoked directly. This proves the exercised DSP subset, not exhaustive opcode or physical SCIF playback compatibility.
+
+The full original player still requires the missing gint repeated DMA APIs and ExQlem request-paced/repeating SCIF DMA. Do not remove its DMA behavior to claim playback. USB work remains in ExQlem PR #5.
 
 For USB, pack MyAddin.hh3 from the native-hh3-usb artifact, then run:
 

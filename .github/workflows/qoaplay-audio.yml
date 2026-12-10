@@ -1,0 +1,47 @@
+name: QOAPlay graphical audio HH3
+on:
+  push:
+    branches: [main, test/qoaplay-audio]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    container:
+      image: ghcr.io/therainbowphoenix/gint-docker@sha256:9f358bfc47ee95cfd8ee973aabdd641d995ca4bdd1324c92dc1bd87c78d8661e
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install repeat DMA SDK
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git clone https://github.com/TheRainbowPhoenix/gint-exword.git /tmp/gint-native
+          cd /tmp/gint-native
+          git checkout d91c0668f89cdffa2ce442b64e7c3be96bd5f495
+          fxsdk build-cp
+          fxsdk build-cp install
+      - name: Build full graphical QOAPlay
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git clone https://git.planet-casio.com/QBos07/QOAPlay.git /tmp/app
+          cd /tmp/app
+          git checkout 7b139c92c0eb344375700f52bced96b4b1406027
+          python3 "$GITHUB_WORKSPACE/fixtures/qoaplay/prepare-player.py" /tmp/app
+          mkdir -p "$GITHUB_WORKSPACE/dist/root"
+          git diff > "$GITHUB_WORKSPACE/dist/player.patch"
+          fxsdk build-cp
+          cp QOAPlay.hh3 "$GITHUB_WORKSPACE/dist/"
+          cp build-cp/qoaplay "$GITHUB_WORKSPACE/dist/debug.elf"
+          sh-elf-nm -n build-cp/qoaplay > "$GITHUB_WORKSPACE/dist/symbols.txt"
+          sh-elf-readelf -h -l QOAPlay.hh3 > "$GITHUB_WORKSPACE/dist/elf.txt"
+          cc -O2 -I src/include "$GITHUB_WORKSPACE/fixtures/qoaplay/make-tone.c" src/qoa.c -lm -o /tmp/make-tone
+          /tmp/make-tone "$GITHUB_WORKSPACE/dist/root/tone.qoa"
+          sha256sum QOAPlay.hh3 "$GITHUB_WORKSPACE/dist/root/tone.qoa" > "$GITHUB_WORKSPACE/dist/SHA256SUMS"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: qoaplay-full-hh3
+          path: dist/
+          if-no-files-found: error

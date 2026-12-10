@@ -2,7 +2,7 @@ CROSS ?= sh4-linux-gnu-
 CC = $(CROSS)gcc
 LD = $(CROSS)ld
 CFLAGS = -mb -m4-nofpu -O2 -ffreestanding -fno-builtin -fno-pic -fno-pie -fno-stack-protector -Wall -Wextra
-OBJS = build/start.o build/main.o build/services.o build/serial.o
+OBJS = build/start.o build/main.o build/services.o build/serial.o build/debug.o
 .PHONY: all clean pack run run-app
 all: build/firmware.elf
 build/%.o: firmware/%.c firmware/abi.h

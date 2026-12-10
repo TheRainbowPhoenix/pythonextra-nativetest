@@ -18,17 +18,19 @@ static int prefix(const char*a,const char*b){while(*b)if(*a++!=*b++)return 0;ret
  * return a split tail via Mem_Free, so an 8-byte private header is wrong. */
 struct block { uint32_t size; struct block *next; };
 static struct block *free_head;
+static uintptr_t heap_end;
 struct block **free_list_head = &free_head;
 static uintptr_t block_end(const struct block *b) {
     return (uintptr_t)b + 4u + b->size;
 }
-void init_heap(void) {
+void init_heap(uint32_t app_entry) {
+    heap_end = app_entry >= HIGH_APP_START ? HIGH_APP_START : HEAP_END;
     free_head = (void *)HEAP_START;
-    free_head->size = HEAP_END - HEAP_START - 4u;
+    free_head->size = heap_end - HEAP_START - 4u;
     free_head->next = 0;
 }
 void *os_malloc(size_t n) {
-    if (!n || n > HEAP_END - HEAP_START - 4u) return 0;
+    if (!n || n > heap_end - HEAP_START - 4u) return 0;
     n = (n + 3u) & ~3u;
     struct block **link = &free_head;
     while (*link) {
@@ -53,12 +55,12 @@ void *os_malloc(size_t n) {
 void os_free(void *p) {
     if (!p) return;
     uintptr_t addr = (uintptr_t)p;
-    if ((addr & 3u) || addr < HEAP_START + 4u || addr >= HEAP_END) {
+    if ((addr & 3u) || addr < HEAP_START + 4u || addr >= heap_end) {
         serial("PE: invalid free pointer\n");
         halt();
     }
     struct block *b = (void *)(addr - 4u);
-    if (b->size < 4u || (b->size & 3u) || b->size > HEAP_END - addr) {
+    if (b->size < 4u || (b->size & 3u) || b->size > heap_end - addr) {
         serial("PE: invalid free size\n");
         halt();
     }

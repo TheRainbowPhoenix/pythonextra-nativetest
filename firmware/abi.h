@@ -6,6 +6,10 @@
 #define FS_LIMIT 0x83821000u /* 25,300,992-byte read-only NOR fixture, ClassPad 64 MiB */
 #define HEAP_START 0x8c280000u
 #define HEAP_END 0x8ce80000u
+#define HIGH_APP_START 0x8cc80000u
+#define HIGH_APP_END   0x8ce80000u
+#define LCD_BACKUP_ADDR 0x8c200000u
+#define DEBUG_FONT_ADDR 0x8c252800u
 #define VRAM ((volatile uint16_t *)0x8c000000u)
 #define WIDTH 320u
 #define HEIGHT 528u
@@ -24,5 +28,13 @@ void *zero(void *d,int c,size_t n);
 void halt(void) __attribute__((noreturn));
 void *os_malloc(size_t n);
 void os_free(void *p);
-void init_heap(void);
+void init_heap(uint32_t app_entry);
 void init_fs(void);
+
+void os_lcd_backup(void);
+void os_lcd_restore(void);
+void os_debug_printf(unsigned x, unsigned y, int invert, int zero, const char *fmt, ...);
+int os_debug_set_cursor(unsigned x, unsigned y);
+void os_debug_get_cursor(unsigned *x, unsigned *y);
+int os_debug_print_string(const char *s, int invert);
+int os_debug_wait_key(void);

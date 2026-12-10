@@ -1,4 +1,5 @@
 #include "abi.h"
+#include "serial.h"
 extern void *os_sbrk(long);
 extern int os_sbrk_mode(int);
 extern int os_open(const char*,int),os_close(int),os_read(int,void*,int),os_lseek(int,int,int),
@@ -35,6 +36,13 @@ static void init_symbols(void){
     SYM("File_Flush",os_flush);SYM("File_FindFirst",os_findfirst);SYM("File_FindNext",os_findnext);SYM("File_FindClose",os_findclose);
     SYM("LCD_GetVRAMAddress",os_vram);SYM("LCD_GetSize",os_lcd_size);SYM("LCD_ClearScreen",os_lcd_clear);
     SYM("LCD_Refresh",os_lcd_refresh);SYM("Input_IsAnyKeyDown",os_any_key);
+    SYM("Serial_Open",os_serial_open);SYM("Serial_IsOpen",os_serial_isopen);
+    SYM("Serial_Close",os_serial_close);SYM("Serial_Read",os_serial_read);
+    SYM("Serial_ReadSingle",os_serial_readsingle);SYM("Serial_Peek",os_serial_peek);
+    SYM("Serial_PollRX",os_serial_pollrx);SYM("Serial_ClearRX",os_serial_clearrx);
+    SYM("Serial_Write",os_serial_write);SYM("Serial_WriteSingle",os_serial_writesingle);
+    SYM("Serial_WriteUnbuffered",os_serial_writeunbuffered);
+    SYM("Serial_PollTX",os_serial_polltx);SYM("Serial_ClearTX",os_serial_cleartx);
     hexstr(env_table+17,(uintptr_t)symbols);hexstr(env_len+21,used);
 }
 void firmware_fault(uint32_t spc,uint32_t ssr,uint32_t evt,uint32_t tea){
@@ -69,5 +77,6 @@ void firmware_main(void){
     sr &= ~0xf0u;
     __asm__ volatile("ldc %0,sr" : : "r"(sr) : "memory");
     int rc=((int(*)(int,char**,char**))(uintptr_t)boot->entry)(1,argv,env);
+    if(os_serial_isopen()) os_serial_close(0);
     serial("PE: APP_RETURN ");hex(rc);serial("\n");halt();
 }

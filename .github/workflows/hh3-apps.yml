@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [smoke, usb, qoaplay]
+        app: [smoke, usb, qoaplay, qoaplay-dsp]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     container:
@@ -41,7 +41,7 @@ jobs:
               git clone https://github.com/TheRainbowPhoenix/USB_test.git /tmp/app
               git -C /tmp/app checkout 92c2b099ae2da9c2a464c054393972dba58601fc
               ;;
-            qoaplay)
+            qoaplay|qoaplay-dsp)
               git clone https://git.planet-casio.com/QBos07/QOAPlay.git /tmp/app
               git -C /tmp/app checkout 7b139c92c0eb344375700f52bced96b4b1406027
               ;;
@@ -71,12 +71,16 @@ jobs:
           PY
             git diff -- CMakeLists.txt src/main.c > "$GITHUB_WORKSPACE/dist/SDK-compat.patch"
           fi
+          if [ "$APP" = qoaplay-dsp ]; then
+            cp "$GITHUB_WORKSPACE/fixtures/qoaplay/dsp-CMakeLists.txt" CMakeLists.txt
+            cp "$GITHUB_WORKSPACE/fixtures/qoaplay/dsp-main.c" probe.c
+          fi
           fxsdk build-cp
           case "$APP" in
             smoke) hh3=HH3Smoke.hh3; cp root/hello.txt "$GITHUB_WORKSPACE/dist/root/" ;;
             usb) hh3=MyAddin.hh3 ;;
-            qoaplay)
-              hh3=QOAPlay.hh3
+            qoaplay|qoaplay-dsp)
+              if [ "$APP" = qoaplay ]; then hh3=QOAPlay.hh3; else hh3=QOAPlayDSP.hh3; fi
               cc -O2 -I src/include "$GITHUB_WORKSPACE/fixtures/qoaplay/make-tone.c" src/qoa.c -lm -o /tmp/make-tone
               /tmp/make-tone "$GITHUB_WORKSPACE/dist/root/tone.qoa"
               ;;
@@ -84,7 +88,7 @@ jobs:
           test -s "$hh3"
           cp "$hh3" "$GITHUB_WORKSPACE/dist/"
           sh-elf-readelf -h -l "$hh3" | tee "$GITHUB_WORKSPACE/dist/elf.txt"
-          case "$APP" in smoke) target=hh3smoke;; usb) target=myaddin;; qoaplay) target=qoaplay;; esac
+          case "$APP" in smoke) target=hh3smoke;; usb) target=myaddin;; qoaplay) target=qoaplay;; qoaplay-dsp) target=qoaplay_dsp;; esac
           debug=$(find build-cp -type f -name "$target" -print -quit)
           if [ -n "$debug" ]; then
             cp "$debug" "$GITHUB_WORKSPACE/dist/debug.elf"

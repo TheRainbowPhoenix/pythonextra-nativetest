@@ -11,7 +11,9 @@ tar -xzf artifacts/exqlem/ExQlem-linux-x86_64.tar.gz -C artifacts/exqlem
 gh run download 48412298667 -R TheRainbowPhoenix/PythonExtra -n PythonExtra.hh3 -D artifacts/pythonextra
 make run HH3=artifacts/pythonextra/PythonExtra.hh3 QEMU=artifacts/exqlem/bin/qemu-system-sh4eb
 ```
-Use ROOT=path/to/fixture for a custom read-only filesystem (512 KiB, ASCII names, nested folders). The loader validates ELF32 MSB SH ET_EXEC PT_LOAD bounds, refuses dynamic ELF and overlapping regions, and keeps the original HH3 segment bytes unchanged. The combined ELF starts the firmware and calls the original entry with the HH3 launcher ABI.
+Use ROOT=path/to/fixture for a custom read-only filesystem (25,300,992 bytes / ~24.13 MiB packed capacity, including metadata; ASCII names, nested folders). The loader validates ELF32 MSB SH ET_EXEC PT_LOAD bounds, refuses dynamic ELF and overlapping regions, and keeps the original HH3 segment bytes unchanged. The combined ELF starts the firmware and calls the original entry with the HH3 launcher ABI.
+
+The fixture capacity matches the reported ClassPad USB FAT volume size; this is a packed synthetic read-only filesystem, not a FAT disk image or USB mass-storage implementation. Use the ClassPad machine with its default 64 MiB NOR.
 
 ## Memory map
 | Address | Purpose |
@@ -19,7 +21,8 @@ Use ROOT=path/to/fixture for a custom read-only filesystem (512 KiB, ASCII names
 | 0x80020020 / 0x814fffe0 | Synthetic OS identity and HHK guard |
 | 0x8c000000–0x8c0527ff | 320×528 RGB565 VRAM |
 | 0x8c052800–0x8c1fffff | HH3 executable/data |
-| 0x8c200000–0x8c27ffff | Embedded read-only filesystem |
+| 0x82000000–0x83820fff | Embedded read-only filesystem in RAM-backed NOR (25,300,992 bytes) |
+| 0x8c200000–0x8c27ffff | Reserved RAM (formerly filesystem) |
 | 0x8c280000–0x8ce7ffff | 12 MiB coalescing heap |
 | 0x8cfc0000 | Boot descriptor |
 | 0x8cfd0000–0x8cfeffff | Firmware and exception vectors (launcher reservation) |

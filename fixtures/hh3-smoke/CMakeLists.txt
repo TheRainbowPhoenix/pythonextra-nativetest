@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.15)
+project(HH3Smoke LANGUAGES C)
+include(GenerateHH3)
+find_package(Gint 2.9 REQUIRED)
+add_executable(hh3smoke main.c)
+target_link_libraries(hh3smoke Gint::Gint)
+generate_hh3(TARGET hh3smoke OUTPUT "HH3Smoke.hh3")

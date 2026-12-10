@@ -102,6 +102,7 @@ struct rw_entry {
 struct rw_header {
     uint32_t magic, version, generation, used;
     struct rw_entry entries[RW_MAX];
+    uint32_t active_writer; /* host snapshot must wait for close */
 };
 _Static_assert(sizeof(struct rw_entry)==144,"overlay wire ABI");
 _Static_assert(sizeof(struct rw_header)<=RW_DATA,"overlay metadata");
@@ -178,6 +179,7 @@ static int parent_ok(const char *name){
 }
 int os_open(const char *path,int flags){
     serial("PE: File_Open ");serial(path);serial("\n");
+    if(flags==0)flags=1; /* preserve old stub read-open behavior */
     if(flags&~0x17||!(flags&3))return -2;
     if(!rw_enabled&&(flags&~1))return -5;
     char name[128];if(normalize(path,name)||!path_safe(name))return -2;
@@ -190,12 +192,13 @@ int os_open(const char *path,int flags){
         if(writer)return -16;
         if(!parent_ok(name))return -8;
         if(!w&&!e&&!(flags&4))return -14;
+        rw->active_writer=1;
         if(!w){
             w=rw_lookup(name);
             if(w){zero(w,0,sizeof(*w));copy(w->path,name,slen(name)+1);w->state=1;}
             else w=rw_create(name,1);
-            if(!w)return -13;
-            if(e){int rc=reserve(w,e->size);if(rc){w->state=0;return rc;}
+            if(!w){rw->active_writer=0;return -13;}
+            if(e){int rc=reserve(w,e->size);if(rc){w->state=0;rw->active_writer=0;return rc;}
                 if(e->size)copy((void*)(RW_ADDR+w->offset),(const void*)(FS_ADDR+e->offset),e->size);
                 w->size=e->size;}
         }
@@ -205,7 +208,7 @@ int os_open(const char *path,int flags){
 }
 int os_close(int n){
     if(!valid_fd(n))return -18;
-    if(writer==n){writer=0;published();serial("PE: File_Close committed ");serial(fd[n].w->path);serial(" bytes=");hex(fd[n].w->size);serial("\n");}
+    if(writer==n){writer=0;published();rw->active_writer=0;serial("PE: File_Close committed ");serial(fd[n].w->path);serial(" bytes=");hex(fd[n].w->size);serial("\n");}
     zero(&fd[n],0,sizeof(fd[n]));return 0;
 }
 int os_read(int n,void *buf,int count){
@@ -218,6 +221,7 @@ int os_read(int n,void *buf,int count){
 }
 int os_write(int n,const void *buf,int count){
     if(!valid_fd(n))return -18;if(count<0)return -2;if(writer!=n||!(fd[n].flags&2))return -5;
+    if(!count)return 0;
     struct rw_entry *e=fd[n].w;unsigned pos=fd[n].pos;
     if((unsigned)count>RW_SIZE-pos)return -13;
     unsigned end=pos+(unsigned)count;int rc=reserve(e,end);if(rc)return rc;
@@ -290,11 +294,12 @@ static int next_entry(int h,uint16_t *name,struct find_info *info){
         const char *s;unsigned directory,size;
         if(idx<fs->count){const struct fs_entry*e=entries+idx;if(rw_lookup(e->path))continue;s=e->path;directory=e->directory;size=e->size;}
         else{const struct rw_entry *w=&rw->entries[idx-fs->count];if(w->state!=1&&w->state!=2)continue;s=w->path;directory=w->state==2;size=w->size;}
+        const char *full_path=s;
         if(d){if(!prefix(s,find[h-1].dir)||s[d]!='/')continue;s+=d+1;}
         if(!*s)continue;const char*t=s;while(*t&&*t!='/')t++;if(*t||!match(s,find[h-1].pattern))continue;
         zero(info,0,sizeof(*info));info->length=20;info->type=directory?5:1;info->size=size;
         unsigned i=0;while(s[i]){name[i]=(uint8_t)s[i];i++;}name[i]=0;
-        serial("PE: File_FindEntry ");serial(s);serial("\n");serial("PE: File_FindSize ");hex(size);serial("\n");return 0;
+        serial("PE: File_FindEntry ");serial(full_path);serial("\n");serial("PE: File_FindSize ");hex(size);serial("\n");return 0;
     }serial("PE: File_FindEnd\n");return -16;
 }
 int os_findfirst(const uint16_t *pattern,int *handle,uint16_t*name,struct find_info*info){

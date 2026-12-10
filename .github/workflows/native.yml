@@ -23,6 +23,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc-sh4-linux-gnu binutils-sh4-linux-gnu libslirp0 libjpeg-turbo8 libgtk-3-0t64 libepoxy0 libpixman-1-0
+      - name: Host loader and overlay tests
+        run: |
+          python3 tools/test_high_hh3.py
+          python3 tools/test_mirror_fls0.py
       - name: Build ROM-free firmware
         run: make all
       - name: Upload firmware before integration tests

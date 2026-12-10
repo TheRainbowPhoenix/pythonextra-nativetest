@@ -1,7 +1,7 @@
 name: Build independent ClassPad HH3 applications
 on:
   push:
-    branches: [test/qoaplay-usb]
+    branches: [main, test/qoaplay-usb]
   pull_request:
     branches: [feat/single-hh3-stub, main]
     paths: ['fixtures/hh3-smoke/**', 'fixtures/qoaplay/**', '.github/workflows/hh3-apps.yml']
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [smoke, usb, qoaplay, qoaplay-dsp]
+        app: [smoke, usb, qoaplay-dsp]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     container:

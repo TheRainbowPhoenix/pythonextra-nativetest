@@ -1,0 +1,33 @@
+name: Build Windows SCIF audio bridge
+on:
+  push:
+    branches: [feat/windows-scif-audio, main]
+    paths: ['tools/windows/**', '.github/workflows/windows-audio.yml']
+  pull_request:
+    paths: ['tools/windows/**', '.github/workflows/windows-audio.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bridge:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Compile .NET Framework console bridge
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $source = (Resolve-Path 'tools/windows/ScifAudio.cs').Path
+          $dest = Join-Path (Resolve-Path dist).Path 'ScifAudio.exe'
+          & $csc /nologo /target:exe /platform:anycpu /optimize+ "/out:$dest" "$source"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $dest --self-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-scif-audio
+          path: |
+            dist/ScifAudio.exe
+            tools/windows/ScifAudio.cs
+          if-no-files-found: error

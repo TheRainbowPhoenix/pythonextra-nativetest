@@ -17,7 +17,10 @@ change("src/include/pcm.h",[
     ("#define BUFFER_SIZE(SAMPLE_RATE)        (SAMPLE_RATE/FRACTION_SEC)","#define BUFFER_SIZE(SAMPLE_RATE)        ((SAMPLE_RATE/FRACTION_SEC)&~1u)")])
 change("src/pcm.c",[
     ("    PCMGenerate(ret, false);\n\n    SCIFCopyDMA(ret->front_buf, ret->front_buf_end - ret->front_buf, GINT_CALL(PCMEmpty, (void *) ret));","    /* Prime the entire buffer, including tray and initial filter state. */\n    PCMGenerate(ret, true);\n    PCMGenerate(ret, false);\n    /* The caller starts DMA exactly once via PCMPlay. */"),
-    ("    dma_transfer_wait(PCM_DMACHANNEL);","    SCIFStopDMA();\n    dma_transfer_wait(PCM_DMACHANNEL);")])
+    ("    dma_transfer_wait(PCM_DMACHANNEL);","    SCIFStopDMA();\n    dma_transfer_wait(PCM_DMACHANNEL);"),
+    ("size_t i = state->tray_length_half;","size_t i = state->tray_length_half * OVERSAMPLING_RATIO;")])
+change("src/scif/scif.c",[
+    ("fflfrq_t new_FLLFRQ;","fflfrq_t new_FLLFRQ = { .lword = 0 };")])
 change("src/main.c",[
     ("    memset(state->tray, 0, sizeof(*state->tray)*samples);","    /* The modulator input is unsigned: midscale is PCM silence. */\n    for(int i=0;i<samples;i++) state->tray[i]=0x8000;"),
     ("            aud->sample = 0;\n            aud->samples = aud->header.samples;","            aud->sample = 0;\n            aud->samplesec = 0;\n            aud->samples = aud->header.samples;"),

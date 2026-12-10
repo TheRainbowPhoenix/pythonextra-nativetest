@@ -7,6 +7,11 @@ p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--qemu',required=True); p.add_argument('--kernel',required=True)
 p.add_argument('--out',required=True); p.add_argument('--reference',type=Path)
 p.add_argument('--target',type=int,default=370000)
+p.add_argument('--timing',choices=['normal','aligned','deterministic'],default='normal',
+               help='Aligned instruction timing protects guest refill deadlines under host load; not a wall-time throughput guarantee')
+p.add_argument('--capture-timeout',type=float,default=30)
+p.add_argument('--startup',type=float,default=2)
+p.add_argument('--key-delay',type=float,default=.4)
 a=p.parse_args(); d=Path(a.out).resolve(); d.mkdir(parents=True,exist_ok=True)
 for n in ('serial.log','scif.bin','stderr.log'): (d/n).write_bytes(b'')
 with tempfile.TemporaryDirectory(prefix='qoa-') as td:
@@ -16,6 +21,8 @@ with tempfile.TemporaryDirectory(prefix='qoa-') as td:
          '-serial',f'file:{d}/serial.log','-serial',f'file:{d}/scif.bin',
          '-qmp',f'unix:{sock},server=on,wait=off','-no-reboot',
          '-d','int','-D',str(d/'interrupts.log')]
+    if a.timing=='aligned': cmd+=['-icount','shift=4,align=on,sleep=on']
+    elif a.timing=='deterministic': cmd+=['-icount','shift=0,align=off,sleep=off']
     (d/'command.json').write_text(json.dumps(cmd,indent=2))
     with (d/'stderr.log').open('w') as err:
         proc=subprocess.Popen(cmd,stderr=err)
@@ -41,10 +48,10 @@ with tempfile.TemporaryDirectory(prefix='qoa-') as td:
                 for down in (True,False):
                     q('input-send-event',events=[{'type':'key','data':{'down':down,'key':{'type':'qcode','data':name}}}])
                     time.sleep(.2)
-            q('qmp_capabilities'); time.sleep(2); shot('startup')
+            q('qmp_capabilities'); time.sleep(a.startup); shot('startup')
             for i in range(3):
-                key('ret'); time.sleep(.4); shot('step%02d'%i)
-            deadline=time.monotonic()+10
+                key('ret'); time.sleep(a.key_delay); shot('step%02d'%i)
+            deadline=time.monotonic()+a.capture_timeout
             while (d/'scif.bin').stat().st_size<a.target and time.monotonic()<deadline:
                 if proc.poll() is not None: raise RuntimeError('QEMU exited during playback')
                 time.sleep(.2)

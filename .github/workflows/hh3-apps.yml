@@ -59,6 +59,17 @@ jobs:
             # Remove only the unused build dependency; keep app code unchanged.
             if grep -RE '(^|[^a-zA-Z])prof_|#include.*libprof' src; then exit 1; fi
             sed -i '/find_package(LibProf /d; s/LibProf::LibProf //g' CMakeLists.txt
+            # Current gint owns DMARS register access in its DMA driver.
+            # Remove the obsolete struct-layout assertion, not DMA operations.
+            python3 - <<'PY'
+          from pathlib import Path
+          p = Path("src/main.c")
+          s = p.read_text()
+          old = "    if ((uintptr_t) (&SH7305_DMA.DMARS0.word) != 0xFE009000)\n        gint_panic((uintptr_t) &SH7305_DMA.DMARS0.word);\n"
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, ""))
+          PY
+            git diff -- CMakeLists.txt src/main.c > "$GITHUB_WORKSPACE/dist/SDK-compat.patch"
           fi
           fxsdk build-cp
           case "$APP" in

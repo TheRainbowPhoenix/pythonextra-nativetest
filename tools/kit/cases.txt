@@ -102,3 +102,29 @@ task_elapsed 1 - M36 - Delay spans at least three ticks
 clock_set 1 - M37 - Read back adjusted time within twenty ticks
 task_wake 0 0 M7 4.2 Wake sleeping worker
 task_awake 1 1 M8 4.2 Worker resumes successfully and exits
+fixed_create - 0 - 4.6.1 Create two fixed blocks
+fixed_distinct - 1 - 4.6.1 Obtain distinct live blocks
+fixed_full - -50 - 4.6.1 No third block available
+fixed_reuse - 1 - 4.6.1 Return and reacquire sole free block
+fixed_delete - 0 - 4.6.1 Delete pool with outstanding blocks
+fixed_absent - -42 - 4.6.1 Reject access to deleted pool
+tex_register - 0 - 4.3 Install exception routine
+tex_deferred - 1 - 4.3 Requests stay pending while disabled
+tex_pattern - 1 - 4.3 Pending requests combine by OR
+tex_deliver - 1 - 4.3 Deliver combined pattern in task context
+tex_disable - 1 - 4.3 Disable task exceptions
+tex_remove - 0 - 4.3 Remove exception routine
+alarm_create - 0 - 4.7.3 Create tagged alarm
+alarm_duplicate - -41 - 4.7.3 Reject duplicate alarm
+alarm_cancel - 1 - 4.7.3 Stopped alarm remains silent after deadline
+alarm_fire - 1 - 4.7.3 Restart invokes handler with tag in non-task context
+budget_define - 0 - 4.7.4 Install overrun handler
+budget_begin - 0 - 4.7.4 Start own execution budget
+budget_handler - 1 - 4.7.4 Report overrun for task one in non-task context
+budget_expire - 1 - 4.7.4 Budget clears after expiry
+cycle_start - 0 - 4.7.2 Start periodic handler
+cycle_fire - 1 - 4.7.2 Observe periodic activation in non-task context
+cycle_stop - 0 - 4.7.2 Stop periodic handler
+cycle_quiet - 1 - 4.7.2 No new callback over another full period
+irq_reserved - -17 - P-vectors Reject replacement of reserved timer vector
+irq_invalid - -17 - P-vectors Reject misaligned interrupt event

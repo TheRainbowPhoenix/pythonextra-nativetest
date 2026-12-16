@@ -55,7 +55,63 @@ static unsigned bits;
 #define CANCEL() rel_wai(child)
 static Message first = {.priority = 1}, second = {.priority = 1}, *received;
 static uint32_t stacks[2][512] __attribute__((aligned(8)));
-void cyclic(void) {}
+static volatile unsigned cycles, alarm_value, overrun_id, exceptions;
+void cyclic(void) {
+  if (sns_ctx())
+    cycles++;
+}
+static void alarm_probe(unsigned tag) {
+  if (sns_ctx())
+    alarm_value = tag;
+}
+static void budget_probe(int id, unsigned info) {
+  if (sns_ctx() && !info)
+    overrun_id = id;
+}
+static void exception_probe(unsigned pattern, unsigned info) {
+  if (!sns_ctx() && sns_tex() && !info)
+    exceptions |= pattern;
+}
+static void rush_extensions(void) {
+  void *a = 0, *b = 0, *c = 0;
+  OBS(fixed_create, cre_mpf(16, 0, 2, 32));
+  OBS(fixed_distinct,
+      tget_mpf(16, &a, 0) == 0 && tget_mpf(16, &b, 0) == 0 && a != b);
+  OBS(fixed_full, tget_mpf(16, &c, 0));
+  OBS(fixed_reuse, rel_mpf(16, a) == 0 && tget_mpf(16, &c, 0) == 0 && c == a);
+  OBS(fixed_delete, del_mpf(16));
+  OBS(fixed_absent, tget_mpf(16, &a, 0));
+  OBS(tex_register, def_tex(0, 0, exception_probe));
+  OBS(tex_deferred, ras_tex(0, 1) == 0 && ras_tex(0, 2) == 0 && !exceptions);
+  unsigned status = 0, pending = 0;
+  OBS(tex_pattern,
+      ref_tex(0, &status, &pending) == 0 && status == TTEX_DIS && pending == 3);
+  OBS(tex_deliver, ena_tex() == 0 && exceptions == 3 && !sns_tex());
+  OBS(tex_disable, dis_tex() == 0 && sns_tex());
+  OBS(tex_remove, def_tex(0, 0, 0));
+  OBS(alarm_create, cre_alm(1, alarm_probe, 42));
+  OBS(alarm_duplicate, cre_alm(1, alarm_probe, 42));
+  OBS(alarm_cancel, sta_alm(1, 20 * TICK_UNITS) == 0 && stp_alm(1) == 0 &&
+                        dly_tsk(25 * TICK_UNITS) == 0 && !alarm_value);
+  OBS(alarm_fire, sta_alm(1, 2 * TICK_UNITS) == 0 &&
+                      dly_tsk(5 * TICK_UNITS) == 0 && alarm_value == 42);
+  OBS(budget_define, def_ovr(budget_probe));
+  OBS(budget_begin, sta_ovr(0, 3 * TICK_UNITS));
+  unsigned begin = ticks;
+  while (!overrun_id && ticks - begin < 30)
+    __asm__ volatile("nop");
+  OBS(budget_handler, overrun_id);
+  OverrunCB state;
+  OBS(budget_expire,
+      ref_ovr(0, &state) == 0 && !state.status && !state.remaining);
+  OBS(cycle_start, sta_cyc(1));
+  OBS(cycle_fire, dly_tsk(510 * TICK_UNITS) == 0 && cycles > 0);
+  OBS(cycle_stop, stp_cyc(1));
+  unsigned stopped = cycles;
+  OBS(cycle_quiet, dly_tsk(510 * TICK_UNITS) == 0 && cycles == stopped);
+  OBS(irq_reserved, def_inh(0x400, 0));
+  OBS(irq_invalid, def_inh(0x401, 0));
+}
 void timer_tick(void) {}
 void panic(void) {
   trace("PANIC\n");
@@ -192,6 +248,7 @@ static void suite(void) {
   OBS(pool_merge, ALLOC(2, 450));
   OBS(pool_release, RELEASE(2));
 #ifdef RUSH
+  rush_extensions();
   OBS(ctx_lock, dis_dsp());
   OBS(ctx_wait, tslp_tsk(1));
   OBS(ctx_unlock, ena_dsp());

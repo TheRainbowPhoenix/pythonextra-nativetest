@@ -85,6 +85,7 @@ static void usb(void) {
     BEMP = 0xfffd;
     busy = 0;
   }
+  if(busy && (BRDY&4)){static int logged;if(!logged){trace("[IN pending]");logged=1;}}
   if (busy || !(BRDY & 4))
     return;
   unsigned n = U(0x2e) & 0xfff;
@@ -103,7 +104,8 @@ static void usb(void) {
     R8(0xa4d80018) = packet[i];
   }
   busy = 1;
-  U(0x2a) = 0x8000;
+  // A full bank commits automatically. BVAL would queue a second empty packet.
+  if(n<64) U(0x2a) = 0x8000;
   IN_CTL = 1;
   OUT_CTL = 1;
 }

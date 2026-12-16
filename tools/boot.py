@@ -65,6 +65,7 @@ def boot(mode, tmp):
 
     try:
         wait(b"cITRON " + mode.upper().encode())
+        wait(b"DISPATCH OK")
         wait(b"PREEMPT OK")
         wait(b"\nREADY\n")
         control.connect(str(hmp))

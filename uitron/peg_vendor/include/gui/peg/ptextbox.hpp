@@ -38,6 +38,7 @@ class PegTextBox : public PegWindow, public PegTextThing
         virtual void SetFont(PegFont *Font);
         virtual void Resize(PegRect NewSize);
 
+        void SetTextShadow(BOOL enabled) { mbTextShadow = enabled; }
         void RewindDataSet(const TCHAR *Text);
         SIGNED LineCount(void) {return miTotalLines;}
         WORD GetTopLine(void) {return miTopLine;}
@@ -76,6 +77,7 @@ class PegTextBox : public PegWindow, public PegTextThing
             BOOL bFill = FALSE);
         void DrawTextLine(SIGNED iLine);
 
+        BOOL mbTextShadow = FALSE;
         TCHAR *mpBuf;
         PegRect mOldClip;
         SIGNED miClipCount;

@@ -31,9 +31,8 @@ bool Activated(PegThing &thing, const PegMessage &message) {
 }
 
 void Label(PegThing &thing, const TCHAR *text, PegFont *font, SIGNED left, bool enabled) {
-    PegColor color(enabled ? BLACK : 0x8410, WHITE, CF_NONE);
-    SIGNED top = thing.mReal.wTop + (thing.mReal.Height() - thing.TextHeight(text, font)) / 2;
-    thing.DrawText({left, top}, text, color, font);
+    SIGNED top = (thing.mReal.wTop + thing.mReal.wBottom) / 2 - thing.TextHeight(text, font) / 2;
+    CPPEG::DrawShadowText(thing, {left, top}, text, font, enabled ? 0x5acb : 0xe71c, enabled);
 }
 } // namespace
 
@@ -78,7 +77,7 @@ void PegRadioButton::SetSelected(bool selected) {
 
 void PegRadioButton::Draw() {
     BeginDraw();
-    SIGNED top = mReal.wTop + (mReal.Height() - 24) / 2;
+    SIGNED top = (mReal.wTop + mReal.wBottom) / 2 - 12;
     Bitmap({mReal.wLeft, top}, &radioImages[(Enabled() ? 0 : 2) + (selected_ ? 1 : 0)]);
     Label(*this, text_, font_, mReal.wLeft + 26, Enabled());
     EndDraw();
@@ -305,6 +304,8 @@ class SetupDialog : public CPDialog {
                             SIGNED(mClient.wRight - 4), SIGNED(mClient.wTop + bottom)},
                            0, FF_NONE | TJ_LEFT | EF_WRAP, const_cast<TCHAR *>(text), 160);
         box->SetFont(&StockFont3);
+        box->SetColor(PCI_NTEXT, 0x5acb);
+        box->SetTextShadow(TRUE);
         box->RemoveStatus(PSF_SELECTABLE | PSF_ACCEPTS_FOCUS | PSF_TAB_STOP);
         Add(box, FALSE);
     }

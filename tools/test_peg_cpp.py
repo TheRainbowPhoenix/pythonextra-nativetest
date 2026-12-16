@@ -94,6 +94,39 @@ def test(qemu, elf, out, direct=False):
                     expected.extend((r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2))
                 wait_log("PEG setup language")
                 language = screenshot("00a-language")
+
+                def rgb565(value):
+                    r, g, b = value >> 11, (value >> 5) & 63, value & 31
+                    return bytes((r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2))
+
+                def verify_popup(frame, bottom):
+                    # Independent translation of FUN_800fef34; exact corner
+                    # intersections and bottom scanlines from the ROM palette.
+                    sides = (0x5acb, 0xbdd7, 0xdedb, 0xef5d, 0xf79e)
+                    for dy, (inset, color) in enumerate(zip(
+                            (1, 1, 2, 3, 4),
+                            (0xbdd7, 0xad55, 0xce59, 0xe71c, 0xf79e))):
+                        for dx in range(8):
+                            expected_color = color if dx >= inset else sides[dx]
+                            for x in (10 + dx, 308 - dx):
+                                assert region(frame, x, 31 + dy, 1, 1) == rgb565(expected_color), (
+                                    "popup top corner", x, 31 + dy)
+                    for dy, color in enumerate(
+                            (0xb596, 0x5acb, 0x9492, 0xa514, 0xbdd7, 0xdedb, 0xf79e)):
+                        assert region(frame, 160, bottom - 6 + dy, 1, 1) == rgb565(color), (
+                            "popup bottom edge", bottom - 6 + dy)
+
+                def verify_text(frame, x, y, w, h):
+                    sample = region(frame, x, y, w, h)
+                    colors = set(zip(sample[::3], sample[1::3], sample[2::3]))
+                    assert tuple(rgb565(0x5acb)) in colors, "CPPEG text foreground missing"
+                    assert tuple(rgb565(0xe71c)) in colors, "CPPEG text shadow missing"
+                    assert (0, 0, 0) not in colors, "unexpected black text"
+
+                verify_popup(language, 358)
+                verify_text(language, 20, 55, 230, 25)
+                verify_text(language, 75, 120, 160, 23)
+                verify_text(language, 45, 319, 50, 20)
                 taps = 0
 
                 def tap(x, y):
@@ -109,17 +142,20 @@ def test(qemu, elf, out, direct=False):
                 assert region(language, 45, 116, 24, 68) != region(language_selected, 45, 116, 24, 68)
                 tap(65, 330)
                 wait_log("PEG setup keyboard")
-                screenshot("00c-keyboard")
+                keyboard = screenshot("00c-keyboard")
+                verify_popup(keyboard, 258)
                 tap(65, 135)
                 screenshot("00d-keyboard-selected")
                 tap(65, 230)
                 wait_log("PEG setup battery")
-                screenshot("00e-battery")
+                battery = screenshot("00e-battery")
+                verify_popup(battery, 258)
                 tap(65, 178)
                 screenshot("00f-battery-selected")
                 tap(160, 230)
                 wait_log("PEG setup confirmation")
                 warning = screenshot("00g-battery-confirmation")
+                verify_popup(warning, 358)
                 assert len(set(region(warning, 27, 45, 70, 65))) > 20, "warning bitmap missing"
                 tap(65, 330)
                 wait_log("PEG first boot complete Ni-MH")

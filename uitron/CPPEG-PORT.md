@@ -99,3 +99,17 @@ single centered Set button, but all setup titles expose a close control.
 The Tasks View menu has a Full / Restore action using FullAppRectangle's
 firmware margins (3,69)-(316,495). This is a full-size application frame,
 not an implementation of the original MMENU application manager.
+
+## Pixel fidelity: shadow text and dialog edges
+
+PegThing constructors in 7002 (around decompile line 270377) initialize
+normal text to RGB565 0x5acb, shadow color 0xe71c and shadowType 1.
+FUN_801200d0 draws the shadow at (x,y+2) before the main glyph; radio buttons
+explicitly enable this for the setup choices, and text buttons disable it
+when selected. PegTitle uses the same shadow offset with black shadow.
+The readonly setup text boxes opt in to this behavior without changing the
+editor input widget. Dialog frames now draw all vertical lines before the
+five horizontal top rows, with exact insets {1,1,2,3,4}; the seven bottom
+rows match FUN_800fef34 and the palette at 0x8c1a40d0 (ROM 0xebbe7c).
+The emulator test asserts exact corner and bottom pixels in all four dialogs,
+plus foreground and shadow colors of the language prompt, radio and button.

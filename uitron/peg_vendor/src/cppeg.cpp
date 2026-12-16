@@ -90,25 +90,39 @@ void CPPEG::DrawButtonPattern(PegThing &thing, const PegRect &rect, bool pressed
     }
 }
 
-// FUN_800fef34: symmetric shaded popup border beneath the title.
+// FUN_800fef34: original line order matters at the inner corners.
 void CPPEG::DrawDialogPattern(PegThing &thing, const PegRect &rect, SIGNED titleHeight) {
     Fill(thing, rect, WHITE);
     constexpr COLORVAL sides[] = {0x5acb, 0xbdd7, 0xdedb, 0xef5d, 0xf79e};
     constexpr COLORVAL top[] = {0xbdd7, 0xad55, 0xce59, 0xe71c, 0xf79e};
-    constexpr COLORVAL bottom[] = {0xf79e, 0xdedb, 0xbdd7, 0xa514, 0x9492, 0x5acb, 0xb596};
+    constexpr COLORVAL bottom[] = {0xb596, 0x5acb, 0x9492, 0xa514, 0xbdd7, 0xdedb, 0xf79e};
+    constexpr SIGNED topInset[] = {1, 1, 2, 3, 4};
     SIGNED y = rect.wTop + titleHeight;
-    for (SIGNED i = 0; i < 5; ++i) {
-        PegColor edge(sides[i], 0, CF_NONE);
-        thing.Line(rect.wLeft + i, y, rect.wLeft + i, rect.wBottom, edge);
-        thing.Line(rect.wRight - i, y, rect.wRight - i, rect.wBottom, edge);
-        thing.Line(rect.wLeft + i + 1, y + i, rect.wRight - i - 1, y + i,
-                   PegColor(top[i], 0, CF_NONE));
+    for (SIGNED n = 0; n < 5; ++n) {
+        PegColor edge(sides[n], 0, CF_NONE);
+        thing.Line(rect.wLeft + n, y, rect.wLeft + n, rect.wBottom, edge);
+        thing.Line(rect.wRight - n, y, rect.wRight - n, rect.wBottom, edge);
     }
-    for (SIGNED i = 0; i < 7; ++i) {
-        SIGNED inset = i >= 5 ? 1 : 0;
-        thing.Line(rect.wLeft + inset, rect.wBottom - i, rect.wRight - inset, rect.wBottom - i,
-                   PegColor(bottom[i], 0, CF_NONE));
+    for (SIGNED n = 0; n < 5; ++n) {
+        SIGNED inset = topInset[n];
+        thing.Line(rect.wLeft + inset, y + n, rect.wRight - inset, y + n,
+                   PegColor(top[n], 0, CF_NONE));
     }
+    for (SIGNED n = 0; n < 7; ++n) {
+        SIGNED inset = n < 2 ? 1 : 0;
+        thing.Line(rect.wLeft + inset, rect.wBottom - 6 + n, rect.wRight - inset,
+                   rect.wBottom - 6 + n, PegColor(bottom[n], 0, CF_NONE));
+    }
+}
+
+void CPPEG::DrawShadowText(PegThing &thing, PegPoint point, const TCHAR *text, PegFont *font,
+                           COLORVAL foreground, bool shadow, COLORVAL shadowColor) {
+    // FUN_801200d0, PegThing default shadowType == 1: no horizontal shift.
+    if (shadow) {
+        thing.DrawText({point.x, SIGNED(point.y + 2)}, text,
+                       PegColor(shadowColor, WHITE, CF_NONE), font);
+    }
+    thing.DrawText(point, text, PegColor(foreground, WHITE, CF_NONE), font);
 }
 
 PegBitmap *CPPEG::WarningBitmap() {
@@ -328,9 +342,8 @@ void PegTextButton::DrawLabel(bool leftAligned) {
     if (Pressed()) {
         ++y;
     }
-    PegColor color(Enabled() ? (Pressed() ? muColors[PCI_STEXT] : muColors[PCI_NTEXT]) : 0x8410,
-                   0, CF_NONE);
-    DrawText({x, y}, text_, color, font_);
+    COLORVAL color = Enabled() ? (Pressed() ? muColors[PCI_STEXT] : muColors[PCI_NTEXT]) : 0x8410;
+    CPPEG::DrawShadowText(*this, {x, y}, text_, font_, color, !Pressed());
 }
 
 void PegTextButton::Draw() {
@@ -580,14 +593,13 @@ void PegTitle::SetCloseButton(bool enabled) {
 void PegTitle::Draw() {
     BeginDraw();
     CPPEG::DrawTitlePattern(*this, mReal);
-    PegColor white(0xffff, 0, CF_NONE), shadow(0, 0, CF_NONE);
     SIGNED y = mReal.wTop + (CPPEG::TitleHeight - TextHeight(text_, &StockFont3)) / 2 + 1;
     PegRect saved = mClip;
     if (closeEnabled_ && mClip.wRight > mReal.wRight - 25) {
         mClip.wRight = mReal.wRight - 25;
     }
-    DrawText({SIGNED(mReal.wLeft + 14), SIGNED(y + 1)}, text_, shadow, &StockFont3);
-    DrawText({SIGNED(mReal.wLeft + 13), y}, text_, white, &StockFont3);
+    CPPEG::DrawShadowText(*this, {SIGNED(mReal.wLeft + 13), y}, text_, &StockFont3, WHITE, true,
+                          BLACK);
     mClip = saved;
     if (closeEnabled_) {
         Bitmap({SIGNED(mReal.wRight - 27), SIGNED(mReal.wTop + 4)},

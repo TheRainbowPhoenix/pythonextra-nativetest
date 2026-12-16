@@ -12,6 +12,9 @@ void DrawTitlePattern(PegThing &thing, const PegRect &rect);
 void DrawButtonPattern(PegThing &thing, const PegRect &rect, bool pressed);
 void DrawDialogPattern(PegThing &thing, const PegRect &rect, SIGNED titleHeight);
 PegBitmap *WarningBitmap();
+void DrawShadowText(PegThing &thing, PegPoint point, const TCHAR *text, PegFont *font,
+                    COLORVAL foreground = 0x5acb, bool shadow = true,
+                    COLORVAL shadowColor = 0xe71c);
 void DrawMenuPattern(PegThing &thing, const PegRect &rect);
 void DrawStatusPattern(PegThing &thing, const PegRect &rect);
 } // namespace CPPEG

@@ -474,6 +474,13 @@ void PegTextBox::DrawTextLine(SIGNED iLine, PegPoint Put, BOOL bFill)
         default:
             break;
         }
+        if (mbTextShadow)
+        {
+            PegPoint Shadow = Put;
+            Shadow.y += 2;
+            PegColor ShadowColor(0xe71c, Color.uBackground, CF_NONE);
+            DrawText(Shadow, mpBuf, ShadowColor, mpFont, -1);
+        }
         DrawText(Put, mpBuf, Color, mpFont, -1);
     }
 }

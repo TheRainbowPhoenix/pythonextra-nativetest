@@ -85,7 +85,15 @@ save:
     mov r15,r4
     mov r0,r5
     mov.l .Lirqstack,r15
-    mov.l .Ldispatch,r1
+    mov.l .Lsyscb,r1
+    mov.l .Lswitch_event,r2
+    cmp/eq r2,r0
+    bt 4f
+    mov.l @(24,r1),r1
+    bra 5f
+    nop
+4:  mov.l @(28,r1),r1
+5:
     jsr @r1
     nop
     mov r0,r15
@@ -107,5 +115,6 @@ save:
     rte
     add #12,r15
 .align 2
-.Ldispatch: .long dispatch
+.Lsyscb: .long syscb
+.Lswitch_event: .long 0x160
 .Lirqstack: .long 0x8cfbfff0

@@ -52,7 +52,81 @@ def records(data, offset):
     return result
 
 
-def boot(qemu, elf, expected, config):
+def check_tables(data, symbols, rom):
+    base = symbols["__bss_start"]
+
+    def words(addr, count):
+        if not base <= addr <= base + len(data) - count * 4:
+            raise ValueError(f"table outside BSS: {addr:#x}")
+        return struct.unpack_from(f">{count}I", data, addr - base)
+
+    table = words(symbols["sysmt"], 116)
+    if table[:9] != (0x400010d0, 0, 0x300001, 0x100020, 0x200010,
+                      0x100010, 0x100004, 0x40000, 0) or table[-4:] != (500, 1, 0x100000, 0):
+        raise ValueError("7002 SYSMT limits or time base differ")
+    tasks = symbols["tasks"]
+    for offset, target in [(0x3c, symbols["syscb"]), (0x48, tasks), (0x9c, tasks + 32)]:
+        if table[offset // 4] != target:
+            raise ValueError(f"invalid SYSMT pointer at {offset:#x}")
+    # fw3070 +0x633b74. Keep absent pointers distinct from relocated ones.
+    live_offsets = {0x38, 0x3c, 0x40, 0x44, 0x48, 0x64, 0x68, 0x6c, 0x70,
+                    0x9c, 0xa0, 0xa4, 0x118, 0x150}
+    absent = {0x24, 0x28, 0x30, 0x50, 0xac, 0xec, 0x114, 0x160, 0x16c, 0x170,
+              0x174, 0x18c, 0x190, 0x1ac, 0x1b0, 0x1b4, 0x1b8, 0x1bc}
+    absent.update(range(0x74, 0x9c, 4))
+    absent.update(range(0xb0, 0xc4, 4))
+    absent.update(range(0x198, 0x1a8, 4))
+    for offset in live_offsets - {0x38, 0x150}:
+        pointer = table[offset // 4]
+        if not base <= pointer < base + len(data):
+            raise ValueError(f"SYSMT +{offset:#x} outside BSS")
+    if (table[0x38 // 4], table[0x150 // 4]) != (0x8cfcfff0, 0x8cfbfff0):
+        raise ValueError("invalid kernel or interrupt stack")
+    if rom:
+        reference = struct.unpack_from(">116I", rom, 0x633b74)
+        if reference[0x9c // 4] - reference[0x48 // 4] != 32:
+            raise ValueError("unexpected fw3070 timer offset")
+        for i, (original, live) in enumerate(zip(reference, table)):
+            offset = 4 * i
+            if offset in live_offsets | absent:
+                if original >> 24 not in (0x80, 0x8c):
+                    raise ValueError(f"unexpected fw3070 pointer at {offset:#x}")
+                if offset in absent and live:
+                    raise ValueError(f"unverified live SYSMT pointer at {offset:#x}")
+                continue
+            if original != live:
+                # Static storage replaces arenas. DTQs and mutexes are still absent.
+                if offset in (0xf4, 0xf8, 0xfc, 0x100, 0x194, 0x1a8) and not live:
+                    print(f"SYSMT +{offset:#x} unsupported, fw3070={original:#x}")
+                    continue
+                raise ValueError(f"SYSMT +{offset:#x}: fw3070={original:#x}, live={live:#x}")
+        print(f"SYSMT: {len(live_offsets)} relocated pointers, {len(absent)} absent")
+    current, _, _, following, priority, _, dispatch, switch, depth, _ = words(symbols["syscb"], 10)
+    if dispatch == switch or not all(0x8cfd0000 <= pc < base for pc in (dispatch, switch)):
+        raise ValueError("invalid dispatch handlers")
+    if current != 0xffffffff and not (tasks < current <= tasks + 48 * 64
+                                     and (current - tasks) % 64 == 0):
+        raise ValueError("invalid current TCB")
+    if depth > 1:
+        raise ValueError("unexpected interrupt nesting")
+    if following == 0xffffffff:
+        if priority != 256:
+            raise ValueError("invalid idle priority")
+    elif not (tasks < following <= tasks + 48*64 and (following-tasks) % 64 == 0
+              and words(following, 3)[2] & 0xffff == priority):
+        raise ValueError("SYSCB next task and priority disagree")
+    timer = tasks + 32
+    for head in range(timer, timer + 24, 8):
+        first, last = words(head, 2)
+        if words(first, 2)[1] != head or words(last, 2)[0] != head:
+            raise ValueError(f"TIMCB queue broken at {head:#x}")
+    clock, upper = words(timer + 24, 2)
+    ticks, = words(symbols["ticks"], 1)
+    if (upper >> 16 << 32 | clock) not in (ticks * 500, (ticks - depth) * 500):
+        raise ValueError("TIMCB clock differs from TMU0")
+
+
+def boot(qemu, elf, expected, config, rom=None):
     image = elf.read_bytes()
     offset = image.index(bytes.fromhex("ffe300010000000200000000"))
     if records(image, offset) != config:
@@ -102,10 +176,7 @@ def boot(qemu, elf, expected, config):
                     data = dump.read_bytes()
                     if len(data) != size:
                         raise ValueError(f"{dump}: incomplete BSS")
-                    for offset, name in [(0x3c, "syscb"), (0x48, "tasks"), (0x9c, "timer")]:
-                        pointer, = struct.unpack_from(">I", data, symbols["sysmt"] - base + offset)
-                        if pointer != symbols[name]:
-                            raise ValueError(f"{dump}: invalid SYSMT pointer to {name}")
+                    check_tables(data, symbols, rom)
                     header, pixels = frame.read_bytes().split(b"255\n", 1)
                     if header.split() != [b"P6", b"320", b"528"] or len(pixels) != 320 * 528 * 3:
                         raise ValueError(f"{frame}: invalid ClassPad screen")
@@ -133,8 +204,9 @@ if __name__ == "__main__":
     reference = [(-29, 1, 2, 0, 3 << 16, 0, 0)]
     reference.extend((-3, i, 0, 0, p << 16, 2048, 0)
                      for i, p in enumerate([11, 12, 12, 4, 15], 2))
-    if args.rom and records(args.rom.read_bytes(), 0x633910) != reference:
+    rom = args.rom.read_bytes() if args.rom else None
+    if rom and records(rom, 0x633910) != reference:
         raise ValueError("unexpected fw3070 configuration")
-    boot(args.qemu, args.normal, NORMAL, reference)
+    boot(args.qemu, args.normal, NORMAL, reference, rom)
     boot(args.qemu, args.test, TEST, reference)
-    boot(args.qemu, args.services, NORMAL.replace("6 standby", "5 commands passed\n6 standby"), reference)
+    boot(args.qemu, args.services, NORMAL.replace("6 standby", "5 commands passed\n6 standby"), reference, rom)

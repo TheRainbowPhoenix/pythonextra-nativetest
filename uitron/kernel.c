@@ -13,10 +13,32 @@ typedef struct {
 TCB tasks[NTASK + 1];
 static Wait waits[NTASK + 1];
 static int running, disabled;
-static unsigned sequence, flags[6], sem[12];
+static unsigned sequence;
+static ui_rom_flag flags[33];
+static ui_rom_sem sem[33];
+static uint8_t semattr[33], flagattr[33];
 static const unsigned capacity[] = {0, 0, 1, 3, 1, 1, 0, 1, 1, 1, 1, 1};
 static const unsigned attr[] = {0, 6, 4, 4, 6, 0};
-static unsigned period;
+
+typedef struct {
+    Link node;
+    uint16_t active, attr;
+    unsigned left, period;
+    void (*handler)(void);
+    unsigned exinf, status;
+} Cyclic;
+
+typedef struct {
+    Link node;
+    uint16_t reserved, active;
+    unsigned left;
+    AlarmHandler handler;
+    unsigned exinf, status;
+} Alarm;
+
+_Static_assert(sizeof(Cyclic) == 32 && sizeof(Alarm) == 28, "7002 timer objects");
+static Cyclic cycles_table[5];
+static Alarm alarms[5];
 static Message *head[7];
 volatile unsigned ticks;
 
@@ -70,8 +92,12 @@ unsigned interrupt_count(unsigned event) {
     return valid_event(event) ? counts[event >> 5] : 0;
 }
 
+static void choose(void);
+
 static void schedule(unsigned sr) {
-    if (!disabled) {
+    if (disabled) {
+        choose();
+    } else {
         __asm__ volatile("trapa #32" ::: "memory");
     }
     unlock(sr);
@@ -83,8 +109,8 @@ static int older(int a, int b) {
 
 ui_rom_syscb syscb;
 ui_rom_sysmt sysmt;
-ui_rom_timer timer;
-static Link queues[16];
+TCB idle_tcb;
+static Link queues[MAX_PRI + 1];
 static ui_rom_ready_priority priorities;
 
 static void insert_before(Link *pos, Link *n) {
@@ -102,7 +128,7 @@ static void unlink_node(Link *n) {
 
 static void enqueue(TCB *t) {
     t->state |= UI_ROM_READY;
-    if (t == tasks) {
+    if (t == &idle_tcb) {
         return;
     }
     Link *q = &queues[t->priority];
@@ -127,7 +153,7 @@ static TCB *timed(Link *node) {
 }
 
 static void arm(TCB *t, unsigned delta) {
-    Link *end = &timer.timeouts, *pos = end->next;
+    Link *end = &TIMCB.timeouts, *pos = end->next;
     while (pos != end && timed(pos)->left <= delta) {
         delta -= timed(pos)->left;
         pos = pos->next;
@@ -141,10 +167,10 @@ static void arm(TCB *t, unsigned delta) {
 }
 
 static void ready(int id, int result) {
-    TCB *t = &tasks[id];
+    TCB *t = id ? &tasks[id] : &idle_tcb;
     if (t->state & UI_ROM_TIMER) {
         Link *next = t->timeout.next;
-        if (next != &timer.timeouts) {
+        if (next != &TIMCB.timeouts) {
             timed(next)->left += t->left;
         }
         unlink_node(&t->timeout);
@@ -160,7 +186,7 @@ static void ready(int id, int result) {
 }
 
 static void launch(int id) {
-    TCB *t = &tasks[id];
+    TCB *t = id ? &tasks[id] : &idle_tcb;
     t->priority = t->base = t->initial;
     t->state = 0;
     t->restore = 2;
@@ -175,7 +201,7 @@ static void launch(int id) {
 }
 
 void task_start(void) {
-    TCB *t = &tasks[running];
+    TCB *t = running ? &tasks[running] : &idle_tcb;
     t->entry();
     lock();
     disabled = 0;
@@ -186,44 +212,159 @@ void task_start(void) {
     panic();
 }
 
+uint32_t *dispatch(uint32_t *frame, unsigned event);
+
+static uint32_t *dispatch_switch(uint32_t *frame) {
+    return dispatch(frame, 0x160);
+}
+
 void kernel_init(void) {
-    for (int i = 0; i < 16; i++) {
+    for (int i = 1; i <= MAX_PRI; i++) {
         queues[i].next = queues[i].prev = &queues[i];
     }
-    timer.timeouts.next = timer.timeouts.prev = &timer.timeouts;
-    syscb.max_priority = 15;
+    TIMCB.timeouts.next = TIMCB.timeouts.prev = &TIMCB.timeouts;
+    TIMCB.cyclics.next = TIMCB.cyclics.prev = &TIMCB.cyclics;
+    TIMCB.alarms.next = TIMCB.alarms.prev = &TIMCB.alarms;
+    syscb.current_tcb = syscb.next_tcb = UINT32_MAX;
+    syscb.max_priority = 256;
+    syscb.dispatch = (uintptr_t)dispatch;
+    syscb.dispatch_switch = (uintptr_t)dispatch_switch;
+    // fw3070 +0x633b74. Maxima describe ID ranges, not created objects.
+    sysmt.kernel_mask = 0x400010d0;
     sysmt.max_task = NTASK;
-    sysmt.static_task = STATIC_TASKS;
-    sysmt.max_priority = 15;
-    sysmt.max_flag = 5;
-    sysmt.max_sem = 11;
-    sysmt.max_mbx = 6;
-    sysmt.max_mpf = 5;
-    sysmt.max_cyc = 1;
-    sysmt.max_message_priority = 8;
+    sysmt.static_task = 1;
+    sysmt.max_priority = MAX_PRI;
+    sysmt.max_flag = sysmt.max_sem = 32;
+    sysmt.max_mbx = sysmt.max_mbf = sysmt.max_mpl = sysmt.max_mpf = 16;
+    sysmt.max_cyc = sysmt.max_alm = 4;
+    sysmt.max_message_priority = 16;
     sysmt.syscb = (uintptr_t)&syscb;
     sysmt.tcb = (uintptr_t)tasks;
     sysmt.ready_queue = (uintptr_t)queues;
     sysmt.ready_priority = (uintptr_t)&priorities;
-    sysmt.timer = (uintptr_t)&timer;
-    sysmt.tick_numerator = sysmt.tick_denominator = 1;
-
-    for (int i = 1; i <= 11; i++) {
-        sem[i] = capacity[i];
+    sysmt.timer = (uintptr_t)&TIMCB;
+    sysmt.cyclic_table = (uintptr_t)cycles_table;
+    sysmt.alarm_table = (uintptr_t)alarms;
+    sysmt.tick_numerator = TICK_UNITS;
+    sysmt.tick_denominator = 1;
+    sysmt.trace_stack = UINT32_MAX;
+    sysmt.time_quantum = sysmt.quantum = sysmt.svc_table = UINT32_MAX;
+    for (int i = 0; i < 9; i++) {
+        sysmt.object_names[i] = UINT32_MAX;
     }
+    sysmt.trace_init = UINT32_MAX;
+    sysmt.page_pool = sysmt.page_blocks = sysmt.physical_pool = sysmt.pages = UINT32_MAX;
+    sysmt.virtual_start = sysmt.virtual_end = sysmt.physical_start = sysmt.physical_end =
+        UINT32_MAX;
+    sysmt.page_index = sysmt.page_table = sysmt.svc_attr = sysmt.stdio_attr = UINT32_MAX;
+    sysmt.trace_mode = sysmt.trace_control = sysmt.debug_memory = UINT32_MAX;
+    sysmt.kernel_stack = 0x8cfcfff0;
+    sysmt.interrupt_stack = 0x8cfbfff0;
+    sysmt.vector_table = (uintptr_t)handlers;
+    sysmt.flag = (uintptr_t)flags;
+    sysmt.sem = (uintptr_t)sem;
+    sysmt.flagattr = (uintptr_t)flagattr;
+    sysmt.semattr = (uintptr_t)semattr;
+    for (int i = 1; i <= 32; i++) {
+        semattr[i] = flagattr[i] = 255;
+        if (i <= 11 && capacity[i]) {
+            semattr[i] = (i == 2 || i == 5);
+            sem[i].u.count = sem[i].max = capacity[i];
+        }
+        if (i <= 5) {
+            flagattr[i] = attr[i];
+            flags[i].next = flags[i].prev = (uintptr_t)&flags[i];
+        }
+    }
+    for (int i = 1; i <= 4; i++) {
+        cycles_table[i].handler = (void (*)(void))UINT32_MAX;
+        alarms[i].handler = (AlarmHandler)UINT32_MAX;
+    }
+    cycles_table[1].handler = cyclic;
+    cycles_table[1].period = 500 * TICK_UNITS;
     launch(0);
     for (int i = 1; i <= NTASK; i++) {
-        tasks[i].state = UI_ROM_DORMANT;
+        if (tasks[i].entry) {
+            tasks[i].state = UI_ROM_DORMANT;
+        }
     }
     launch(1);
 }
 
+static int selected;
+
+static void choose(void) {
+    selected = 0;
+    for (int p = 1; p <= MAX_PRI; p++) {
+        if (priorities.bits[0] & (0x80000000u >> p)) {
+            selected = (TCB *)queues[p].next - tasks;
+            break;
+        }
+    }
+    syscb.max_priority = selected ? tasks[selected].priority : 256;
+    syscb.next_tcb = selected ? (uintptr_t)&tasks[selected] : UINT32_MAX;
+    syscb.dispatch_request = selected != running ? 2 : 0;
+}
+
+// 0x80022b14 and 0x80022dfe consume a tick across delta nodes.
+// A zero at the head is dispatched on the following interrupt.
+static void advance_time(void) {
+    unsigned step = sysmt.tick_numerator;
+    advance_clock(&TIMCB, step);
+    Link *end = &TIMCB.alarms;
+    while (end->next != end) {
+        Alarm *a = (Alarm *)end->next;
+        if (a->left) {
+            break;
+        }
+        unlink_node(&a->node);
+        a->active = 0;
+        a->status |= 1;
+        a->handler(a->exinf);
+        TIMCB.status |= 2;
+    }
+    unsigned budget = step;
+    for (Link *n = end->next; n != end && budget; n = n->next) {
+        Alarm *a = (Alarm *)n;
+        unsigned dec = a->left < budget ? a->left : budget;
+        a->left -= dec;
+        budget -= dec;
+    }
+    end = &TIMCB.cyclics;
+    if (end->next != end) {
+        Cyclic *c = (Cyclic *)end->next;
+        if (!c->left) {
+            c->left = c->period;
+            c->handler();
+            TIMCB.status |= 1;
+        }
+        if (c->active) {
+            c->left -= step;
+        }
+    }
+    end = &TIMCB.timeouts;
+    while (end->next != end && !timed(end->next)->left) {
+        int i = timed(end->next) - tasks;
+        ready(i, waits[i].why == DELAY ? 0 : E_TMOUT);
+        TIMCB.status |= 4;
+    }
+    budget = step;
+    for (Link *n = end->next; n != end && budget; n = n->next) {
+        TCB *t = timed(n);
+        unsigned dec = t->left < budget ? t->left : budget;
+        t->left -= dec;
+        budget -= dec;
+    }
+}
+
 uint32_t *dispatch(uint32_t *frame, unsigned event) {
-    TCB *old = &tasks[running];
-    if (syscb.current_tcb && old->state != UI_ROM_DORMANT) {
+    static int started;
+    TCB *old = running ? &tasks[running] : &idle_tcb;
+    if (started && old->state != UI_ROM_DORMANT) {
         old->sp = frame;
         old->restore = 1;
     }
+    started = 1;
     if (old->state == UI_ROM_DORMANT && old->activations) {
         old->activations--;
         launch(running);
@@ -244,40 +385,20 @@ uint32_t *dispatch(uint32_t *frame, unsigned event) {
         *(volatile uint16_t *)0xa4490010 = 0x23;
         ++ticks;
         timer_tick();
-        timer.clock_low = ticks;
-        if (!ticks) {
-            timer.clock_high++;
-        }
-        Link *end = &timer.timeouts;
-        if (end->next != end) {
-            timed(end->next)->left--;
-            while (end->next != end && !timed(end->next)->left) {
-                int i = timed(end->next) - tasks;
-                ready(i, waits[i].why == DELAY ? 0 : E_TMOUT);
-            }
-        }
-        if (period && --period == 0) {
-            period = 500;
-            cyclic();
-        }
+        advance_time();
+    }
+    if (non_task) {
+        syscb.irq_count--;
     }
     non_task = 0;
-    int best = 0;
-    for (int p = 1; p <= 15; p++) {
-        if (priorities.bits[0] & (0x80000000u >> p)) {
-            best = (TCB *)queues[p].next - tasks;
-            break;
-        }
-    }
-    syscb.next_tcb = (uintptr_t)&tasks[best];
-    syscb.dispatch_request = best != running ? 2 : 0;
+    choose();
     if (disabled) {
         return frame;
     }
-    running = best;
+    running = selected;
     syscb.current_tcb = syscb.next_tcb;
     syscb.dispatch_request = 0;
-    return tasks[best].sp;
+    return running ? tasks[running].sp : idle_tcb.sp;
 }
 
 static int valid(int id) {
@@ -289,11 +410,12 @@ int cre_tsk(int id, int priority, void (*entry)(void)) {
     if (non_task) {
         return E_CTX;
     }
+
     static uint32_t stacks[NTASK - STATIC_TASKS][512] __attribute__((aligned(8)));
     if (!valid(id)) {
         return E_ID;
     }
-    if (!entry || priority < 1 || priority > 15) {
+    if (!entry || priority < 1 || priority > MAX_PRI) {
         return E_PAR;
     }
     unsigned sr = lock();
@@ -377,7 +499,7 @@ int rot_rdq(int pri) {
     if (!pri) {
         pri = tasks[running].priority;
     }
-    if (pri < 1 || pri > 15) {
+    if (pri < 1 || pri > MAX_PRI) {
         return E_PAR;
     }
     unsigned sr = lock();
@@ -498,47 +620,123 @@ int wup_tsk(int id) {
     return r;
 }
 
-int sta_cyc(int id) {
+static int change_cycle(int id, int start) {
     if (non_task) {
         return E_CTX;
     }
-    if (id != 1) {
+    if (id < 1 || id > 4) {
         return E_ID;
     }
+    Cyclic *c = &cycles_table[id];
+    if ((uintptr_t)c->handler == UINT32_MAX) {
+        return E_NOEXS;
+    }
     unsigned sr = lock();
-    if (!period) {
-        period = 500;
+    if (start && !c->active) {
+        c->left = c->period;
+        c->active = 1;
+        insert_before(&TIMCB.cyclics, &c->node);
+    } else if (!start && c->active) {
+        unlink_node(&c->node);
+        c->active = 0;
     }
     unlock(sr);
     return 0;
+}
+
+int sta_cyc(int id) {
+    return change_cycle(id, 1);
 }
 
 int stp_cyc(int id) {
+    return change_cycle(id, 0);
+}
+
+int cre_alm(int id, AlarmHandler handler, unsigned exinf) {
     if (non_task) {
         return E_CTX;
     }
-    if (id != 1) {
+    if (id < 1 || id > 4) {
         return E_ID;
     }
+    if (!handler || (uintptr_t)handler == UINT32_MAX) {
+        return E_PAR;
+    }
     unsigned sr = lock();
-    period = 0;
+    Alarm *a = &alarms[id];
+    if ((uintptr_t)a->handler != UINT32_MAX) {
+        unlock(sr);
+        return E_OBJ;
+    }
+    a->handler = handler;
+    a->exinf = exinf;
     unlock(sr);
     return 0;
 }
 
-int twai_sem(int id, int timeout) {
-    if (id < 1 || id > 11) {
+static int change_alarm(int id, int start, unsigned delay) {
+    if (non_task) {
+        return E_CTX;
+    }
+    if (id < 1 || id > 4) {
         return E_ID;
     }
-    if (!capacity[id]) {
+    if (delay > INT32_MAX) {
+        return E_PAR;
+    }
+    unsigned sr = lock();
+    Alarm *a = &alarms[id];
+    Link *end = &TIMCB.alarms;
+    if ((uintptr_t)a->handler == UINT32_MAX) {
+        unlock(sr);
+        return E_NOEXS;
+    }
+    if (a->active) {
+        if (a->node.next != end) {
+            ((Alarm *)a->node.next)->left += a->left;
+        }
+        unlink_node(&a->node);
+        a->active = 0;
+    }
+    if (start) {
+        Link *pos = end->next;
+        while (pos != end && ((Alarm *)pos)->left <= delay) {
+            delay -= ((Alarm *)pos)->left;
+            pos = pos->next;
+        }
+        if (pos != end) {
+            ((Alarm *)pos)->left -= delay;
+        }
+        a->left = delay;
+        a->active = 1;
+        a->status = 0;
+        insert_before(pos, &a->node);
+    }
+    unlock(sr);
+    return 0;
+}
+
+int sta_alm(int id, unsigned delay) {
+    return change_alarm(id, 1, delay);
+}
+
+int stp_alm(int id) {
+    return change_alarm(id, 0, 0);
+}
+
+int twai_sem(int id, int timeout) {
+    if (id < 1 || id > 32) {
+        return E_ID;
+    }
+    if (semattr[id] == 255) {
         return E_NOEXS;
     }
     if (check_wait(timeout)) {
         return check_wait(timeout);
     }
     unsigned sr = lock();
-    if (sem[id]) {
-        sem[id]--;
+    if (sem[id].u.count) {
+        sem[id].u.count--;
         unlock(sr);
         return 0;
     }
@@ -546,19 +744,19 @@ int twai_sem(int id, int timeout) {
 }
 
 static int signal_sem(int id) {
-    if (id < 1 || id > 11) {
+    if (id < 1 || id > 32) {
         return E_ID;
     }
-    if (!capacity[id]) {
+    if (semattr[id] == 255) {
         return E_NOEXS;
     }
-    int w = waiter(SEM, id, id == 2 || id == 5), r = 0;
+    int w = waiter(SEM, id, semattr[id] & 1), r = 0;
     if (w) {
         ready(w, 0);
-    } else if (sem[id] == capacity[id]) {
+    } else if (sem[id].u.count == sem[id].max) {
         r = E_QOVR;
     } else {
-        sem[id]++;
+        sem[id].u.count++;
     }
     return r;
 }
@@ -581,19 +779,22 @@ int sig_sem(int id) {
 }
 
 static int match(int id, unsigned mask, int any, unsigned *bits) {
-    if (any ? !(flags[id] & mask) : (flags[id] & mask) != mask) {
+    if (any ? !(flags[id].pattern & mask) : (flags[id].pattern & mask) != mask) {
         return 0;
     }
-    *bits = flags[id];
-    if (attr[id] & 4) {
-        flags[id] = 0;
+    *bits = flags[id].pattern;
+    if (flagattr[id] & 4) {
+        flags[id].pattern = 0;
     }
     return 1;
 }
 
 int twai_flg(int id, unsigned mask, int any, unsigned *bits, int timeout) {
-    if (id < 1 || id > 5) {
+    if (id < 1 || id > 32) {
         return E_ID;
+    }
+    if (flagattr[id] == 255) {
+        return E_NOEXS;
     }
     if (!mask || !bits || (any != 0 && any != 1)) {
         return E_PAR;
@@ -602,7 +803,7 @@ int twai_flg(int id, unsigned mask, int any, unsigned *bits, int timeout) {
         return check_wait(timeout);
     }
     unsigned sr = lock();
-    if (!(attr[id] & 2) && waiter(FLAG, id, 0)) {
+    if (!(flagattr[id] & 2) && waiter(FLAG, id, 0)) {
         unlock(sr);
         return E_ILUSE;
     }
@@ -619,15 +820,19 @@ int twai_flg(int id, unsigned mask, int any, unsigned *bits, int timeout) {
 
 // All multi-wait flags in this image clear on the first successful wait.
 int iset_flg(int id, unsigned bits) {
-    if (id < 1 || id > 5) {
+    if (id < 1 || id > 32) {
         return E_ID;
     }
-    flags[id] |= bits;
+    if (flagattr[id] == 255) {
+        return E_NOEXS;
+    }
+    flags[id].pattern |= bits;
     int winner = 0;
     for (int i = 1; i <= NTASK; i++) {
         Wait *w = &waits[i];
         if (w->why == FLAG && tasks[i].object == (unsigned)id &&
-            (w->any ? (flags[id] & w->mask) != 0 : (flags[id] & w->mask) == w->mask) &&
+            (w->any ? (flags[id].pattern & w->mask) != 0
+                    : (flags[id].pattern & w->mask) == w->mask) &&
             (!winner || older(i, winner))) {
             winner = i;
         }
@@ -654,18 +859,24 @@ int clr_flg(int id, unsigned keep) {
     if (non_task) {
         return E_CTX;
     }
-    if (id < 1 || id > 5) {
+    if (id < 1 || id > 32) {
         return E_ID;
     }
+    if (flagattr[id] == 255) {
+        return E_NOEXS;
+    }
     unsigned sr = lock();
-    flags[id] &= keep;
+    flags[id].pattern &= keep;
     unlock(sr);
     return 0;
 }
 
 int trcv_mbx(int id, Message **msg, int timeout) {
-    if (id < 1 || id > 6) {
+    if (id < 1 || id > 16) {
         return E_ID;
+    }
+    if (id > 6) {
+        return E_NOEXS;
     }
     if (!msg) {
         return E_PAR;
@@ -685,10 +896,13 @@ int trcv_mbx(int id, Message **msg, int timeout) {
 }
 
 int isnd_mbx(int id, Message *msg) {
-    if (id < 1 || id > 6) {
+    if (id < 1 || id > 16) {
         return E_ID;
     }
-    if (!msg || msg->priority < 1 || msg->priority > 8) {
+    if (id > 6) {
+        return E_NOEXS;
+    }
+    if (!msg || msg->priority < 1 || msg->priority > 16) {
         return E_PAR;
     }
 
@@ -724,8 +938,11 @@ static const unsigned start[] = {0, 0, 16, 18, 34, 34, 50, 66};
 static unsigned char used[66];
 
 int ipget_mpf(int id, void **out) {
-    if (id < 1 || id > 6) {
+    if (id < 1 || id > 16) {
         return E_ID;
+    }
+    if (id > 6) {
+        return E_NOEXS;
     }
     if (id == 4) {
         return E_NOEXS;
@@ -763,8 +980,11 @@ int rel_mpf(int id, void *ptr) {
     if (non_task) {
         return E_CTX;
     }
-    if (id < 1 || id > 6) {
+    if (id < 1 || id > 16) {
         return E_ID;
+    }
+    if (id > 6) {
+        return E_NOEXS;
     }
     if (id == 4) {
         return E_NOEXS;
@@ -829,7 +1049,7 @@ static int suspend_change(int id, int resume) {
         return E_ID;
     }
     unsigned sr = lock();
-    TCB *t = &tasks[id];
+    TCB *t = id ? &tasks[id] : &idle_tcb;
     int error = 0;
     if (!t->entry) {
         error = E_NOEXS;

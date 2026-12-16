@@ -495,7 +495,7 @@ static void check_timers(void) {
     CHECK(slots[4].remaining == 7 && slots[4].interval == 11);
     CHECK(notices[4].source == 5 && notices[4].type == 9 && notices[4].payload[0] == 5);
     unsigned flags;
-    CHECK(twai_flg(5, 1, 1, &flags, 800) == 0);
+    CHECK(twai_flg(5, 1, 1, &flags, 800 * TICK_UNITS) == 0);
     command(4, 5, 5, 4);
     command(2, 5, 5, 2);
     for (int i = 0; i < 20; i++) {

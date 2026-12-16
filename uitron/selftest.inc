@@ -19,14 +19,45 @@ static Message key = {.priority = 1};
 static volatile int timed_result;
 
 static void wait_short(void) {
-    CHECK(tslp_tsk(100) == E_RLWAI);
+    CHECK(tslp_tsk(100 * TICK_UNITS) == E_RLWAI);
 }
 
 static void wait_long(void) {
-    timed_result = tslp_tsk(200);
+    timed_result = tslp_tsk(200 * TICK_UNITS);
+}
+
+static volatile unsigned alarm_order;
+
+static void record_alarm(unsigned n) {
+    CHECK(sns_ctx() && syscb.irq_count == 1);
+    alarm_order = alarm_order * 10 + n;
+}
+
+static void check_timer(void) {
+    Timer7002 clock = {.clock_low = UINT32_MAX - 499, .clock_high = 0x7ffe};
+    advance_clock(&clock, 500);
+    CHECK(clock.clock_low == 0 && clock.clock_high == 0x7fff);
+    clock.clock_low = UINT32_MAX;
+    advance_clock(&clock, 500);
+    CHECK(clock.clock_low == 499 && clock.clock_high == 0);
+    CHECK(sta_alm(1, 1) == E_NOEXS);
+    for (int i = 1; i <= 4; i++) {
+        CHECK(cre_alm(i, record_alarm, i) == 0);
+    }
+    CHECK(cre_alm(1, record_alarm, 1) == E_OBJ && sta_alm(5, 0) == E_ID);
+    CHECK(sta_alm(1, 30000) == 0 && sta_alm(2, 10000) == 0 && sta_alm(3, 20000) == 0);
+    CHECK(stp_alm(2) == 0 && sta_alm(1, 5000) == 0 && sta_alm(4, 0) == 0);
+    CHECK(dly_tsk(35000) == 0);
+    CHECK(alarm_order == 413 && TIMCB.alarms.next == &TIMCB.alarms &&
+          TIMCB.alarms.prev == &TIMCB.alarms);
+    CHECK((TIMCB.status & 7) == 7 && syscb.irq_count == 0);
 }
 
 static void check_hios(void) {
+    CHECK(syscb.max_priority == 3 && syscb.current_tcb == syscb.next_tcb &&
+          !syscb.dispatch_request);
+    CHECK(sysmt.timer == (uintptr_t)tasks + 32 && sysmt.tick_numerator == 500);
+    CHECK(act_tsk(48) == E_NOEXS && twai_sem(32, 0) == E_NOEXS);
     CHECK(sysmt.tcb == (uintptr_t)tasks && syscb.current_tcb == (uintptr_t)&tasks[1]);
     for (int i = 0; i < 15; i++) {
         CHECK(act_tsk(2) == 0 && wup_tsk(1) == 0 && sus_tsk(2) == 0);
@@ -38,15 +69,19 @@ static void check_hios(void) {
         CHECK(tslp_tsk(0) == 0);
     }
 }
+
 static void check_delta(void) {
     CHECK(cre_tsk(9, 1, wait_short) == 0 && cre_tsk(10, 1, wait_long) == 0);
     unsigned start = ticks;
-    CHECK(act_tsk(10) == 0 && act_tsk(9) == 0);
-    CHECK(timer.timeouts.next == &tasks[9].timeout &&
+    CHECK(dis_dsp() == 0 && act_tsk(10) == 0);
+    CHECK(syscb.next_tcb == (uintptr_t)&tasks[10] && syscb.max_priority == 1 &&
+          syscb.dispatch_request == 2);
+    CHECK(ena_dsp() == 0 && act_tsk(9) == 0);
+    CHECK(TIMCB.timeouts.next == &tasks[9].timeout &&
           tasks[9].timeout.next == &tasks[10].timeout);
     CHECK(sus_tsk(10) == 0 && rel_wai(9) == 0);
-    CHECK(tasks[10].left > 100 && timer.timeouts.next == &tasks[10].timeout);
-    CHECK(dly_tsk(205) == 0 && ticks - start >= 205);
+    CHECK(tasks[10].left > 100 && TIMCB.timeouts.next == &tasks[10].timeout);
+    CHECK(dly_tsk(205 * TICK_UNITS) == 0 && ticks - start >= 205);
     CHECK(tasks[10].state == (UI_ROM_SUSPEND | 16) && timed_result == 0);
     CHECK(rsm_tsk(10) == 0 && timed_result == E_TMOUT);
 }
@@ -81,14 +116,15 @@ static void run_manager(void) {
     CHECK(rel_wai(1) == E_OBJ);
     CHECK(twai_sem(2, 0) == 0);
     requested = IRQ_SEM;
-    CHECK(twai_sem(2, 100) == 0);
+    CHECK(twai_sem(2, 100 * TICK_UNITS) == 0);
     requested = IRQ_WAKE;
-    CHECK(tslp_tsk(100) == 0);
+    CHECK(tslp_tsk(100 * TICK_UNITS) == 0);
     requested = IRQ_RELEASE;
-    CHECK(twai_sem(2, 100) == E_RLWAI);
+    CHECK(twai_sem(2, 100 * TICK_UNITS) == E_RLWAI);
     CHECK(sig_sem(2) == 0 && twai_sem(2, 0) == 0);
     trace("ISR semaphore, wake and forced release OK\n");
     check_delta();
+    check_timer();
     trace("PASS 7002\n");
     for (;;) {
         CHECK(tslp_tsk(-1) == 0);
@@ -140,8 +176,8 @@ static void ini_tsk_05(void) {
 static void ini_tsk_06(void) {
     trace("6 timer\n");
     unsigned now = ticks;
-    CHECK(tslp_tsk(3) == E_TMOUT && ticks - now >= 3);
-    CHECK(dly_tsk(8) == 0);
+    CHECK(tslp_tsk(3 * TICK_UNITS) == E_TMOUT && ticks - now >= 3);
+    CHECK(dly_tsk(8 * TICK_UNITS) == 0);
     CHECK(wup_tsk(1) == 0);
     for (;;) {
         CHECK(tslp_tsk(-1) == 0);

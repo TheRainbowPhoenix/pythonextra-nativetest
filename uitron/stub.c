@@ -146,7 +146,7 @@ static void monitor(void) {
     trace("[ready] waiting on flag 4 for interrupt messages\n");
     for (;;) {
         unsigned bits;
-        int r = twai_flg(4, 1, 1, &bits, 500);
+        int r = twai_flg(4, 1, 1, &bits, 500 * TICK_UNITS);
         if (r == E_TMOUT) {
             trace("[alive] TMU0 ticks=");
             hex(ticks);
@@ -203,12 +203,12 @@ void cpuini(void) {
     R16(0xa4410018) = 0;
     SCR = 0x20;
     trace("[boot] SH4 VBR installed, SCIF FIFO online\n");
-    tasks[0].entry = idle;
-    tasks[0].initial = 255;
+    idle_tcb.entry = idle;
+    idle_tcb.initial = 255;
     tasks[1].entry = monitor;
     tasks[1].initial = 3;
     for (int i = 0; i < 2; i++) {
-        tasks[i].stack_limit = stacks[i];
+        (i ? &tasks[i] : &idle_tcb)->stack_limit = stacks[i];
     }
     kernel_init();
     trace("[kernel] idle + monitor, 2048 bytes per stack\n");

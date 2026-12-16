@@ -75,9 +75,9 @@ void cpuini(void) {
         {-3, 6, 0, 0, ini_tsk_06, 15, 0, 2048, NULL}};
 
     _Static_assert(sizeof(config) == STATIC_TASKS * 28, "7002 static records");
-    tasks[0].entry = idle;
-    tasks[0].initial = 255;
-    tasks[0].stack_limit = stacks[0];
+    idle_tcb.entry = idle;
+    idle_tcb.initial = 255;
+    idle_tcb.stack_limit = stacks[0];
     for (unsigned i = 0; i < STATIC_TASKS; i++) {
         int id = config[i].id;
         tasks[id].initial = config[i].priority;

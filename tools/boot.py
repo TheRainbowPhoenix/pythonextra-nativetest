@@ -1,6 +1,5 @@
 """Exercise both ClassPad entry paths with ExQlem."""
 from pathlib import Path
-import re
 import socket
 import struct
 import subprocess
@@ -41,11 +40,14 @@ def boot(mode, tmp):
     image = Path("build", mode + ".elf")
     serial = image.with_suffix(".serial")
     link = tmp / mode
+    hmp = tmp / (mode + "-hmp")
     cmd = ["qemu-system-sh4eb", "-M", "classpad,usbbridge=bridge",
            "-chardev", f"socket,id=bridge,path={link},server=on,wait=off",
-           "-kernel", str(image), "-display", "none", "-monitor", "stdio",
-           "-serial", f"file:{serial}"]
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
+           "-kernel", str(image), "-display", "none", "-monitor", f"unix:{hmp},server=on,wait=off",
+           "-serial", "stdio"]
+    with serial.open("wb") as stream:
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=stream)
+    control = socket.socket(socket.AF_UNIX)
 
     def wait(marker):
         deadline = time.monotonic() + 8
@@ -56,12 +58,15 @@ def boot(mode, tmp):
         raise RuntimeError(f"{mode}: missing {marker}, got {serial.read_bytes()[:500]}")
 
     def monitor(command):
-        proc.stdin.write((command + "\n").encode())
-        proc.stdin.flush()
+        control.sendall((command + "\n").encode())
 
     try:
         wait(b"cITRON " + mode.upper().encode())
         wait(b"READY")
+        control.connect(str(hmp))
+        proc.stdin.write(b"Z9")
+        proc.stdin.flush()
+        wait(b"Z9")
         monitor("sendkey 1 200")
         wait(b"KEY 1")
         monitor("mouse_button 1")
@@ -79,8 +84,21 @@ def boot(mode, tmp):
             bridge.send(4, struct.pack(">BH", 0, 64))
             bridge.expect(0x81, b"\0\0")
             bridge.expect(0x83)
-        print(mode,serial.read_bytes())
+            bridge.send(2, struct.pack("<BBHHH", 0x40, 1, ord("@"), 0, 0))
+            wait(b"@")
+        header, pixels = image.with_suffix(".ppm").read_bytes().split(b"255\n", 1)
+        assert header.split() == [b"P6", b"320", b"528"]
+        assert len(pixels) == 320 * 528 * 3
+        background = pixels[-3:]
+        def ink(x, y):
+            i = (320 * y + x) * 3
+            return pixels[i:i+3] != background
+        # First row of C in the title and Z from the SCIF.
+        assert [ink(x, 2) for x in range(5)] == [False, True, True, True, False]
+        assert all(ink(x, 14) for x in range(5))
+        print(mode, serial.read_bytes())
     finally:
+        control.close()
         proc.terminate()
         proc.wait(timeout=5)
 

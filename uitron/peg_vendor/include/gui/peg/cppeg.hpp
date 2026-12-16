@@ -99,7 +99,6 @@ class PegTitle : public PegThing {
   public:
     PegTitle(const PegRect &rect, const TCHAR *text);
     void SetCloseButton(bool enabled);
-    void SetStatusText(const TCHAR *text);
     void Draw() override;
     SIGNED Message(const PegMessage &message) override;
 
@@ -167,6 +166,7 @@ class CPMainFrame : public PegDecoratedWindow {
     void SetFullScreen(bool enabled);
     bool IsFullScreen() const;
     void SetCloseButton(bool enabled);
+    void SetStatusText(const TCHAR *text);
     PegThing *Remove(PegThing *who, BOOL draw = TRUE) override;
 
   protected:

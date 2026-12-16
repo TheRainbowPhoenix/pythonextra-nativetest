@@ -64,6 +64,7 @@ def test(qemu, elf, out, direct=False):
                     assert head.split()==[b"P6",b"320",b"528"] and len(pixels)==W*H*3
                     assert len(set(zip(pixels[::3], pixels[1::3], pixels[2::3]))) >= 4, "blank or incomplete desktop"
                     print(machine, name, "PASS", flush=True)
+                    return pixels
                 def pen(x,y,down,button=True):
                     ev=[{"type":"abs","data":{"axis":"x","value":(x*32768+W-1)//W}},
                         {"type":"abs","data":{"axis":"y","value":(y*32768+H-1)//H}}]
@@ -78,14 +79,26 @@ def test(qemu, elf, out, direct=False):
                     print(call("human-monitor-command", {"command-line": "info registers"}))
                     call("screendump", {"filename": str((out / "failed.ppm").resolve())})
                     raise
-                screenshot("01-desktop")
+                desktop = screenshot("01-desktop")
                 pen(45,221,True)
                 wait_log("8 pen down")
                 pen(45,221,False)
                 wait_log("8 pen up")
                 call("send-key",{"keys":[{"type":"qcode","data":"1"}],"hold-time":100})
                 wait_log("8 key up 0031")
-                screenshot("02-edit")
+                edited = screenshot("02-edit")
+                def region(frame, x, y, w, h):
+                    return b"".join(frame[(row*W+x)*3:(row*W+x+w)*3]
+                                    for row in range(y,y+h))
+                assert region(desktop,19,205,90,25) != region(edited,19,205,90,25), "edit field did not change"
+                pen(70,24,True)
+                wait_log("8 pen down",2)
+                pen(84,58,True,False)
+                wait_log("8 pen down",3)
+                pen(84,58,False)
+                wait_log("8 pen up",2)
+                dragged = screenshot("03-dragged")
+                assert region(desktop,10,12,300,30) != region(dragged,10,12,300,30), "window did not move"
                 call("quit")
         finally:
             if proc.poll() is None:

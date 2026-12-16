@@ -119,10 +119,11 @@ void CPPEG::DrawShadowText(PegThing &thing, PegPoint point, const TCHAR *text, P
                            COLORVAL foreground, bool shadow, COLORVAL shadowColor) {
     // FUN_801200d0, PegThing default shadowType == 1: no horizontal shift.
     if (shadow) {
-        thing.DrawText({point.x, SIGNED(point.y + 2)}, text,
-                       PegColor(shadowColor, WHITE, CF_NONE), font);
+        PegColor ink(shadowColor, WHITE, CF_NONE);
+        thing.DrawText({point.x, SIGNED(point.y + 2)}, text, ink, font);
     }
-    thing.DrawText(point, text, PegColor(foreground, WHITE, CF_NONE), font);
+    PegColor ink(foreground, WHITE, CF_NONE);
+    thing.DrawText(point, text, ink, font);
 }
 
 PegBitmap *CPPEG::WarningBitmap() {

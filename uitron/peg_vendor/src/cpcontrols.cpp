@@ -25,8 +25,7 @@ void DrawMask(PegThing &thing, const UCHAR *bits, SIGNED x, SIGNED y, COLORVAL c
     for (SIGNED row = 0; row < 24; ++row) {
         for (SIGNED col = 0; col < 29; ++col) {
             if (bits[row * 4 + (col >> 3)] & (0x80 >> (col & 7))) {
-                thing.Line(x + col, y + row, x + col, y + row,
-                           PegColor(color, 0, CF_NONE));
+                thing.Line(x + col, y + row, x + col, y + row, PegColor(color, 0, CF_NONE));
             }
         }
     }
@@ -48,12 +47,12 @@ class ComboList : public PegThing {
         for (unsigned i = 0; i < count_; ++i) {
             SIGNED y = mReal.wTop + 1 + i * 26;
             if (i == selected_) {
-                Rectangle({SIGNED(mReal.wLeft + 1), y, SIGNED(mReal.wRight - 1),
-                           SIGNED(y + 25)},
-                          PegColor(0xdedf, 0xdedf, CF_FILL), 0);
+                Rectangle(
+                    {SIGNED(mReal.wLeft + 1), y, SIGNED(mReal.wRight - 1), SIGNED(y + 25)},
+                    PegColor(0xdedf, 0xdedf, CF_FILL), 0);
             }
-            CPPEG::DrawShadowText(*this, {SIGNED(mReal.wLeft + 6), SIGNED(y + 4)},
-                                  items_[i], &StockFont3);
+            CPPEG::DrawShadowText(*this, {SIGNED(mReal.wLeft + 6), SIGNED(y + 4)}, items_[i],
+                                  &StockFont3);
         }
         EndDraw();
     }
@@ -97,9 +96,9 @@ PegBitmapButton::PegBitmapButton(const PegRect &rect, WORD id, CPPEG::ToolIcon i
 void PegBitmapButton::Draw() {
     BeginDraw();
     Bitmap({mReal.wLeft, mReal.wTop}, &toolbarFace[Pressed() ? 1 : 0]);
-    const UCHAR *bits = icon_ == CPPEG::ToolIcon::Transmit ? transmitIcon
+    const UCHAR *bits = icon_ == CPPEG::ToolIcon::Transmit  ? transmitIcon
                         : icon_ == CPPEG::ToolIcon::Receive ? receiveIcon
-                                                          : screenIcon;
+                                                            : screenIcon;
     SIGNED x = mReal.wLeft + 6;
     SIGNED y = mReal.wTop + 5;
     if (Enabled() && !Pressed()) {
@@ -112,7 +111,7 @@ void PegBitmapButton::Draw() {
 PegToolBar::PegToolBar(const PegRect &rect) : PegThing(rect, 0, FF_NONE) {
     Type(TYPE_TOOL_BAR);
     AddStatus(PSF_NONCLIENT);
-    RemoveStatus(PSF_SELECTABLE | PSF_ACCEPTS_FOCUS | PSF_TAB_STOP);
+    RemoveStatus(PSF_ACCEPTS_FOCUS | PSF_TAB_STOP);
 }
 
 void PegToolBar::AddButton(WORD id, CPPEG::ToolIcon icon, bool enabled) {

@@ -29,8 +29,8 @@ class PegToolBar : public PegThing {
 
 class PegComboBox : public PegButton {
   public:
-    PegComboBox(const PegRect &rect, WORD id, const TCHAR *const *items,
-                unsigned count, unsigned selected);
+    PegComboBox(const PegRect &rect, WORD id, const TCHAR *const *items, unsigned count,
+                unsigned selected);
     void Draw() override;
     SIGNED Message(const PegMessage &message) override;
     unsigned SelectedIndex() const;

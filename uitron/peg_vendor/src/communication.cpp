@@ -5,8 +5,8 @@ void trace(const char *);
 }
 
 namespace {
-constexpr WORD CmdClose = 0x3e9, CmdSetup = 0xc8c, CmdTransmit = 0xce4,
-               CmdReceive = 0xd48, CmdCommon = 0x770;
+constexpr WORD CmdClose = 0x3e9, CmdSetup = 0xc8c, CmdTransmit = 0xce4, CmdReceive = 0xd48,
+               CmdCommon = 0x770;
 constexpr WORD Set = 0x3ff, Cancel = 0x3eb, Default = 0x40a;
 constexpr WORD DialogResult = FIRST_USER_MESSAGE + 41;
 constexpr WORD TransferTimer = 4;
@@ -64,18 +64,20 @@ class CommunicationSetup : public CPDialog {
             SIGNED y = mClient.wTop + 4 + i * 50;
             SIGNED right = mClient.wRight - 10;
             Add(new PegPrompt({x, y, right, SIGNED(y + 17)}, labels[i]), FALSE);
-            fields_[i] = new PegComboBox({x, SIGNED(y + 19), right, SIGNED(y + 44)},
-                                         0x43c + i, lists[i], counts[i], selected[i]);
+            fields_[i] = new PegComboBox({x, SIGNED(y + 19), right, SIGNED(y + 44)}, 0x43c + i,
+                                         lists[i], counts[i], selected[i]);
             Add(fields_[i], FALSE);
         }
         SIGNED y = mClient.wBottom - 40;
-        SIGNED left[] = {SIGNED(mClient.wLeft + 5), SIGNED(mClient.wLeft +
-                         mClient.Width() / 2 - 48), SIGNED(mClient.wRight - 100)};
+        SIGNED left[] = {SIGNED(mClient.wLeft + 5),
+                         SIGNED(mClient.wLeft + mClient.Width() / 2 - 48),
+                         SIGNED(mClient.wRight - 100)};
         const TCHAR *buttons[] = {u"Set", u"Cancel", u"Default"};
         const WORD ids[] = {Set, Cancel, Default};
         for (unsigned i = 0; i < 3; ++i) {
             Add(new PegTextButton({left[i], y, SIGNED(left[i] + 97), SIGNED(y + 34)},
-                                  buttons[i], ids[i]), FALSE);
+                                  buttons[i], ids[i]),
+                FALSE);
         }
         Sync();
     }
@@ -113,6 +115,7 @@ class CommunicationSetup : public CPDialog {
 
   private:
     PegComboBox *fields_[3]{};
+
     void Sync() {
         if (fields_[0]->SelectedIndex() == 0) {
             fields_[1]->Enable();

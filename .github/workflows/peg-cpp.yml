@@ -27,8 +27,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang-format-18 python3-cairosvg python3-pil
-          clang-format-18 -i uitron/peg_vendor/app.cpp uitron/peg_vendor/l16screen.cpp uitron/peg_vendor/include/gui/peg/l16screen.hpp uitron/peg_vendor/task_snapshot.c uitron/peg_vendor/examples/graphics.cpp uitron/peg_vendor/examples/timer.cpp uitron/peg_vendor/src/cppeg.cpp uitron/peg_vendor/include/gui/peg/cppeg.hpp uitron/peg_vendor/src/cpdialog.cpp uitron/peg_vendor/include/gui/peg/cpdialog.hpp uitron/peg_vendor/src/cpcontrols.cpp uitron/peg_vendor/include/gui/peg/cpcontrols.hpp uitron/peg_vendor/src/communication.cpp
-          git diff --no-color
           clang-format-18 --dry-run --Werror uitron/peg_vendor/app.cpp uitron/peg_vendor/l16screen.cpp uitron/peg_vendor/include/gui/peg/l16screen.hpp uitron/peg_vendor/task_snapshot.c uitron/peg_vendor/examples/graphics.cpp uitron/peg_vendor/examples/timer.cpp uitron/peg_vendor/src/cppeg.cpp uitron/peg_vendor/include/gui/peg/cppeg.hpp uitron/peg_vendor/src/cpdialog.cpp uitron/peg_vendor/include/gui/peg/cpdialog.hpp uitron/peg_vendor/src/cpcontrols.cpp uitron/peg_vendor/include/gui/peg/cpcontrols.hpp uitron/peg_vendor/src/communication.cpp
       - name: Rasterize and dither the vector wallpaper on the host
         run: /usr/bin/python3 tools/render_peg_wallpaper.py

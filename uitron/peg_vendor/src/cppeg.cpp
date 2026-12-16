@@ -778,13 +778,13 @@ void CPMainFrame::LayoutChrome() {
         menu_->Resize({inner.wLeft, top, inner.wRight, SIGNED(top + height - 1)});
     }
     if (toolbar_) {
-        toolbar_->Resize({inner.wLeft, SIGNED(inner.wTop + 28), inner.wRight,
-                          SIGNED(inner.wTop + 64)});
+        toolbar_->Resize(
+            {inner.wLeft, SIGNED(inner.wTop + 28), inner.wRight, SIGNED(inner.wTop + 64)});
     }
     if (status_) {
         SIGNED height = title_ ? CPPEG::StatusHeight : 28;
-        status_->Resize({inner.wLeft, SIGNED(inner.wBottom - height + 1), inner.wRight,
-                         inner.wBottom});
+        status_->Resize(
+            {inner.wLeft, SIGNED(inner.wBottom - height + 1), inner.wRight, inner.wBottom});
     }
     InitClient();
     if (module_) {

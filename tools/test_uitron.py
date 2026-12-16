@@ -6,6 +6,10 @@ import subprocess
 import time
 
 NORMAL = """cpuini
+[boot] SH4 big endian, BSS cleared, VBR installed
+[irq] TMU1 420 PINT2 700 RTC aa0 KEYSC be0
+[kernel] 6 static tasks, 9 semaphores, 5 flags, 5 pools
+[kernel] TMU0 400, TRAPA 32, first dispatch to task 1
 objects ready
 1 mailbox 1
 5 mailbox 3
@@ -17,6 +21,9 @@ MMENU mailbox 5
 6 standby
 """
 TEST = """cpuini
+[boot] SH4 big endian, BSS cleared, VBR installed
+[kernel] 6 static tasks, 9 semaphores, 5 flags, 5 pools
+[kernel] TMU0 400, TRAPA 32, first dispatch to task 1
 objects ready
 1 init
 2-6 active, cyclic started
@@ -28,6 +35,7 @@ objects ready
 1 resumed
 5 resumed
 6 timer
+ISR semaphore, wake and forced release OK
 PASS 7002
 """
 

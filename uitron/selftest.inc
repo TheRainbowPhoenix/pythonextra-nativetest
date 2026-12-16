@@ -1,5 +1,9 @@
 static volatile unsigned cycles;
 
+enum { IRQ_NONE, IRQ_SEM, IRQ_WAKE, IRQ_RELEASE };
+
+static volatile unsigned requested;
+
 void cyclic(void) {
     cycles++;
     iset_flg(1, 1);
@@ -37,6 +41,17 @@ static void run_manager(void) {
     CHECK(tslp_tsk(-1) == 0);
     CHECK(twai_flg(1, 1, 1, &now_bits, -1) == 0);
     CHECK(cycles && tasks[2].state == TTS_WAI);
+    CHECK(iwup_tsk(1) == E_CTX && isig_sem(2) == E_CTX && irel_wai(1) == E_CTX);
+    CHECK(rel_wai(1) == E_OBJ);
+    CHECK(twai_sem(2, 0) == 0);
+    requested = IRQ_SEM;
+    CHECK(twai_sem(2, 100) == 0);
+    requested = IRQ_WAKE;
+    CHECK(tslp_tsk(100) == 0);
+    requested = IRQ_RELEASE;
+    CHECK(twai_sem(2, 100) == E_RLWAI);
+    CHECK(sig_sem(2) == 0 && twai_sem(2, 0) == 0);
+    trace("ISR semaphore, wake and forced release OK\n");
     trace("PASS 7002\n");
     for (;;) {
         CHECK(tslp_tsk(-1) == 0);
@@ -97,4 +112,20 @@ static void ini_tsk_06(void) {
 }
 
 void timer_tick(void) {
+    if (!requested || tasks[1].state != TTS_WAI) {
+        return;
+    }
+    CHECK(sns_ctx() && sig_sem(2) == E_CTX && wup_tsk(1) == E_CTX && rel_wai(1) == E_CTX);
+    switch (requested) {
+    case IRQ_SEM:
+        CHECK(isig_sem(2) == 0);
+        break;
+    case IRQ_WAKE:
+        CHECK(iwup_tsk(1) == 0);
+        break;
+    case IRQ_RELEASE:
+        CHECK(irel_wai(1) == 0);
+        break;
+    }
+    requested = IRQ_NONE;
 }

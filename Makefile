@@ -32,3 +32,21 @@ build/uitron.elf build/uitron-test.elf build/uitron-services.elf: uitron/start.S
 	$(LD) -EB -T firmware/link.ld -Map $@.map -o $@ $@-start.o $@-kernel.o $@-boot.o
 test-uitron: build/uitron.elf build/uitron-test.elf build/uitron-services.elf
 	python3 tools/test_uitron.py "$(QEMU)" $^
+
+.PHONY: uitron-stub
+uitron-stub: build/uitron-stub.elf
+build/uitron-stub.elf: Makefile uitron/start.S uitron/kernel.c uitron/stub.c uitron/kernel.h firmware/link.ld
+	mkdir -p build
+	$(CC) $(CFLAGS) -Werror -ffunction-sections -fdata-sections -c uitron/start.S -o $@-start.o
+	$(CC) $(CFLAGS) -Werror -ffunction-sections -fdata-sections -c uitron/kernel.c -o $@-kernel.o
+	$(CC) $(CFLAGS) -Werror -ffunction-sections -fdata-sections -c uitron/stub.c -o $@-stub.o
+	$(LD) -EB --gc-sections -T firmware/link.ld -Map $@.map -o $@ $@-start.o $@-kernel.o $@-stub.o
+
+SPU_CORE ?= $(dir $(QEMU))native_core.so
+.PHONY: test-uitron-irq test-fsi
+test-uitron-irq: build/uitron-stub.elf
+	python3 tools/test_uitron_irq.py "$(QEMU)" $<
+test-fsi:
+	mkdir -p build
+	cc -std=c11 -O2 -Wall -Wextra -Werror uitron/test_fsi.c "$(SPU_CORE)" -o build/test-fsi
+	LD_LIBRARY_PATH="$(dir $(SPU_CORE))" build/test-fsi

@@ -32,6 +32,44 @@ static void unlock(unsigned sr) {
     __asm__ volatile("ldc %0,sr" ::"r"(sr) : "memory");
 }
 
+// The SH INTEVT code is the vector number multiplied by 32.
+static InterruptHandler handlers[128];
+static volatile unsigned counts[128];
+static volatile int non_task;
+
+int sns_ctx(void) {
+    return non_task;
+}
+
+int get_tid(int *id) {
+    if (!id) {
+        return E_PAR;
+    }
+    *id = non_task ? 0 : running;
+    return E_OK;
+}
+
+static int valid_event(unsigned event) {
+    return event >= 0x200 && event <= 0xfe0 && !(event & 31);
+}
+
+int def_inh(unsigned event, InterruptHandler handler) {
+    if (non_task) {
+        return E_CTX;
+    }
+    if (!valid_event(event) || event == 0x400) {
+        return E_PAR;
+    }
+    unsigned sr = lock();
+    handlers[event >> 5] = handler;
+    unlock(sr);
+    return E_OK;
+}
+
+unsigned interrupt_count(unsigned event) {
+    return valid_event(event) ? counts[event >> 5] : 0;
+}
+
 static void schedule(unsigned sr) {
     if (!disabled) {
         __asm__ volatile("trapa #32" ::: "memory");
@@ -97,8 +135,16 @@ uint32_t *dispatch(uint32_t *frame, unsigned event) {
         old->activations--;
         launch(running);
     }
-    if (event != 0x160 && event != 0x400) {
-        device_irq(event);
+    if (event != 0x160) {
+        non_task = 1;
+        CHECK(valid_event(event));
+        unsigned index = event >> 5;
+        counts[index]++;
+        if (event != 0x400) {
+            InterruptHandler handler = handlers[index];
+            CHECK(handler);
+            handler(event);
+        }
     }
     if (event == 0x400) {
         *(volatile uint16_t *)0xa4490010 = 0x23;
@@ -115,6 +161,7 @@ uint32_t *dispatch(uint32_t *frame, unsigned event) {
             cyclic();
         }
     }
+    non_task = 0;
     if (disabled) {
         return frame;
     }
@@ -143,6 +190,9 @@ static int valid(int id) {
 
 // Bounded creation for the application layer, each slot owns a private stack.
 int cre_tsk(int id, int priority, void (*entry)(void)) {
+    if (non_task) {
+        return E_CTX;
+    }
     static uint32_t stacks[NTASK - STATIC_TASKS][512] __attribute__((aligned(8)));
     if (!valid(id)) {
         return E_ID;
@@ -164,6 +214,9 @@ int cre_tsk(int id, int priority, void (*entry)(void)) {
 }
 
 int act_tsk(int id) {
+    if (non_task) {
+        return E_CTX;
+    }
     if (!valid(id)) {
         return E_ID;
     }
@@ -184,6 +237,9 @@ int act_tsk(int id) {
 }
 
 int can_act(int id) {
+    if (non_task) {
+        return E_CTX;
+    }
     if (!id) {
         id = running;
     }
@@ -201,11 +257,17 @@ int can_act(int id) {
 }
 
 int dis_dsp(void) {
+    if (non_task) {
+        return E_CTX;
+    }
     disabled = 1;
     return 0;
 }
 
 int ena_dsp(void) {
+    if (non_task) {
+        return E_CTX;
+    }
     unsigned sr = lock();
     disabled = 0;
     schedule(sr);
@@ -213,6 +275,9 @@ int ena_dsp(void) {
 }
 
 int rot_rdq(int pri) {
+    if (non_task) {
+        return E_CTX;
+    }
     if (!pri) {
         pri = tasks[running].priority;
     }
@@ -263,6 +328,9 @@ static int waiter(enum wait why, int id, int priority) {
 }
 
 static int check_wait(int timeout) {
+    if (non_task) {
+        return E_CTX;
+    }
     if (timeout < TMO_FEVR) {
         return E_PAR;
     }
@@ -283,6 +351,9 @@ int tslp_tsk(int timeout) {
 }
 
 int dly_tsk(unsigned delay) {
+    if (non_task) {
+        return E_CTX;
+    }
     if (disabled) {
         return E_CTX;
     }
@@ -292,17 +363,13 @@ int dly_tsk(unsigned delay) {
     return block(lock(), DELAY, 0, delay ? delay : 1);
 }
 
-int wup_tsk(int id) {
-    if (!id) {
-        id = running;
-    }
+static int wake(int id) {
     if (!valid(id)) {
         return E_ID;
     }
     if (!tasks[id].entry) {
         return E_NOEXS;
     }
-    unsigned sr = lock();
     int r = 0;
     if (tasks[id].state == TTS_DMT) {
         r = E_OBJ;
@@ -313,11 +380,30 @@ int wup_tsk(int id) {
     } else {
         waits[id].wakeup++;
     }
+    return r;
+}
+
+int iwup_tsk(int id) {
+    if (!non_task) {
+        return E_CTX;
+    }
+    return wake(id);
+}
+
+int wup_tsk(int id) {
+    if (non_task) {
+        return E_CTX;
+    }
+    unsigned sr = lock();
+    int r = wake(id ? id : running);
     schedule(sr);
     return r;
 }
 
 int sta_cyc(int id) {
+    if (non_task) {
+        return E_CTX;
+    }
     if (id != 1) {
         return E_ID;
     }
@@ -330,6 +416,9 @@ int sta_cyc(int id) {
 }
 
 int stp_cyc(int id) {
+    if (non_task) {
+        return E_CTX;
+    }
     if (id != 1) {
         return E_ID;
     }
@@ -358,14 +447,13 @@ int twai_sem(int id, int timeout) {
     return block(sr, SEM, id, timeout);
 }
 
-int sig_sem(int id) {
+static int signal_sem(int id) {
     if (id < 1 || id > 11) {
         return E_ID;
     }
     if (!capacity[id]) {
         return E_NOEXS;
     }
-    unsigned sr = lock();
     int w = waiter(SEM, id, id == 2 || id == 5), r = 0;
     if (w) {
         ready(w, 0);
@@ -374,6 +462,22 @@ int sig_sem(int id) {
     } else {
         sem[id]++;
     }
+    return r;
+}
+
+int isig_sem(int id) {
+    if (!non_task) {
+        return E_CTX;
+    }
+    return signal_sem(id);
+}
+
+int sig_sem(int id) {
+    if (non_task) {
+        return E_CTX;
+    }
+    unsigned sr = lock();
+    int r = signal_sem(id);
     schedule(sr);
     return r;
 }
@@ -439,6 +543,9 @@ int iset_flg(int id, unsigned bits) {
 }
 
 int set_flg(int id, unsigned bits) {
+    if (non_task) {
+        return E_CTX;
+    }
     unsigned sr = lock();
     int r = iset_flg(id, bits);
     schedule(sr);
@@ -446,6 +553,9 @@ int set_flg(int id, unsigned bits) {
 }
 
 int clr_flg(int id, unsigned keep) {
+    if (non_task) {
+        return E_CTX;
+    }
     if (id < 1 || id > 5) {
         return E_ID;
     }
@@ -501,6 +611,9 @@ int isnd_mbx(int id, Message *msg) {
 }
 
 int snd_mbx(int id, Message *msg) {
+    if (non_task) {
+        return E_CTX;
+    }
     unsigned sr = lock();
     int r = isnd_mbx(id, msg);
     schedule(sr);
@@ -549,6 +662,9 @@ int tget_mpf(int id, void **out, int timeout) {
 }
 
 int rel_mpf(int id, void *ptr) {
+    if (non_task) {
+        return E_CTX;
+    }
     if (id < 1 || id > 6) {
         return E_ID;
     }
@@ -571,4 +687,35 @@ int rel_mpf(int id, void *ptr) {
     }
     unlock(sr);
     return E_PAR;
+}
+
+static int release_wait(int id) {
+    if (!valid(id)) {
+        return E_ID;
+    }
+    if (!tasks[id].entry) {
+        return E_NOEXS;
+    }
+    if (tasks[id].state != TTS_WAI) {
+        return E_OBJ;
+    }
+    ready(id, E_RLWAI);
+    return E_OK;
+}
+
+int irel_wai(int id) {
+    if (!non_task) {
+        return E_CTX;
+    }
+    return release_wait(id);
+}
+
+int rel_wai(int id) {
+    if (non_task) {
+        return E_CTX;
+    }
+    unsigned sr = lock();
+    int result = release_wait(id);
+    schedule(sr);
+    return result;
 }

@@ -11,6 +11,7 @@ enum {
     E_NOEXS = -42,
     E_OBJ = -41,
     E_QOVR = -43,
+    E_RLWAI = -49,
     E_TMOUT = -50,
     TMO_FEVR = -1,
     TMO_POL = 0,
@@ -34,6 +35,11 @@ _Static_assert(sizeof(Message) == 0x4c && offsetof(Message, type) == 16, "PVOS e
 int isnd_mbx(int, Message *);
 int ipget_mpf(int, void **);
 void timer_tick(void);
+typedef void (*InterruptHandler)(unsigned);
+int def_inh(unsigned event, InterruptHandler handler);
+int sns_ctx(void);
+int get_tid(int *id);
+unsigned interrupt_count(unsigned event);
 void device_irq(unsigned event);
 
 typedef struct {
@@ -65,6 +71,10 @@ int act_tsk(int);
 int can_act(int);
 int tslp_tsk(int);
 int wup_tsk(int);
+int iwup_tsk(int);
+int rel_wai(int);
+int irel_wai(int);
+int isig_sem(int);
 int dly_tsk(unsigned);
 int rot_rdq(int);
 int dis_dsp(void);

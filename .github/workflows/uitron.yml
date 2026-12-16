@@ -19,6 +19,7 @@ jobs:
           mkdir em
           unzip -p em.zip ExQlem-linux-x86_64.tar.gz | tar xz -C em
       - run: make test-uitron QEMU=em/bin/qemu-system-sh4eb
+      - run: make test-uitron-irq test-fsi QEMU=em/bin/qemu-system-sh4eb
       - uses: actions/upload-artifact@v4
         if: always()
         with:

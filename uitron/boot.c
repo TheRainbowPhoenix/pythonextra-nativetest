@@ -57,6 +57,7 @@ static void ini_tsk_01(void) {
 #endif
 void cpuini(void) {
     trace("cpuini\n");
+    trace("[boot] SH4 big endian, BSS cleared, VBR installed\n");
 
     static const struct {
         int16_t kind, id;
@@ -86,8 +87,15 @@ void cpuini(void) {
     }
     kernel_init();
 #ifndef SELFTEST
+    CHECK(def_inh(0x420, device_irq) == 0);
+    CHECK(def_inh(0x700, device_irq) == 0);
+    CHECK(def_inh(0xaa0, device_irq) == 0);
+    CHECK(def_inh(0xbe0, device_irq) == 0);
+    trace("[irq] TMU1 420 PINT2 700 RTC aa0 KEYSC be0\n");
     rtc_init();
 #endif
+    trace("[kernel] 6 static tasks, 9 semaphores, 5 flags, 5 pools\n");
+    trace("[kernel] TMU0 400, TRAPA 32, first dispatch to task 1\n");
     trace("objects ready\n");
     R8(0xa4490004) = 0;
     R32(0xa4490008) = 244;

@@ -69,6 +69,7 @@ void CPScrollBar::DrawArrow(bool end, bool pressed) {
     };
     PegRect r = end ? AxisRect(End() - 24, End()) : AxisRect(Start(), Start() + 24);
     SIGNED x = r.wLeft, y = r.wTop;
+    if (!end) { if (horizontal_) ++x; else ++y; }
     COLORVAL edge = pressed ? 0xad55 : 0xd69a;
     COLORVAL face = pressed ? 0x5acb : 0xad55;
     // The bitmap's transparent border reveals the white track.
@@ -79,6 +80,8 @@ void CPScrollBar::DrawArrow(bool end, bool pressed) {
             Line(x+21,y+dy,x+21,y+dy,PegColor(edge,0,CF_NONE));
         } else if (dy == 2 || dy == 21) {
             Line(x+2,y+dy,x+21,y+dy,PegColor(face,0,CF_NONE));
+            Line(x+1,y+dy,x+1,y+dy,PegColor(edge,0,CF_NONE));
+            Line(x+22,y+dy,x+22,y+dy,PegColor(edge,0,CF_NONE));
         } else {
             Line(x+1,y+dy,x+22,y+dy,PegColor(face,0,CF_NONE));
         }
@@ -98,6 +101,7 @@ void CPScrollBar::Draw() {
     DrawArrow(false, arrow_ == -1);
     DrawArrow(true, arrow_ == 1);
     PegRect t = Thumb();
+    ++t.wLeft; ++t.wTop; --t.wRight; --t.wBottom;
     if (horizontal_) --t.wBottom; else --t.wRight;
     if (t.Width() > 2 && t.Height() > 2) {
         Rectangle(t, PegColor(0xad55,0xad55,CF_FILL), 1);

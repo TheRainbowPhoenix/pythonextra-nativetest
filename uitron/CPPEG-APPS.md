@@ -29,3 +29,11 @@ grid and CPScrollBar, formula-entry text, cell selection and commit, keyboard
 toggle, horizontal navigation. The Manager AddUI at 980076 uses CPAlphaToolbar,
 CPMultiButton and CPDropDownButton; these specialized spreadsheet controls
 and formula calculation are not yet ported.
+
+## Scrollbar, frame and spreadsheet fidelity
+
+Mac Manager PegVScroll::Draw (456040), PegScrollButton::DrawBk (457007), PegScrollArrowButton::Draw (457205) match firmware VFT_Class_0199::virtual_038, VFT_Class_0200 and FUN_80116dd2. Original 24x24 arrow backgrounds at ROM a248ea/a24d6a and 8x8 masks a248ca..a248e2; white track and grey rounded thumb. Horizontal/vertical bars use the same implementation. Arrow hold repeats. Task names identify local PVOS task roles; IDs 8/9/10 are registered MMENU/ALERT/RESET. Unregistered slots have no name.
+
+CPMainFrame owns top/bottom/active state, alternate zoom/swap messages 0x328/0x338, and active blue outline 0x45bc (Manager DrawActiveBorder at 364025). The on-screen Size/Swap status controls are emulator-accessible substitutes for system touch controls, not claimed stock bitmaps. Spreadsheet and Program output use AttachSecondWindow; original keypad-specific split states 2/4 and full focus ownership are not fully reconstructed. Program output is explicitly an interpreter stub.
+
+Spreadsheet menu descriptions at ROM 0xb01930, File 0xb015b0, Edit 0xb01810, Graph 0x8c1b2c7c, Calc 0x8c1ae48c. AddUI (Manager 980078 / firmware VFT_Class_0908::virtual_29c) gives the twelve toolbar masks and IDs. Unsupported formatting/calculation entries remain disabled, nested menu items are flattened where the PEG menu port does not support submenus. Plot uses bounded integer data from the selected column, not the original statistics engine. The grid supports inserting/deleting rows/columns and both scroll directions.

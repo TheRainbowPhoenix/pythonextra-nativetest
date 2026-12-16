@@ -80,7 +80,7 @@ jobs:
                       for rect in regions:
                           delta.paste((0, 0, 0), rect)
                       assert delta.getbbox() is None, frame.name
-                  elif frame.name.startswith(("01zb-task-", "01zc-task-", "01zd-task-", "01ze-task-", "01zf-task-", "01zg-task-")):
+                  elif frame.name.startswith(("01zb-task-", "01zc-task-", "01zca-task-", "01zcb-task-", "01zd-task-", "01ze-task-", "01zf-task-", "01zg-task-")):
                       # CPU tick history, heap and task state are live, not reproducible across boots.
                       # Preserve exact frame/toolbar/status comparison; interaction tests check pane regions.
                       from PIL import ImageChops

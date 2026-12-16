@@ -714,6 +714,40 @@ class ProgInputDialog : public CPDialog {
     const TCHAR *folderNames_[MCS::MaxFolders]{};
 };
 
+// The loader and its output share CPMainFrame's window pair, like ProgAplWindow.
+class ProgOutputPane : public CPModuleWindow {
+  public:
+    explicit ProgOutputPane(const PegRect &r) : CPModuleWindow(r) {
+        SetColor(PCI_NORMAL, WHITE);
+    }
+    void SetProgram(MCS::File *file) {
+        file_=file;
+        Redraw(*this);
+    }
+    void Draw() override {
+        BeginDraw();
+        DrawFrame();
+        const auto r=mReal;
+        CPPEG::DrawStatusPattern(*this,{r.wLeft+1,r.wTop+1,r.wRight-1,r.wTop+24});
+        CPPEG::DrawShadowText(*this,{r.wLeft+6,r.wTop+4},u"Program Output",&StockFont3);
+        if(file_) {
+            CPPEG::DrawShadowText(*this,{r.wLeft+7,r.wTop+32},file_->name,&StockFont3);
+        }
+        CPPEG::DrawShadowText(*this,{r.wLeft+7,r.wTop+58},
+                              u"Interpreter not yet ported",&StockFont3);
+        EndDraw();
+    }
+    SIGNED Message(const PegMessage &m) override {
+        if(m.wType==PM_LBUTTONDOWN) {
+            if(auto *frame=GetMainFrame()) frame->SelectPane(this);
+            return 0;
+        }
+        return CPModuleWindow::Message(m);
+    }
+  private:
+    MCS::File *file_=nullptr;
+};
+
 class ProgramFrame : public CPMainFrame {
   public:
     explicit ProgramFrame(const PegRect &rect)
@@ -721,6 +755,7 @@ class ProgramFrame : public CPMainFrame {
         SetColor(PCI_NORMAL, WHITE);
         loader_ = new ProgLoader(mClient);
         editor_ = new ProgEditor(mClient);
+        output_ = new ProgOutputPane(mClient);
         loaderBar_ = new PegToolBar({0, 28, 319, 63});
         editorBar_ = new PegToolBar({0, 28, 319, 63});
         using CPPEG::ToolIcon;
@@ -764,6 +799,7 @@ class ProgramFrame : public CPMainFrame {
             }
             trace("PEG keyboard hidden\n");
         } else {
+            if (OtherWindow(loader_)) DetachSecondWindow();
             keyboard_->SetTarget(Target());
             if (editing_) {
                 editor_->Body()->Resize({3, 92, 316, 279});
@@ -834,6 +870,7 @@ class ProgramFrame : public CPMainFrame {
             return 0;
         }
         if (message.wType == PM_CLOSE) {
+            if (OtherWindow(loader_)) DetachSecondWindow();
             if (keyboard_->Parent()) {
                 Toggle();
             }
@@ -863,6 +900,7 @@ class ProgramFrame : public CPMainFrame {
             return true;
         }
         if (id == CmdNew || id == CmdNewFolder) {
+            if (OtherWindow(loader_)) DetachSecondWindow();
             if (editing_) {
                 Back();
             }
@@ -896,7 +934,11 @@ class ProgramFrame : public CPMainFrame {
             if (editing_) {
                 Back();
             }
-            loader_->SetNotice(u"Program execution not yet ported");
+            if (keyboard_->Parent()) Toggle();
+            output_->SetProgram(loader_->Selected());
+            if (!OtherWindow(loader_)) AttachSecondWindow(output_);
+            else if (!Split()) ShowSecondWindow();
+            trace("PEG program output opened\n");
             trace("PEG program run requested (stub)\n");
             return true;
         }
@@ -927,6 +969,7 @@ class ProgramFrame : public CPMainFrame {
   private:
     ProgLoader *loader_;
     ProgEditor *editor_;
+    ProgOutputPane *output_;
     PegToolBar *loaderBar_, *editorBar_;
     CPSoftKeyboard *keyboard_;
     ProgInputDialog *dialog_ = nullptr;
@@ -941,6 +984,7 @@ class ProgramFrame : public CPMainFrame {
     }
 
     void Open(MCS::File *file) {
+        if (OtherWindow(loader_)) DetachSecondWindow();
         if (keyboard_->Parent()) {
             Toggle();
         }
@@ -1477,8 +1521,9 @@ class SpreadsheetFrame : public CPMainFrame {
     }
 
     SIGNED Message(const PegMessage &m) override {
-        if (m.wType == PM_CLOSE && keyboard_->Parent()) {
-            Toggle();
+        if (m.wType == PM_CLOSE) {
+            if (keyboard_->Parent()) Toggle();
+            if (OtherWindow(sheet_)) DetachSecondWindow();
         }
         return CPMainFrame::Message(m);
     }

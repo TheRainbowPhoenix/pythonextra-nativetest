@@ -356,7 +356,7 @@ class CPKeyboardTab : public PegButton {
             const COLORVAL colors[] = {
                 0x8410, 0xdedb, 0xffdf, WHITE,
                 0xef7d, 0xef7d, 0xf7be, COLORVAL(selected_ ? 0xffdf : 0xf79e)};
-            const SIGNED insets[] = {5, 3, 2, 1, 0, 0, 0, 0};
+            static constexpr SIGNED insets[] = {5, 3, 2, 1, 0, 0, 0, 0};
             Line(r.wLeft + insets[y], r.wTop + y, r.wRight - insets[y], r.wTop + y,
                  PegColor(colors[y], 0, CF_NONE));
         }
@@ -378,7 +378,7 @@ class CPSoftKeyboard : public PegWindow {
         : PegWindow(rect, FF_NONE), target_(target) {
         SetColor(PCI_NORMAL, WHITE);
         AddStatus(PSF_NONCLIENT | PSF_ALWAYS_ON_TOP | PSF_VIEWPORT);
-        const TCHAR *tabs[] = {u"abc", u"\ued67\ued68\ued69", u"Math", u"Symbol"};
+        static const TCHAR *const tabs[] = {u"abc", u"\ued67\ued68\ued69", u"Math", u"Symbol"};
         for (unsigned i = 0; i < 4; ++i) {
             SIGNED x = mReal.wLeft + 2 + i * 78;
             tabs_[i] = new CPKeyboardTab({x, mReal.wTop, SIGNED(x + 76),
@@ -467,14 +467,14 @@ class CPSoftKeyboard : public PegWindow {
     CPKey *keys_[42]{}, *shiftKey_, *capsKey_, *prev_, *next_;
     CPKeyboardTab *tabs_[4]{};
 
-    void Place(CPKey *key, bool visible, SIGNED x, SIGNED y, SIGNED height = 34) {
+    __attribute__((noinline)) void Place(CPKey *key, bool visible, SIGNED x, SIGNED y, SIGNED height = 34) {
         if (!visible) {
             x = mReal.wRight + 10;
         }
         key->Resize({x, y, SIGNED(x + 28), SIGNED(y + height - 1)});
     }
 
-    void UpdateKeys() {
+    __attribute__((noinline)) void UpdateKeys() {
         for (unsigned i = 0; i < 4; ++i) {
             tabs_[i]->Select(i == tab_);
         }

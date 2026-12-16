@@ -225,7 +225,6 @@ enum : WORD {
     CMD_RESET_EDITOR = 101,
     CMD_FULL_SCREEN = 102,
     CMD_COMMUNICATION = 103,
-    CMD_NOTEPAD = 104,
     CMD_PROGRAM = 105
 };
 
@@ -233,7 +232,6 @@ static const PegMenuDescription task_menu_entries[] = {
     {u"Refresh", CMD_REFRESH_TASKS, AF_ENABLED, nullptr},
     {u"Full / Restore", CMD_FULL_SCREEN, AF_ENABLED, nullptr},
     {u"Communication", CMD_COMMUNICATION, AF_ENABLED, nullptr},
-    {u"Notepad", CMD_NOTEPAD, AF_ENABLED, nullptr},
     {u"Program Editor", CMD_PROGRAM, AF_ENABLED, nullptr},
     {nullptr, 0, 0, nullptr},
 };
@@ -260,9 +258,8 @@ class DesktopFrame : public CPMainFrame {
         case CMD_COMMUNICATION:
             OpenCommunication(Presentation());
             return true;
-        case CMD_NOTEPAD:
         case CMD_PROGRAM:
-            OpenTextEditor(Presentation(), id == CMD_PROGRAM);
+            OpenProgramEditor(Presentation());
             return true;
         case CMD_RESET_EDITOR:
             if (entry) {

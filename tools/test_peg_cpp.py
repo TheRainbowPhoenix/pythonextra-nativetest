@@ -99,7 +99,7 @@ def test(qemu, elf, out, direct=False):
                     r, g, b = value >> 11, (value >> 5) & 63, value & 31
                     return bytes((r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2))
 
-                def verify_popup(frame, bottom):
+                def verify_popup(frame, bottom, left=10, right=308):
                     # Independent translation of FUN_800fef34; exact corner
                     # intersections and bottom scanlines from the ROM palette.
                     sides = (0x5acb, 0xbdd7, 0xdedb, 0xef5d, 0xf79e)
@@ -108,7 +108,7 @@ def test(qemu, elf, out, direct=False):
                             (0xbdd7, 0xad55, 0xce59, 0xe71c, 0xf79e))):
                         for dx in range(8):
                             expected_color = color if dx >= inset else sides[dx]
-                            for x in (10 + dx, 308 - dx):
+                            for x in (left + dx, right - dx):
                                 assert region(frame, x, 31 + dy, 1, 1) == rgb565(expected_color), (
                                     "popup top corner", x, 31 + dy)
                     for dy, color in enumerate(
@@ -201,20 +201,26 @@ def test(qemu, elf, out, direct=False):
                 tap(55, 169)
                 wait_log("PEG communication open")
                 comm = screenshot("01e-communication")
+                palette = (0x4a8b, 0x4acb, 0x5b0d, 0x638f, 0x7c52, 0x8cd4, 0x9536, 0x9d77)
+                for dy, color in enumerate(palette):
+                    assert region(comm, 200, 28 + dy, 1, 1) == rgb565(color)
+                assert region(comm, 200, 45, 1, 1) == rgb565(0x9db8)
+                for dy, color in enumerate((0xa5b8, 0xadf9, 0xbe39, 0xce9b)):
+                    assert region(comm, 200, 60 + dy, 1, 1) == rgb565(color)
                 assert region(comm, 0, 0, W, 54) != region(desktop, 0, 0, W, 54)
                 tap(100, 14)
                 screenshot("01f-communication-menu")
                 tap(112, 39)
                 wait_log("PEG communication setup")
                 setup = screenshot("01g-communication-setup")
-                verify_popup(setup, 358)
+                verify_popup(setup, 383, 3, 316)
                 tap(275, 72)
                 screenshot("01h-cable-choices")
                 tap(65, 98)
                 tap(275, 122)
                 screenshot("01i-speed-choices")
                 tap(65, 162)
-                tap(65, 330)
+                tap(65, 355)
                 wait_log("PEG communication settings applied")
                 configured = screenshot("01j-communication-3pin")
                 assert region(configured, 4, 74, 306, 80) != region(comm, 4, 74, 306, 80)

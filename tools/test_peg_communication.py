@@ -117,7 +117,7 @@ def test(qemu, elf, out):
             tap(100, 14)
             tap(112, 39)
             wait("PEG communication setup")
-            for x, y in [(275, 72), (65, 98), (275, 122), (65, 162), (65, 330)]:
+            for x, y in [(275, 72), (65, 98), (275, 122), (65, 162), (65, 355)]:
                 tap(x, y)
             wait("PEG communication settings applied")
             shot("01-configured")

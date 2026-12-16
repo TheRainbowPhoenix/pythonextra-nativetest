@@ -337,8 +337,12 @@ void PegTextButton::DrawLabel(bool leftAligned) {
     }
     SIGNED y = mReal.wTop + (mReal.Height() - TextHeight(text_, font_)) / 2;
     if (Type() == TYPE_TEXTBUTTON) {
-        --x;
-        y -= 2;
+        x = mReal.wLeft + 5 + (mReal.Width() - 12 - TextWidth(text_, font_)) / 2;
+        SIGNED height = mReal.Height() - 13;
+        y = mReal.wTop + 5;
+        if (height >= TextHeight(text_, font_)) {
+            y += (height - TextHeight(text_, font_)) / 2;
+        }
     }
     if (Pressed()) {
         ++y;
@@ -779,7 +783,7 @@ void CPMainFrame::LayoutChrome() {
     }
     if (toolbar_) {
         toolbar_->Resize(
-            {inner.wLeft, SIGNED(inner.wTop + 28), inner.wRight, SIGNED(inner.wTop + 64)});
+            {inner.wLeft, SIGNED(inner.wTop + 28), inner.wRight, SIGNED(inner.wTop + 63)});
     }
     if (status_) {
         SIGNED height = title_ ? CPPEG::StatusHeight : 28;

@@ -21,10 +21,11 @@ void Repaint(PegThing &thing) {
     }
 }
 
-void DrawMask(PegThing &thing, const UCHAR *bits, SIGNED x, SIGNED y, COLORVAL color) {
-    for (SIGNED row = 0; row < 24; ++row) {
-        for (SIGNED col = 0; col < 29; ++col) {
-            if (bits[row * 4 + (col >> 3)] & (0x80 >> (col & 7))) {
+void DrawMask(PegThing &thing, const UCHAR *bits, SIGNED x, SIGNED y, COLORVAL color,
+              SIGNED width = 29, SIGNED height = 24, SIGNED stride = 4) {
+    for (SIGNED row = 0; row < height; ++row) {
+        for (SIGNED col = 0; col < width; ++col) {
+            if (bits[row * stride + (col >> 3)] & (0x80 >> (col & 7))) {
                 thing.Line(x + col, y + row, x + col, y + row, PegColor(color, 0, CF_NONE));
             }
         }
@@ -99,8 +100,8 @@ void PegBitmapButton::Draw() {
     const UCHAR *bits = icon_ == CPPEG::ToolIcon::Transmit  ? transmitIcon
                         : icon_ == CPPEG::ToolIcon::Receive ? receiveIcon
                                                             : screenIcon;
-    SIGNED x = mReal.wLeft + 6;
-    SIGNED y = mReal.wTop + 5;
+    SIGNED x = mReal.wLeft + (mReal.Width() - 29) / 2;
+    SIGNED y = mReal.wTop + (mReal.Height() - 24) / 2 - 1;
     if (Enabled() && !Pressed()) {
         DrawMask(*this, bits, x, y + 2, 0xe71c);
     }
@@ -120,9 +121,9 @@ void PegToolBar::AddButton(WORD id, CPPEG::ToolIcon icon, bool enabled) {
 }
 
 void PegToolBar::LayoutButtons() {
-    SIGNED x = mReal.wLeft + 2;
-    for (PegThing *child = First(); child; child = child->Next(), x += 42) {
-        child->Resize({x, mReal.wTop, SIGNED(x + 40), SIGNED(mReal.wTop + 35)});
+    SIGNED x = mReal.wLeft;
+    for (PegThing *child = First(); child; child = child->Next(), x += 41) {
+        child->Resize({x, mReal.wTop, SIGNED(x + 41), mReal.wBottom});
     }
 }
 
@@ -133,8 +134,26 @@ void PegToolBar::Resize(PegRect rect) {
 
 void PegToolBar::Draw() {
     BeginDraw();
-    CPPEG::DrawMenuPattern(*this, mReal);
+    // VFT_Class_0115::virtual_1dc; RGB565 table at ROM 0xebbd7c.
+    constexpr COLORVAL palette[] = {0x9db8, 0x4a8b, 0x4acb, 0x5b0d, 0x638f,
+                                    0x7c52, 0x8cd4, 0x9536, 0x9d77, 0xa5b8,
+                                    0xadf9, 0xbe39, 0xce9b};
+    Rectangle(mReal, PegColor(palette[0], palette[0], CF_FILL), 0);
+    for (SIGNED i = 0; i < 8; ++i) {
+        SIGNED y = mReal.wTop + i;
+        Line(mReal.wLeft, y, mReal.wRight, y, PegColor(palette[i + 1], 0, CF_NONE));
+    }
+    for (SIGNED i = 0; i < 4; ++i) {
+        SIGNED y = mReal.wBottom - 3 + i;
+        Line(mReal.wLeft, y, mReal.wRight, y, PegColor(palette[i + 9], 0, CF_NONE));
+    }
     DrawChildren();
+    // The original reserves a 25-pixel overflow control (24 visible at x=296).
+    constexpr UCHAR arrow[] = {0x60, 0, 0x78, 0, 0x7e, 0, 0x7f, 0x80, 0x7f,
+                               0x80, 0x7e, 0, 0x78, 0, 0x60, 0, 0, 0};
+    SIGNED x = mReal.wRight - 23;
+    Bitmap({x, mReal.wTop}, &toolbarFace[0]);
+    DrawMask(*this, arrow, x + 8, mReal.wTop + 13, 0xe71c, 9, 9, 2);
     EndDraw();
 }
 

@@ -24,3 +24,17 @@ suppressed while the diagnostic owns SCIF. The USB selection is UI only;
 USB driver, MCS file selection, transfer framing, wakeup negotiation,
 OS Update, Exam Mode, and the common third toolbar action are not ported.
 The third icon and unsupported menu entries are disabled.
+
+## Firmware geometry and toolbar fidelity
+
+The toolbar uses the separate 13-word RGB565 palette at file offset 0xebbd7c
+(VFT_Class_0115::virtual_1dc), not the menu palette. FUN_800de55c provides the
+36-pixel bar at y=28..63; toolbar buttons advance 41 pixels. The disabled
+right-hand overflow arrow is decoded from 0xa076e8. The third action remains
+disabled intentionally until its original behavior is ported.
+Communication Setup uses the original size-2 top-positioned dialog bounds
+(3,0)-(316,383), recovered from CPDialog's ROM instructions at 0x800d688c
+and 0x800d6926. Its three 98x35 buttons use the existing constructor-relative
+positions. PegTextButton labels now use the original client insets (5,5,7,8).
+The stock ROM reaches its splash but not MMENU in the local emulator, so
+these corrections are source-derived, not a stock screenshot parity claim.

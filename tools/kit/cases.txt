@@ -73,7 +73,7 @@ task_preempt 3 3 P-dispatch 3.2.2 Timed worker interrupts busy loop
 task_timeout 21 -50 M29 4.4.4 Worker sees timeout
 task_clock 1 1 P-ticks P-ticks At least six logical ticks elapsed
 task_deliver 0 0 M28 4.4.4 Send to blocked worker
-task_finish 4 4 P-dispatch 3.2.2 Worker completes before sender resumes
+task_sleep 4 4 M8 4.2 Worker enters sleep before sender resumes
 task_payload 1 1 M29 4.4.4 Direct handoff retains address
 box_pending 0 0 M28 4.4.4 Leave one pointer queued
 box_delete 6 0 M27 4.4.4 Pending delete requires drain on cITRON only
@@ -81,9 +81,9 @@ box_drain 1 - M27 - Drain then delete successfully
 flag_after_miss 21 0 P-reset 4.4.2 Poll bit after unsatisfied AND (6809 resets, TA_CLR retains)
 flag_bad_time 12 -17 M24 4.4.2 Reject time limit below minus one
 box_bad_time 12 -17 M29 4.4.4 Reject time limit below minus one
-ctx_lock - 0 - 4.9 Disable dispatch
+ctx_lock - 0 - 4.8 Disable dispatch
 ctx_wait - -25 - 4.2 Reject blocking while dispatch disabled
-ctx_unlock - 0 - 4.9 Enable dispatch
+ctx_unlock - 0 - 4.8 Enable dispatch
 wake_queue - 0 - 4.2 Queue wake while running
 wake_take - 0 - 4.2 Consume queued wake
 wake_empty - -50 - 4.2 No second wake remains
@@ -100,3 +100,5 @@ task_delete 0 - M10 - Delete dormant worker
 task_delay 0 - M11 - Delay calling task with no runnable peer
 task_elapsed 1 - M36 - Delay spans at least three ticks
 clock_set 1 - M37 - Read back adjusted time within twenty ticks
+task_wake 0 0 M7 4.2 Wake sleeping worker
+task_awake 1 1 M8 4.2 Worker resumes successfully and exits

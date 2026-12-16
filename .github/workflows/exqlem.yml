@@ -1,5 +1,12 @@
 name: cITRON ExQlem
-on: [push, workflow_dispatch]
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      rush_ref:
+        description: Optional trusted Rush commit or origin/rush-7002 (default is pinned)
+        type: string
+        required: false
 permissions:
   contents: read
   packages: read
@@ -14,7 +21,10 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - run: tools/kit/prepare.sh
+      - name: Select Rush source revision
+        env:
+          REF: ${{ inputs.rush_ref }}
+        run: tools/kit/prepare.sh "$REF"
       - run: make check
       - name: Cross compile both targets
         run: |
@@ -27,6 +37,11 @@ jobs:
       - name: Run kernel comparison
         if: ${{ !cancelled() && env.EXQLEM_RUNTIME_IMAGE != '' }}
         run: tools/exqlem-ci tools/kit/run.py
+      - name: Score both serial logs
+        if: ${{ !cancelled() && env.EXQLEM_RUNTIME_IMAGE != '' }}
+        run: |
+          python3 tools/kit/report.py | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
       - if: always()
         uses: actions/upload-artifact@v4
         with:

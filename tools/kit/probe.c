@@ -34,6 +34,7 @@ static void emit(const char *name, int value) {
 #define OBS(name, expr) emit(#name, (expr))
 static void suite(void);
 static volatile int stage, rc;
+static volatile unsigned elapsed;
 static int child, flag = 1, box = 16, copybox = 1, pool = 1;
 static unsigned bits;
 #ifdef RUSH
@@ -115,10 +116,18 @@ static void waiter(void) {
   stage = 1;
   rc = TAKE(-1);
   stage = 2;
+  unsigned begin = NOW;
   rc = TAKE(DELAY);
+  elapsed = NOW - begin;
   stage = 3;
   rc = TAKE(-1);
   stage = 4;
+#ifdef RUSH
+  rc = tslp_tsk(-1);
+#else
+  rc = SLP_TSK();
+#endif
+  stage = 5;
 }
 static void suite(void) {
   trace("BEGIN " TARGET "\n");
@@ -214,14 +223,14 @@ static void suite(void) {
   OBS(pool_size, ALC_MEM(1, pool, 0, &block[0], &ptr[0]) == 0 &&
                      GET_MBS(block[0], ptr[0], &size) == 0 && size == 256);
   OBS(pool_return, RELEASE(0));
+  OBS(pool_status,
+      REF_MRA(pool, &largest, &total) == 0 && largest == 512 && total == 512);
   OBS(pool_delete, DEL_MPL(pool));
   OBS(pool_absent, GET_MID(13, &id));
   OBS(name_lookup, GET_BID(11, &id) == 0 && id == box);
   OBS(name_duplicate, CRE_MBX(11, 4, 2, LOCATE, &id));
   OBS(box_status, REF_MBX(box, &count, &mode) == 0 && !count && mode == LOCATE);
   OBS(box_wrong_mode, REM_MSG(box, 8, dst, 0, &size));
-  OBS(pool_status,
-      REF_MRA(pool, &largest, &total) == 0 && largest == 512 && total == 512);
   OBS(flag_replace, SET_EVF(flag, REPLACE, 7, &previous));
   OBS(flag_xor, SET_EVF(flag, XOR_SET, 2, &previous) == 0 && previous == 7);
   OBS(flag_keep, WAI_EVF(flag, KEEP, 1, 0, &bits) == 0 && bits == 5);
@@ -238,17 +247,23 @@ static void suite(void) {
   unsigned start = NOW;
   int cancel = CANCEL();
   int after = stage, result = rc;
+  while (stage == 2 && (unsigned)(NOW - start) < 100)
+    __asm__ volatile("nop");
   OBS(task_cancel, cancel);
   OBS(task_resume, after);
   OBS(task_reason, result);
-  while (stage == 2 && (unsigned)(NOW - start) < 100)
-    __asm__ volatile("nop");
   OBS(task_preempt, stage);
   OBS(task_timeout, rc);
-  OBS(task_clock, (unsigned)(NOW - start) >= 6);
+  OBS(task_clock, elapsed >= 6);
   OBS(task_deliver, POST(&first));
-  OBS(task_finish, stage);
+  OBS(task_sleep, stage);
   OBS(task_payload, rc == 0 && received == &first);
+#ifndef RUSH
+  OBS(task_wake, WUP_TSK(child));
+#else
+  OBS(task_wake, wup_tsk(child));
+#endif
+  OBS(task_awake, stage == 5 && rc == 0);
 #ifndef RUSH
   OBS(task_delete, DEL_TSK(child));
   unsigned tick = GET_TIM();

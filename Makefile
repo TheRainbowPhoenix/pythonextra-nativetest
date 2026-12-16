@@ -24,6 +24,7 @@ build/citron.hh3: $(CORE) $(HEADERS) src/hh3.ld
 build/hh3.elf: build/citron.hh3 build/firmware.elf tools/pack.py
 	python3 tools/pack.py --firmware build/firmware.elf --hh3 $< --out $@
 check:
+	python3 tools/kit/test_report.py
 	mkdir -p build
 	cc -Wall -Werror -Isrc tools/check.c src/memory.c src/events.c src/kernel.c -o build/check
 	build/check
@@ -38,3 +39,10 @@ build/kit-citron.elf: tools/kit/probe.c $(filter-out src/terminal.c,$(CORE)) src
 build/kit-rush.elf: tools/kit/probe.c $(addprefix $(RUSH_DIR)/,kernel.c kernel.h start.S) firmware/link.ld
 	mkdir -p build
 	$(CC) $(KITFLAGS) -DRUSH -I$(RUSH_DIR) -o $@ $(filter %.c %.S,$^) -lgcc
+
+.PHONY: compare
+compare:
+	tools/kit/prepare.sh "$(RUSH_REF)"
+	$(MAKE) -B kit
+	python3 tools/kit/run.py --qemu "$(or $(QEMU),qemu-system-sh4eb)"
+	python3 tools/kit/report.py

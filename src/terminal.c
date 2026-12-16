@@ -2,6 +2,7 @@
 #include "font.h"
 #include "kernel.h"
 
+static volatile int preempted;
 static int input, reader, online, stopping;
 static unsigned char last_local, sequence;
 static const char keys[] = "1234567890QWERTYUIOPASDFGHJKL.ZXCVBNM -=";
@@ -81,6 +82,8 @@ static void console(void) {
   if (CRE_MBX(3, 1, 1, MOVE, &probe) ||
       REM_MSG(probe, 1, &c, 2, &n) != TIMEOUT || DEL_MBX(probe))
     return;
+  preempted = 1;
+  trace("PREEMPT OK\n");
   trace("READY\n");
   for (;;) {
     if (REM_MSG(input, 1, &c, NOLIMIT, &n))
@@ -123,7 +126,8 @@ static void poll_devices(void) {
   SET_EVF(online, OR_SET, 1, &before);
   yield_task();
   SET_EVF(online, OR_SET, 2, &before);
-  trace("POLL OK\n");
+  while (!preempted)
+    __asm__ volatile("nop");
   unsigned held = 0, pen = 0, cycle = 0;
   while (!stopping) {
     if (FDR & 31) {

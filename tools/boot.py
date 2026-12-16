@@ -64,6 +64,7 @@ def boot(mode, tmp):
 
     try:
         wait(b"cITRON " + mode.upper().encode())
+        wait(b"PREEMPT OK")
         wait(b"\nREADY\n")
         control.connect(str(hmp))
         proc.stdin.write(b"Z9")

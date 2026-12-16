@@ -1,4 +1,5 @@
 #include "kernel.h"
+#include "lock.h"
 /* Ohkubo system pools. A head holds its span, continuation units hold -1. */
 enum { UNIT = 256, UNITS = 4, POOLS = 2 };
 typedef struct {
@@ -10,6 +11,7 @@ static Pool *pool(int id) {
   return id > 0 && id <= POOLS && pools[id - 1].name ? pools + id - 1 : 0;
 }
 int GET_MID(int name, int *id) {
+  LOCK;
   if (!id)
     return 9;
   for (int i = 0; i < POOLS; i++)
@@ -20,6 +22,7 @@ int GET_MID(int name, int *id) {
   return 23;
 }
 int CRE_MPL(int name, int bytes, int attr, int unit, int *id) {
+  LOCK;
   int old;
   if (!id)
     return 9;
@@ -46,6 +49,7 @@ int CRE_MPL(int name, int bytes, int attr, int unit, int *id) {
   return 2;
 }
 int DEL_MPL(int id) {
+  LOCK;
   Pool *p = pool(id);
   if (!p)
     return 3;
@@ -53,6 +57,7 @@ int DEL_MPL(int id) {
   return 0;
 }
 int REF_MRA(int id, int *largest, int *total) {
+  LOCK;
   Pool *p = pool(id);
   if (!p)
     return 3;
@@ -73,6 +78,7 @@ int REF_MRA(int id, int *largest, int *total) {
   return 0;
 }
 int ALC_MEM(int bytes, int id, int limit, int *block, void **ptr) {
+  LOCK;
   (void)limit;
   Pool *p = pool(id);
   if (!p)
@@ -97,6 +103,7 @@ int ALC_MEM(int bytes, int id, int limit, int *block, void **ptr) {
   return 2;
 }
 int GET_MBS(int block, void *ptr, int *bytes) {
+  LOCK;
   if (block < 1 || block > POOLS * UNITS)
     return 4;
   Pool *p = pool((block - 1) / UNITS + 1);
@@ -109,6 +116,7 @@ int GET_MBS(int block, void *ptr, int *bytes) {
   return 0;
 }
 int FRE_MEM(int block, void *ptr) {
+  LOCK;
   int bytes, rc = GET_MBS(block, ptr, &bytes);
   if (rc)
     return rc;

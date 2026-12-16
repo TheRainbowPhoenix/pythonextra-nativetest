@@ -1,4 +1,5 @@
 #include "kernel.h"
+#include "lock.h"
 #include "wait.h"
 
 enum { BOXES = 4, DEPTH = 8, BYTES = 16 };
@@ -16,6 +17,7 @@ static Box *lookup(int id) {
   return id > 0 && id <= BOXES && boxes[id - 1].name ? &boxes[id - 1] : 0;
 }
 int GET_BID(int name, int *id) {
+  LOCK;
   if (!id)
     return BAD_PTR;
   for (int i = 0; i < BOXES; i++)
@@ -26,6 +28,7 @@ int GET_BID(int name, int *id) {
   return ABSENT;
 }
 int CRE_MBX(int name, int max, int depth, int mode, int *id) {
+  LOCK;
   int old;
   if (!id)
     return BAD_PTR;
@@ -54,6 +57,7 @@ int CRE_MBX(int name, int max, int depth, int mode, int *id) {
   return FULL;
 }
 int DEL_MBX(int id) {
+  LOCK;
   Box *b = lookup(id);
   if (!b)
     return BAD_ID;
@@ -64,6 +68,7 @@ int DEL_MBX(int id) {
   return 0;
 }
 int REF_MBX(int id, int *count, int *mode) {
+  LOCK;
   Box *b = lookup(id);
   if (!b)
     return BAD_ID;
@@ -74,6 +79,7 @@ int REF_MBX(int id, int *count, int *mode) {
   return 0;
 }
 int SND_MSG(int id, int size, void *data) {
+  LOCK;
   Box *b = lookup(id);
   if (!b)
     return BAD_ID;
@@ -133,8 +139,10 @@ static int receive(int id, int mode, int limit, int *size, void *dst,
   return 0;
 }
 int REM_MSG(int id, int capacity, void *dst, int limit, int *size) {
+  LOCK;
   return receive(id, MOVE, limit, size, dst, capacity);
 }
 int REL_MSG(int id, int limit, int *size, void **ptr) {
+  LOCK;
   return receive(id, LOCATE, limit, size, ptr, 0);
 }

@@ -1,15 +1,81 @@
-.text
-.global switch_stack
-switch_stack:
+.section .vectors,"ax"
+.align 8
+.global vectors
+vectors:
+.org 0x100
+    mov.l .Lex,r0
+    mov.l @r0,r0
+    mov.l .Ltrap,r1
+    cmp/eq r1,r0
+    bt 9f
+    bra fault
+    nop
+9:
+    bra save
+    nop
+.align 2
+.Lex: .long 0xff000024
+.Ltrap: .long 0x160
+fault:
+    mov.l .Ltx,r1
+    mov #33,r0
+    mov.b r0,@r1
+1:  bra 1b
+    nop
+.align 2
+.Ltx: .long 0xa441000c
+.org 0x400
+    bra fault
+    nop
+.org 0x600
+    mov.l .Lint,r0
+    mov.l @r0,r0
+    bra save
+    nop
+.align 2
+.Lint: .long 0xff000028
+/* Bank 1 holds the event. Save bank 0 in the 7002 register order. */
+save:
+    add #-12,r15
+    stc.l ssr,@-r15
+    stc.l spc,@-r15
     sts.l pr,@-r15
-    .irp n,14,13,12,11,10,9,8
+    .irp n,7,6,5,4,3,2,1,0
+    stc.l r\n\()_bank,@-r15
+    .endr
+    mov.l r14,@-r15
+    stc.l gbr,@-r15
+    mov.l r13,@-r15
+    sts.l macl,@-r15
+    mov.l r12,@-r15
+    sts.l mach,@-r15
+    .irp n,11,10,9,8
     mov.l r\n,@-r15
     .endr
-    mov.l r15,@r4
-    mov r5,r15
-    .irp n,8,9,10,11,12,13,14
+    mov r15,r4
+    mov r0,r5
+    mov.l .Lirqstack,r15
+    mov.l .Lhandler,r1
+    jsr @r1
+    nop
+    mov r0,r15
+    .irp n,8,9,10,11
     mov.l @r15+,r\n
     .endr
+    lds.l @r15+,mach
+    mov.l @r15+,r12
+    lds.l @r15+,macl
+    mov.l @r15+,r13
+    ldc.l @r15+,gbr
+    mov.l @r15+,r14
+    .irp n,0,1,2,3,4,5,6,7
+    ldc.l @r15+,r\n\()_bank
+    .endr
     lds.l @r15+,pr
-    rts
-    nop
+    ldc.l @r15+,spc
+    ldc.l @r15+,ssr
+    rte
+    add #12,r15
+.align 2
+.Lhandler: .long schedule
+.Lirqstack: .long irq_stack+2048

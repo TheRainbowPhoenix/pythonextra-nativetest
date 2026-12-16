@@ -1,4 +1,5 @@
 #include "kernel.h"
+#include "lock.h"
 #include "wait.h"
 enum { FLAGS = 4 };
 typedef struct {
@@ -10,6 +11,7 @@ static Flag *flag(int id) {
   return id > 0 && id <= FLAGS && flags[id - 1].name ? flags + id - 1 : 0;
 }
 int GET_EID(int name, int *id) {
+  LOCK;
   if (!id)
     return BAD_PTR;
   for (int i = 0; i < FLAGS; i++)
@@ -20,6 +22,7 @@ int GET_EID(int name, int *id) {
   return 23;
 }
 int CRE_EVF(int name, int *id) {
+  LOCK;
   int old;
   if (!id)
     return BAD_PTR;
@@ -37,6 +40,7 @@ int CRE_EVF(int name, int *id) {
   return FULL;
 }
 int DEL_EVF(int id) {
+  LOCK;
   Flag *f = flag(id);
   if (!f)
     return 16;
@@ -49,6 +53,7 @@ static int match(Flag *f) {
   return (f->attr & ALL_BITS) ? hit == f->mask : hit != 0;
 }
 int SET_EVF(int id, int op, unsigned bits, unsigned *previous) {
+  LOCK;
   Flag *f = flag(id);
   if (!f)
     return 16;
@@ -77,6 +82,7 @@ int SET_EVF(int id, int op, unsigned bits, unsigned *previous) {
   return 0;
 }
 int WAI_EVF(int id, int attr, unsigned mask, int limit, unsigned *previous) {
+  LOCK;
   Flag *f = flag(id);
   if (!f)
     return 16;

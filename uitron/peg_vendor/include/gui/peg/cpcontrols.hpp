@@ -18,7 +18,19 @@ enum class ToolIcon {
     Copy,
     Paste,
     Resize,
-    Swap
+    Swap,
+    Decimal,
+    Bold,
+    Math,
+    Justify,
+    Cell,
+    Plot,
+    DelRow,
+    DelCol,
+    InsRow,
+    InsCol,
+    Fill,
+    Sort
 };
 }
 

@@ -1138,8 +1138,10 @@ int rel_mpf(int id, void *ptr) {
     FixedCB *p = &fixed_pools[id];
     unsigned sr = lock();
     uintptr_t a = (uintptr_t)ptr;
-    if (a < (uintptr_t)p->top || a >= (uintptr_t)p->end ||
-        (a - (uintptr_t)p->top) % p->block_size) {
+    /* No compiler runtime division helper in the freestanding SH link. */
+    uintptr_t block = (uintptr_t)p->top;
+    while (block < a && block < (uintptr_t)p->end) block += p->block_size;
+    if (block != a || a >= (uintptr_t)p->end) {
         unlock(sr);
         return E_PAR;
     }
@@ -1739,8 +1741,9 @@ int cre_mpf(int id, unsigned attr, unsigned count, unsigned bytes) {
     if (id < 1 || id > 16) return E_ID;
     if (attr > 1 || !count || !bytes || bytes > sizeof(fixed_area)) return E_PAR;
     bytes = (bytes + 7) & ~7u;
-    if (count > sizeof(fixed_area) / bytes) return E_NOMEM;
+    if (count > sizeof(fixed_area) / 8) return E_NOMEM;
     unsigned need = count * bytes;
+    if (need > sizeof(fixed_area)) return E_NOMEM;
     unsigned sr = lock();
     if (mpfattr[id] != 255) { unlock(sr); return E_OBJ; }
     uint8_t *top = fixed_area;

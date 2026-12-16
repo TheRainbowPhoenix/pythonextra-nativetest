@@ -2,6 +2,8 @@ name: PVOS 7002 SH boot
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
+env:
+  EXQLEM_IMAGE: ${{ vars.EXQLEM_IMAGE }}
 jobs:
   classpad:
     runs-on: ubuntu-24.04

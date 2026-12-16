@@ -5,7 +5,7 @@ runs:
   steps:
     - shell: bash
       env:
-        EXQLEM_IMAGE: ${{ vars.EXQLEM_IMAGE || 'ghcr.io/therainbowphoenix/exqlem:latest' }}
+        EXQLEM_IMAGE: ${{ env.EXQLEM_IMAGE || 'ghcr.io/therainbowphoenix/exqlem:latest' }}
       run: |
         set -euo pipefail
         case "$EXQLEM_IMAGE" in

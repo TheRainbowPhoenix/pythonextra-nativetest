@@ -1096,27 +1096,72 @@ class KeyboardTestFrame : public CPMainFrame {
 };
 
 KeyboardTestFrame *testFrame = nullptr;
-constexpr WORD SheetSave = 0x380, SheetLeft = 0x381, SheetRight = 0x382, SheetScroll = 0x383,
-               SheetClear = 0x384;
+constexpr WORD SheetSave = 0x411, SheetLeft = 0x381, SheetRight = 0x382,
+               SheetScroll = 0x383, SheetClear = 0x405, SheetHScroll = 0x385;
+constexpr WORD SheetPlot = 0x8d1, SheetCellViewer = 0xa46, SheetClearAll = 0x407;
 const PegMenuDescription sheetEdit[] = {
-    {u"Set Cell", SheetSave, AF_ENABLED, nullptr},
+    {u"Undo/Redo", 0xf06, 0, nullptr},
+    {u"", 0, BF_SEPARATOR, nullptr},
+    {u"Style", 0xa5d, 0, nullptr},
+    {u"Format", 0xa3f, 0, nullptr},
+    {u"Select", 0xa42, 0, nullptr},
+    {u"Insert Rows", 0xa29, AF_ENABLED, nullptr},
+    {u"Insert Columns", 0xa2a, AF_ENABLED, nullptr},
+    {u"Delete Rows", 0xa2b, AF_ENABLED, nullptr},
+    {u"Delete Columns", 0xa2c, AF_ENABLED, nullptr},
+    {u"Cut", 0x402, 0, nullptr},
+    {u"Copy", 0x403, 0, nullptr},
+    {u"Paste", 0x404, 0, nullptr},
+    {u"Fill", 0xa44, 0, nullptr},
+    {u"Sort/Search", 0xa49, 0, nullptr},
+    {u"Clear All", SheetClearAll, AF_ENABLED, nullptr},
     {u"Clear Cell", SheetClear, AF_ENABLED, nullptr},
-    {u"Keyboard", CmdKeyboard, AF_ENABLED, nullptr},
     {nullptr, 0, 0, nullptr},
 };
-const PegMenuDescription sheetView[] = {
-    {u"Left", SheetLeft, AF_ENABLED, nullptr},
-    {u"Right", SheetRight, AF_ENABLED, nullptr},
+const PegMenuDescription sheetGraph[] = {
+    {u"Line", SheetPlot, AF_ENABLED, nullptr},
+    {u"Column", 0x8d4, AF_ENABLED, nullptr},
+    {u"Bar", 0x8d7, 0, nullptr},
+    {u"Pie", 0x8d0, 0, nullptr},
+    {u"Scatter", 0x8cf, 0, nullptr},
+    {u"Histogram", 0x8db, 0, nullptr},
+    {u"Box Whisker", 0x8da, 0, nullptr},
+    {u"", 0, BF_SEPARATOR, nullptr},
+    {u"Row Series", 0x8f3, 0, nullptr},
+    {u"Column Series", 0x8f4, 0, nullptr},
+    {nullptr, 0, 0, nullptr},
+};
+const PegMenuDescription sheetCalc[] = {
+    {u"One-Variable", 0x521, 0, nullptr},
+    {u"Two-Variable", 0x520, 0, nullptr},
+    {u"Regression", 0x522, 0, nullptr},
+    {u"Test", 0xc80, 0, nullptr},
+    {u"Interval", 0xc81, 0, nullptr},
+    {u"Distribution", 0xc82, 0, nullptr},
+    {u"Inv. Distribution", 0xc8b, 0, nullptr},
+    {u"DispStat", 0x514, 0, nullptr},
+    {u"", 0, BF_SEPARATOR, nullptr},
+    {u"Cell-Calculation", 0x130, 0, nullptr},
+    {u"List-Statistics", 0x16d, 0, nullptr},
+    {u"List-Calculation", 0x16a, 0, nullptr},
     {nullptr, 0, 0, nullptr},
 };
 const PegMenuDescription sheetFile[] = {
+    {u"New", SheetClearAll, AF_ENABLED, nullptr},
+    {u"Open", 0x410, 0, nullptr},
+    {u"Save", SheetSave, AF_ENABLED, nullptr},
+    {u"CSV", 0xa4a, 0, nullptr},
+    {u"Import", 0xa4c, 0, nullptr},
+    {u"Export", 0xa4e, 0, nullptr},
+    {u"Recalculate", 0xa4f, 0, nullptr},
     {u"Close", CmdClose, AF_ENABLED, nullptr},
     {nullptr, 0, 0, nullptr},
 };
 const PegMenuDescription sheetMenus[] = {
     {u"File", 0, AF_ENABLED, sheetFile},
     {u"Edit", 0, AF_ENABLED, sheetEdit},
-    {u"View", 0, AF_ENABLED, sheetView},
+    {u"Graph", 0, AF_ENABLED, sheetGraph},
+    {u"Calc", 0, AF_ENABLED, sheetCalc},
     {nullptr, 0, 0, nullptr},
 };
 
@@ -1126,8 +1171,10 @@ class SpreadSheetModuleWindow : public CPModuleWindow {
         SetColor(PCI_NORMAL, WHITE);
         field_ = new PegTextEditor({49, 69, 316, 95});
         Add(field_, FALSE);
-        scroll_ = new CPScrollBar({298, 121, 315, 494}, SheetScroll, Rows, VisibleRows());
+        scroll_ = new CPScrollBar({291, 121, 315, 470}, SheetScroll, Rows, VisibleRows());
+        horizontal_ = new CPScrollBar({4, 471, 290, 495}, SheetHScroll, Cols, 4, true);
         Add(scroll_, FALSE);
+        Add(horizontal_, FALSE);
         MCS::Copy(cells_[0][0], u"1", CellSize);
         MCS::Copy(cells_[1][0], u"2", CellSize);
         MCS::Copy(cells_[2][0], u"3", CellSize);
@@ -1147,6 +1194,53 @@ class SpreadSheetModuleWindow : public CPModuleWindow {
     void Clear() {
         field_->Clear();
         Commit();
+    }
+
+    void ClearAll() {
+        for (unsigned r=0;r<Rows;++r) for (unsigned c=0;c<Cols;++c) cells_[r][c][0]=0;
+        field_->Clear();
+        Commit();
+    }
+
+    void ChangeStructure(WORD id) {
+        Commit();
+        if (id==0xa29) {
+            for (unsigned r=Rows-1;r>row_;--r)
+                for (unsigned c=0;c<Cols;++c) MCS::Copy(cells_[r][c],cells_[r-1][c],CellSize);
+            for (unsigned c=0;c<Cols;++c) cells_[row_][c][0]=0;
+        } else if (id==0xa2b) {
+            for (unsigned r=row_;r+1<Rows;++r)
+                for (unsigned c=0;c<Cols;++c) MCS::Copy(cells_[r][c],cells_[r+1][c],CellSize);
+            for (unsigned c=0;c<Cols;++c) cells_[Rows-1][c][0]=0;
+        } else if (id==0xa2a) {
+            for (unsigned r=0;r<Rows;++r) {
+                for (unsigned c=Cols-1;c>col_;--c) MCS::Copy(cells_[r][c],cells_[r][c-1],CellSize);
+                cells_[r][col_][0]=0;
+            }
+        } else if (id==0xa2c) {
+            for (unsigned r=0;r<Rows;++r) {
+                for (unsigned c=col_;c+1<Cols;++c) MCS::Copy(cells_[r][c],cells_[r][c+1],CellSize);
+                cells_[r][Cols-1][0]=0;
+            }
+        }
+        field_->Load(cells_[row_][col_]);
+        Redraw(*this);
+        trace("PEG spreadsheet structure changed\n");
+    }
+
+    unsigned PlotValues(int *out, unsigned max) {
+        unsigned n=0;
+        for (unsigned r=0;r<Rows && n<max;++r) {
+            const TCHAR *p=cells_[r][col_];
+            bool negative=*p==u'-';
+            if (negative) ++p;
+            if (*p<u'0'||*p>u'9') continue;
+            int value=0;
+            while (*p>=u'0'&&*p<=u'9' && value<1000) value=value*10+(*p++-u'0');
+            if (*p || value>999) continue;
+            out[n++]=negative ? -value : value;
+        }
+        return n;
     }
 
     void MoveColumn(int direction) {
@@ -1170,7 +1264,9 @@ class SpreadSheetModuleWindow : public CPModuleWindow {
     void Resize(PegRect r) override {
         CPModuleWindow::Resize(r);
         if (scroll_) {
-            scroll_->Resize({r.wRight - 18, r.wTop + 52, r.wRight - 1, r.wBottom - 1});
+            field_->Resize({49, r.wTop, r.wRight, SIGNED(r.wTop+26)});
+            scroll_->Resize({r.wRight - 25, r.wTop + 52, r.wRight - 1, r.wBottom - 25});
+            horizontal_->Resize({r.wLeft+1,r.wBottom-24,r.wRight-26,r.wBottom});
             scroll_->SetRange(Rows, VisibleRows(), scroll_->Value());
         }
     }
@@ -1184,24 +1280,24 @@ class SpreadSheetModuleWindow : public CPModuleWindow {
         CPPEG::DrawStatusPattern(*this, {r.wLeft + 1, r.wTop + 1, 48, r.wTop + 26});
         CPPEG::DrawShadowText(*this, {r.wLeft + 4, r.wTop + 4}, name, &StockFont3);
         SIGNED header = r.wTop + 27;
-        Rectangle({r.wLeft + 1, header, r.wRight - 19, header + 24},
+        Rectangle({r.wLeft + 1, header, r.wRight - 26, header + 24},
                   PegColor(0x8410, 0xef7d, CF_FILL), 1);
         for (unsigned c = 0; c < 4; ++c) {
-            SIGNED x = 33 + c * 66;
+            SIGNED x = 33 + c * 64;
             TCHAR letter[] = {TCHAR(u'A' + left_ + c), 0};
             CPPEG::DrawShadowText(*this, {x + 25, header + 4}, letter, &StockFont3);
-            Line(x, header, x, r.wBottom - 1, PegColor(0xbdf7, 0, CF_NONE));
+            Line(x, header, x, r.wBottom - 25, PegColor(0xbdf7, 0, CF_NONE));
         }
         SIGNED y = header + 25;
-        for (unsigned row = scroll_->Value(); row < Rows && y + 23 <= r.wBottom;
+        for (unsigned row = scroll_->Value(); row < Rows && y + 23 <= r.wBottom - 25;
              ++row, y += 24) {
             Rectangle({r.wLeft + 1, y, 32, y + 23}, PegColor(0xbdf7, 0xef7d, CF_FILL), 1);
             TCHAR label[] = {TCHAR(u'0' + (row + 1) / 10), TCHAR(u'0' + (row + 1) % 10), 0};
             CPPEG::DrawShadowText(*this, {r.wLeft + 5, y + 3},
                                   label[0] == u'0' ? label + 1 : label, &StockFont3);
             for (unsigned c = 0; c < 4; ++c) {
-                SIGNED x = 33 + c * 66;
-                PegRect cell = {x, y, SIGNED(x + 65), SIGNED(y + 23)};
+                SIGNED x = 33 + c * 64;
+                PegRect cell = {x, y, SIGNED(x + 63), SIGNED(y + 23)};
                 bool selected = row == row_ && left_ + c == col_;
                 Rectangle(
                     cell,
@@ -1219,12 +1315,18 @@ class SpreadSheetModuleWindow : public CPModuleWindow {
     }
 
     SIGNED Message(const PegMessage &m) override {
+        if (m.wType == SIGNAL(SheetHScroll, PSF_CLICKED)) {
+            left_=horizontal_->Value();
+            Redraw(*this);
+            return 0;
+        }
         if (m.wType == SIGNAL(SheetScroll, PSF_CLICKED)) {
             Redraw(*this);
             return 0;
         }
-        if (m.wType == PM_LBUTTONDOWN && m.Point.x >= 33 && m.Point.x < 297 &&
-            m.Point.y >= mReal.wTop + 52 && m.Point.y < mReal.wBottom) {
+        if (m.wType == PM_LBUTTONDOWN && m.Point.x >= 33 && m.Point.x < 289 &&
+            m.Point.y >= mReal.wTop + 52 && m.Point.y < mReal.wBottom - 24) {
+            if (auto *frame=GetMainFrame()) frame->SelectPane(this);
             Commit();
             unsigned row = scroll_->Value(), col = left_;
             SIGNED dy = m.Point.y - mReal.wTop - 52, dx = m.Point.x - 33;
@@ -1232,9 +1334,9 @@ class SpreadSheetModuleWindow : public CPModuleWindow {
                 ++row;
                 dy -= 24;
             }
-            while (dx >= 66) {
+            while (dx >= 64) {
                 ++col;
-                dx -= 66;
+                dx -= 64;
             }
             if (row < Rows && col < Cols) {
                 row_ = row;
@@ -1253,15 +1355,77 @@ class SpreadSheetModuleWindow : public CPModuleWindow {
     TCHAR cells_[Rows][Cols][CellSize + 1]{};
     unsigned row_ = 0, col_ = 0, left_ = 0;
     PegTextEditor *field_;
-    CPScrollBar *scroll_ = nullptr;
+    CPScrollBar *scroll_ = nullptr, *horizontal_ = nullptr;
 
     unsigned VisibleRows() const {
         unsigned count = 0;
-        while (SIGNED(count + 1) * 24 <= mReal.Height() - 52) {
+        while (SIGNED(count + 1) * 24 <= mReal.Height() - 77) {
             ++count;
         }
         return count ? count : 1;
     }
+};
+
+class SheetPlotPane : public CPModuleWindow {
+  public:
+    explicit SheetPlotPane(const PegRect &r) : CPModuleWindow(r) {
+        SetColor(PCI_NORMAL, WHITE);
+    }
+    void Update(SpreadSheetModuleWindow *sheet, bool bars) {
+        count_=sheet->PlotValues(values_,40);
+        bars_=bars;
+        Redraw(*this);
+    }
+    void Draw() override {
+        BeginDraw();
+        DrawFrame();
+        const auto r=mReal;
+        CPPEG::DrawStatusPattern(*this,{r.wLeft+1,r.wTop+1,r.wRight-1,r.wTop+24});
+        CPPEG::DrawShadowText(*this,{r.wLeft+6,r.wTop+4},bars_ ? u"Column Graph" : u"Line Graph",&StockFont3);
+        PegRect plot={r.wLeft+12,r.wTop+36,r.wRight-12,r.wBottom-12};
+        Rectangle(plot,PegColor(0x8410,WHITE,CF_FILL),1);
+        if (!count_) {
+            CPPEG::DrawShadowText(*this,{plot.wLeft+8,plot.wTop+8},u"No integer values",&StockFont3);
+        } else {
+            int scale=1;
+            for (unsigned i=0;i<count_;++i) {
+                int mag=values_[i]<0?-values_[i]:values_[i];
+                if(mag>scale) scale=mag;
+            }
+            SIGNED mid=(plot.wTop+plot.wBottom)/2;
+            SIGNED height=(plot.Height()-12)/2;
+            Line(plot.wLeft+1,mid,plot.wRight-1,mid,PegColor(0xbdf7,0,CF_NONE));
+            SIGNED prevx=plot.wLeft+5,prevy=mid;
+            for(unsigned i=0;i<count_;++i) {
+                SIGNED x=plot.wLeft+5+7*i;
+                if(x>=plot.wRight-3) break;
+                unsigned mag=values_[i]<0?-values_[i]:values_[i];
+                SIGNED h=0;
+                while((unsigned)(h+1)*unsigned(scale)<=mag*unsigned(height)) ++h;
+                SIGNED y=mid+(values_[i]<0?h:-h);
+                if (bars_) {
+                    SIGNED top=y<mid?y:mid, bottom=y<mid?mid:y;
+                    Rectangle({x,top,x+4,bottom},PegColor(0x45bc,0x45bc,CF_FILL),0);
+                } else {
+                    if(i) Line(prevx,prevy,x,y,PegColor(0x45bc,0,CF_NONE),2);
+                    Rectangle({x-1,y-1,x+1,y+1},PegColor(0x45bc,0x45bc,CF_FILL),0);
+                }
+                prevx=x;prevy=y;
+            }
+        }
+        EndDraw();
+    }
+    SIGNED Message(const PegMessage &m) override {
+        if (m.wType==PM_LBUTTONDOWN) {
+            if(auto *frame=GetMainFrame()) frame->SelectPane(this);
+            return 0;
+        }
+        return CPModuleWindow::Message(m);
+    }
+  private:
+    int values_[40]{};
+    unsigned count_=0;
+    bool bars_=true;
 };
 
 class SpreadsheetFrame : public CPMainFrame {
@@ -1270,14 +1434,24 @@ class SpreadsheetFrame : public CPMainFrame {
         : CPMainFrame(r, nullptr, sheetMenus, u"Spreadsheet") {
         SetColor(PCI_NORMAL, WHITE);
         auto *bar = new PegToolBar({0, 28, 319, 63});
-        bar->AddButton(SheetSave, CPPEG::ToolIcon::Save);
-        bar->AddButton(SheetLeft, CPPEG::ToolIcon::Receive);
-        bar->AddButton(SheetRight, CPPEG::ToolIcon::Transmit);
-        bar->AddButton(SheetClear, CPPEG::ToolIcon::Cut);
-        bar->AddButton(CmdKeyboard, CPPEG::ToolIcon::Common);
+        using CPPEG::ToolIcon;
+        // Order and IDs from VFT_Class_0908::virtual_29c / AddUI.
+        bar->AddButton(0xa36, ToolIcon::Decimal, false);
+        bar->AddButton(0x40c, ToolIcon::Bold, false);
+        bar->AddButton(0xa47, ToolIcon::Math, false);
+        bar->AddButton(0xa39, ToolIcon::Justify, false);
+        bar->AddButton(SheetCellViewer, ToolIcon::Cell);
+        bar->AddButton(0x8d4, ToolIcon::Plot);
+        bar->AddButton(0xa2b, ToolIcon::DelRow);
+        bar->AddButton(0xa2c, ToolIcon::DelCol);
+        bar->AddButton(0xa29, ToolIcon::InsRow);
+        bar->AddButton(0xa2a, ToolIcon::InsCol);
+        bar->AddButton(0xa3d, ToolIcon::Fill, false);
+        bar->AddButton(0xa44, ToolIcon::Sort, false);
         AttachToolBar(bar);
         sheet_ = new SpreadSheetModuleWindow(mClient);
         AttachModule(sheet_);
+        plot_ = new SheetPlotPane(mClient);
         keyboard_ = new CPSoftKeyboard({2, 285, 317, 495}, sheet_->Field());
     }
 
@@ -1317,6 +1491,20 @@ class SpreadsheetFrame : public CPMainFrame {
             sheet_->Commit();
         } else if (id == SheetClear) {
             sheet_->Clear();
+        } else if (id == SheetClearAll) {
+            sheet_->ClearAll();
+        } else if (id >= 0xa29 && id <= 0xa2c) {
+            sheet_->ChangeStructure(id);
+        } else if (id == SheetPlot || id == 0x8d4) {
+            if (keyboard_->Parent()) Toggle();
+            sheet_->Commit();
+            plot_->Update(sheet_, id==0x8d4);
+            if (!OtherWindow(sheet_)) AttachSecondWindow(plot_);
+            else if (!Split()) ShowSecondWindow();
+            trace("PEG spreadsheet plot opened\n");
+        } else if (id == SheetCellViewer) {
+            if (OtherWindow(sheet_)) DetachSecondWindow();
+            if (!keyboard_->Parent()) Toggle();
         } else if (id == SheetLeft || id == SheetRight) {
             sheet_->MoveColumn(id == SheetLeft ? -1 : 1);
         } else if (id == CmdClose) {
@@ -1332,6 +1520,7 @@ class SpreadsheetFrame : public CPMainFrame {
 
   private:
     SpreadSheetModuleWindow *sheet_;
+    SheetPlotPane *plot_;
     CPSoftKeyboard *keyboard_;
 
     void Toggle() {
@@ -1340,6 +1529,7 @@ class SpreadsheetFrame : public CPMainFrame {
             sheet_->Resize({3, 69, 316, 495});
             trace("PEG keyboard hidden\n");
         } else {
+            if (OtherWindow(sheet_)) DetachSecondWindow();
             sheet_->Resize({3, 69, 316, 279});
             Add(keyboard_, FALSE);
             trace("PEG keyboard shown\n");

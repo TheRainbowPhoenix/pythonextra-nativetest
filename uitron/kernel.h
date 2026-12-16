@@ -263,6 +263,25 @@ extern uint32_t task_flags[NTASK+1];
 extern uint8_t task_attrs[NTASK+1];
 extern CyclicAux cyclic_aux[5];
 extern OverrunCB overruns[NTASK+1];
+typedef void (*TaskExceptionHandler)(unsigned pattern, unsigned exinf);
+typedef struct {
+    TaskExceptionHandler handler;
+    uint32_t pending;
+    uint16_t status, action;
+    uint32_t *frame;
+} TaskExceptionCB;
+_Static_assert(sizeof(TaskExceptionCB) == 16 && offsetof(TaskExceptionCB, frame) == 12,
+               "TEXCB");
+enum { TTEX_DIS = 1, TTEX_ENA = 2 };
+extern TaskExceptionCB task_exceptions[NTASK+1];
+extern uint8_t task_exception_attrs[NTASK+1];
+int def_tex(int id, unsigned attr, TaskExceptionHandler handler);
+int ras_tex(int id, unsigned pattern);
+int iras_tex(int id, unsigned pattern);
+int dis_tex(void);
+int ena_tex(void);
+int sns_tex(void);
+int ref_tex(int id, unsigned *status, unsigned *pending);
 int vset_tfl(int id, unsigned pattern);
 int ivset_tfl(int id, unsigned pattern);
 int vclr_tfl(int id, unsigned keep);

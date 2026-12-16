@@ -117,6 +117,28 @@ static void on_overrun(int id, unsigned exinf) {
     CHECK(sns_ctx() && id == 1 && exinf == 0);
     ++overrun_fired;
 }
+static volatile unsigned tex_seen, tex_calls;
+static void handle_tex(unsigned pattern, unsigned exinf) {
+    int id;
+    CHECK(!sns_ctx() && sns_tex() && get_tid(&id) == 0 && id == 1 && exinf == 0);
+    CHECK(task_exceptions[1].action && task_exceptions[1].frame);
+    tex_seen |= pattern;
+    ++tex_calls;
+    CHECK(dly_tsk(TICK_UNITS) == E_OK); /* preserve interrupted service frame */
+    if (pattern == 3) CHECK(ras_tex(0, 4) == E_OK);
+}
+static void check_tex(void) {
+    unsigned status, pending;
+    CHECK(sns_tex() && ena_tex() == E_OBJ);
+    CHECK(def_tex(0, 0, handle_tex) == E_OK && sns_tex());
+    CHECK(ras_tex(0, 1) == E_OK && ras_tex(0, 2) == E_OK && !tex_seen);
+    CHECK(ref_tex(0, &status, &pending) == E_OK && status == TTEX_DIS && pending == 3);
+    CHECK(ena_tex() == E_OK && !sns_tex() && tex_seen == 7 && tex_calls == 2);
+    CHECK(!task_exceptions[1].action && !task_exceptions[1].frame);
+    CHECK(dis_tex() == E_OK && sns_tex() && ras_tex(0, 8) == E_OK && tex_seen == 7);
+    CHECK(ena_tex() == E_OK && tex_seen == 15 && tex_calls == 3);
+    CHECK(def_tex(0, 0, NULL) == E_OK && sns_tex());
+}
 static void check_extensions(void) {
     unsigned bits;
     OverrunCB o;
@@ -229,6 +251,7 @@ static void run_manager(void) {
     check_timer();
     check_handoff();
     check_extensions();
+    check_tex();
     trace("PASS 7002\n");
     for (;;) {
         CHECK(tslp_tsk(-1) == 0);

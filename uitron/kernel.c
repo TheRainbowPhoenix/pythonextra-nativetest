@@ -46,6 +46,10 @@ uint32_t task_flags[NTASK+1];
 uint8_t task_attrs[NTASK+1];
 OverrunCB overruns[NTASK+1];
 static OverrunHandler overrun_handler;
+TaskExceptionCB task_exceptions[NTASK+1];
+uint8_t task_exception_attrs[NTASK+1];
+static uint32_t *prepare_tex(uint32_t *frame);
+static uint32_t *return_tex(uint32_t *frame);
 static void advance_overrun(void);
 static Alarm alarms[5];
 MailboxCB mailboxes[17];
@@ -231,6 +235,10 @@ static void launch(int id) {
     t->priority = t->base = t->initial;
     task_flags[id] = 0;
     overruns[id].status = 0;
+    task_exceptions[id].pending = 0;
+    task_exceptions[id].status = TTEX_DIS;
+    task_exceptions[id].action = 0;
+    task_exceptions[id].frame = NULL;
     t->state = 0;
     t->restore = 2;
     t->sp = t->stack_limit + 512 - 24;
@@ -317,12 +325,17 @@ void kernel_init(void) {
     }
     interrupt_vectors[0x400 >> 5] = (VectorEntry){(uintptr_t)timer_irq, 0x400010f0};
     trap_vectors[32] = (VectorEntry){(uintptr_t)trap_schedule, 0x400010f0};
+    trap_vectors[33] = (VectorEntry){(uintptr_t)return_tex, 0x400010f0};
     sysmt.vector_pool = (uintptr_t)interrupt_vectors;
     sysmt.trap_pool = (uintptr_t)trap_vectors;
     sysmt.vector_table = (uintptr_t)&vector_cb;
     sysmt.task_flags = (uintptr_t)task_flags;
     sysmt.task_attr = (uintptr_t)task_attrs;
     sysmt.cyclic_aux = (uintptr_t)cyclic_aux;
+    sysmt.exception_table = (uintptr_t)task_exceptions;
+    sysmt.exception_attr = (uintptr_t)task_exception_attrs;
+    for (unsigned i = 1; i <= NTASK; ++i)
+        task_exceptions[i].handler = (TaskExceptionHandler)UINT32_MAX;
     sysmt.overrun = (uintptr_t)overruns;
     sysmt.overrun_handler = (uintptr_t)&overrun_handler;
     overrun_handler = (OverrunHandler)UINT32_MAX;
@@ -483,7 +496,7 @@ uint32_t *dispatch(uint32_t *frame, unsigned event) {
     running = selected;
     syscb.current_tcb = syscb.next_tcb;
     syscb.dispatch_request = 0;
-    return running ? tasks[running].sp : idle_tcb.sp;
+    return running ? prepare_tex(tasks[running].sp) : idle_tcb.sp;
 }
 
 static int valid(int id) {
@@ -1938,4 +1951,124 @@ int ref_ovr(int id, OverrunCB *out) {
     if (!e) *out = overruns[id];
     unlock(sr);
     return e;
+}
+
+/* A task exception executes on the target task stack. Preserve the interrupted
+ * 96-byte frame above the handler's stack; TRAPA 33 returns to that frame.
+ * This private trap is not the stock HIOS supervisor-call ABI. */
+static void tex_entry(unsigned pattern) __attribute__((noreturn));
+static void tex_entry(unsigned pattern) {
+    TaskExceptionCB *x = &task_exceptions[running];
+    x->handler(pattern, tasks[running].exinf);
+    lock();
+    __asm__ volatile("trapa #33" ::: "memory");
+    panic();
+}
+static uint32_t *prepare_tex(uint32_t *frame) {
+    TaskExceptionCB *x = &task_exceptions[running];
+    if (x->status != TTEX_ENA || !x->pending || x->action ||
+        (uintptr_t)x->handler == UINT32_MAX) return frame;
+    CHECK(frame >= tasks[running].stack_limit + 24);
+    uint32_t *newframe = frame - 24;
+    for (unsigned i = 0; i < 24; ++i) newframe[i] = frame[i];
+    newframe[14] = x->pending; /* R4 */
+    newframe[19] = (uintptr_t)tex_entry;
+    newframe[20] &= ~0xf0u; /* task exception may be preempted */
+    x->pending = 0;
+    x->status = TTEX_DIS;
+    x->action = 1;
+    x->frame = frame;
+    tasks[running].sp = newframe;
+    return newframe;
+}
+static uint32_t *return_tex(uint32_t *frame) {
+    (void)frame;
+    CHECK(running);
+    TaskExceptionCB *x = &task_exceptions[running];
+    CHECK(x->action && x->frame);
+    uint32_t *original = x->frame;
+    x->frame = NULL;
+    x->action = 0;
+    x->status = TTEX_ENA;
+    return dispatch(original, 0x160);
+}
+static int tex_id(int id) {
+    if (!valid(id)) return E_ID;
+    return tasks[id].entry ? E_OK : E_NOEXS;
+}
+int def_tex(int id, unsigned attr, TaskExceptionHandler handler) {
+    if (non_task) return E_CTX;
+    if (!id) id = running;
+    if (attr) return E_PAR; /* no DSP/FPU support */
+    int e = tex_id(id);
+    if (e) return e;
+    unsigned sr = lock();
+    TaskExceptionCB *x = &task_exceptions[id];
+    if (x->action) { unlock(sr); return E_OBJ; }
+    if (!handler || (uintptr_t)x->handler == UINT32_MAX) {
+        x->pending = 0;
+        x->status = TTEX_DIS;
+    }
+    x->handler = handler ? handler : (TaskExceptionHandler)UINT32_MAX;
+    task_exception_attrs[id] = attr;
+    unlock(sr);
+    return E_OK;
+}
+static int raise_tex(int id, unsigned pattern) {
+    int e = tex_id(id);
+    if (e) return e;
+    if (!pattern) return E_PAR;
+    TaskExceptionCB *x = &task_exceptions[id];
+    if ((tasks[id].state & UI_ROM_DORMANT) || (uintptr_t)x->handler == UINT32_MAX)
+        return E_OBJ;
+    x->pending |= pattern;
+    return E_OK;
+}
+int ras_tex(int id, unsigned pattern) {
+    if (non_task) return E_CTX;
+    unsigned sr = lock();
+    int e = raise_tex(id ? id : running, pattern);
+    if (!e) schedule(sr); else unlock(sr);
+    return e;
+}
+int iras_tex(int id, unsigned pattern) {
+    if (!non_task) return E_CTX;
+    return raise_tex(id, pattern);
+}
+int dis_tex(void) {
+    if (non_task) return E_CTX;
+    unsigned sr = lock();
+    TaskExceptionCB *x = &task_exceptions[running];
+    if ((uintptr_t)x->handler == UINT32_MAX) { unlock(sr); return E_OBJ; }
+    x->status = TTEX_DIS;
+    unlock(sr);
+    return E_OK;
+}
+int ena_tex(void) {
+    if (non_task) return E_CTX;
+    unsigned sr = lock();
+    TaskExceptionCB *x = &task_exceptions[running];
+    if ((uintptr_t)x->handler == UINT32_MAX) { unlock(sr); return E_OBJ; }
+    x->status = TTEX_ENA;
+    schedule(sr);
+    return E_OK;
+}
+int sns_tex(void) {
+    if (!running) return 1;
+    TaskExceptionCB *x = &task_exceptions[running];
+    return (uintptr_t)x->handler == UINT32_MAX || x->status != TTEX_ENA;
+}
+int ref_tex(int id, unsigned *status, unsigned *pending) {
+    if (non_task) return E_CTX;
+    if (!status || !pending) return E_PAR;
+    if (!id) id = running;
+    int e = tex_id(id);
+    if (e) return e;
+    unsigned sr = lock();
+    TaskExceptionCB *x = &task_exceptions[id];
+    if ((uintptr_t)x->handler == UINT32_MAX) { unlock(sr); return E_OBJ; }
+    *status = x->status;
+    *pending = x->pending;
+    unlock(sr);
+    return E_OK;
 }

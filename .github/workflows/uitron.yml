@@ -58,7 +58,7 @@ jobs:
           docker run --rm --entrypoint /bin/bash -v "$PWD:/src" -w /src -u "$(id -u):$(id -g)" "$image" -c '
             set -eu
             sh4a_nofpueb-elf-gcc --version
-            make -j2 CROSS=sh4a_nofpueb-elf- CFLAGS="-mb -m4a-nofpu -O2 -ffreestanding -fno-builtin -fno-pic -fno-pie -fno-stack-protector -Wall -Wextra" uitron build/uitron-test.elf build/uitron-services.elf uitron-stub
+            make -j2 CROSS=sh4a_nofpueb-elf- CFLAGS="-mb -m4a-nofpu -fno-leading-underscore -O2 -ffreestanding -fno-builtin -fno-pic -fno-pie -fno-stack-protector -Wall -Wextra" uitron build/uitron-test.elf build/uitron-services.elf uitron-stub
           '
       - uses: ./.github/actions/exqlem
       - name: Replay on ExQlem

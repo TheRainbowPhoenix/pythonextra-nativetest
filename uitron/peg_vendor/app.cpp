@@ -138,7 +138,13 @@ void PegIdleFunction() {
 static PegPresentationManager *pm;
 static PegMessageQueue *queue;
 static PegString *entry;
-static PegTextBox *logbox;
+static PegTextBox *task_left;
+static PegTextBox *task_right;
+static PegWindow *taskwin;
+static TCHAR task_text[2][128];
+extern "C" void peg_task_snapshot(uint32_t *, uint32_t *);
+extern PegWindow *CreateGraphicsDemo(const PegRect &);
+extern PegBitmap gbWinIconBitmap;
 static PegWindow *fontwin;
 
 static void drain() {
@@ -196,11 +202,71 @@ class TitleWindow : public PegDecoratedWindow {
     }
 };
 
-static TCHAR help[] =
-    u"PEG 1.0 / ClassPad\nOriginal PEG C++ widgets\nStock OS 7002 fonts\n\nTouch a window to "
-    u"focus.\nDrag its title to move.";
-static TCHAR samples[] = u"ABCDEFGHIJKLMNOPQRSTUVWXYZ\nabcdefghijklmnopqrstuvwxyz\n0123456789 "
-                         u"!?+-*/=\nThe quick brown fox jumps.";
+static const TCHAR *task_state(uint32_t state) {
+    if (state & 0x100) {
+        return u"READY";
+    }
+    if (state & 0x200) {
+        return u"WAIT";
+    }
+    if (state & 0x400) {
+        return u"SUSP";
+    }
+    if (state & 0x800) {
+        return u"DORM";
+    }
+    return u"---";
+}
+
+static void refresh_tasks(bool force) {
+    static const unsigned ids[] = {1, 2, 3, 4, 5, 6, 8, 9, 10};
+    static uint32_t old_states[9], old_priorities[9];
+    uint32_t states[9], priorities[9];
+    peg_task_snapshot(states, priorities);
+    bool changed = force;
+    for (unsigned i = 0; i < 9; ++i) {
+        changed |= states[i] != old_states[i] || priorities[i] != old_priorities[i];
+        old_states[i] = states[i];
+        old_priorities[i] = priorities[i];
+    }
+    if (!changed) {
+        return;
+    }
+    for (unsigned col = 0; col < 2; ++col) {
+        TCHAR *out = task_text[col];
+        const TCHAR *head = u"ID PRI STATE\n";
+        while (*head) {
+            *out++ = *head++;
+        }
+        for (unsigned i = col * 5; i < 9 && i < col * 5 + 5; ++i) {
+            *out++ = ids[i] == 10 ? u'1' : u'0';
+            *out++ = ids[i] == 10 ? u'0' : u'0' + ids[i];
+            *out++ = u' ';
+            *out++ = priorities[i] >= 10 ? u'1' : u'0';
+            *out++ = u'0' + (priorities[i] >= 10 ? priorities[i] - 10 : priorities[i]);
+            *out++ = u' ';
+            const TCHAR *state = task_state(states[i]);
+            while (*state) {
+                *out++ = *state++;
+            }
+            if (i + 1 < 9 && i + 1 < col * 5 + 5) {
+                *out++ = u'\n';
+            }
+        }
+        *out = 0;
+    }
+    if (task_left) {
+        task_left->DataSet(task_text[0]);
+        task_right->DataSet(task_text[1]);
+        if (taskwin->StatusIs(PSF_VISIBLE)) {
+            task_left->Draw();
+            task_right->Draw();
+        }
+    }
+}
+
+static TCHAR samples[] = u"Hello world!\nABCDEFGHIJKLMNOPQRSTUVWXYZ\n0123456789 +-*/=";
+static TCHAR graphics_label[] = u"Graphics demo";
 
 extern "C" void peg_desktop_init() {
     trace("PEG C++ init\n");
@@ -213,21 +279,35 @@ extern "C" void peg_desktop_init() {
     PegThing::SetPresentationManagerPtr(pm);
     pm->SetColor(PCI_NORMAL, 0xc618);
     pm->SetWallpaper(&wallpaper);
-    auto *w = new TitleWindow({10, 58, 309, 246}, u"Tasks");
-    w->Add(new PegTextBox({18, 88, 301, 191}, 1, FF_RECESSED | EF_WRAP | TJ_LEFT, help, 512),
-           FALSE);
-    entry = new PegString({18, 204, 301, 234}, u"Edit me", 2,
-                          FF_RECESSED | AF_ENABLED | EF_EDIT, 80);
-    w->Add(entry, FALSE);
-    pm->Add(w, FALSE);
-    fontwin = new TitleWindow({24, 263, 309, 514}, u"System fonts");
-    auto *a = new PegTextBox({32, 294, 301, 393}, 3, FF_RECESSED | TJ_LEFT, samples, 256);
+    taskwin = new TitleWindow({10, 58, 309, 246}, u"Tasks");
+    refresh_tasks(true);
+    task_left = new PegTextBox({18, 88, 158, 194}, 1, FF_RECESSED | TJ_LEFT, task_text[0], 128);
+    task_right = new PegTextBox({164, 88, 301, 194}, 2, FF_RECESSED | TJ_LEFT, task_text[1], 128);
+    taskwin->Add(task_left, FALSE);
+    taskwin->Add(task_right, FALSE);
+    taskwin->Add(new PegString({18, 206, 301, 234}, u"Live HIOS task state", 3, FF_NONE), FALSE);
+    pm->Add(taskwin, FALSE);
+    trace("PEG task snapshot ready\n");
+
+    fontwin = new TitleWindow({24, 263, 309, 514}, u"Editor");
+    auto *a = new PegTextBox({32, 294, 301, 354}, 4, FF_RECESSED | TJ_LEFT, samples, 256);
     a->SetFont(&StockFont1);
     fontwin->Add(a, FALSE);
-    auto *b = new PegTextBox({32, 402, 301, 496}, 4, FF_RECESSED | TJ_LEFT, samples, 256);
+    auto *b = new PegTextBox({32, 360, 301, 420}, 5, FF_RECESSED | TJ_LEFT, samples, 256);
     b->SetFont(&StockFont3);
     fontwin->Add(b, FALSE);
+    entry = new PegString({32, 426, 301, 456}, u"Edit me", 6,
+                          FF_RECESSED | AF_ENABLED | EF_EDIT, 80);
+    fontwin->Add(entry, FALSE);
     pm->Add(fontwin, FALSE);
+
+    auto *demo = CreateGraphicsDemo({24, 158, 285, 394});
+    auto *icon = new PegIcon(demo, &gbWinIconBitmap, 7);
+    icon->Resize({40, 478, 71, 506});
+    pm->Add(icon, FALSE);
+    auto *label = new PegString({80, 478, 225, 506}, graphics_label, 8, FF_RAISED);
+    label->RemoveStatus(PSF_ACCEPTS_FOCUS);
+    fontwin->Add(label, FALSE);
     pm->Invalidate(full);
     pm->Draw();
     drain();
@@ -272,6 +352,7 @@ extern "C" void peg_desktop_key(unsigned key, unsigned direction) {
 
 extern "C" void peg_desktop_tick() {
     queue->TimerTick();
+    refresh_tasks(false);
     drain();
 }
 

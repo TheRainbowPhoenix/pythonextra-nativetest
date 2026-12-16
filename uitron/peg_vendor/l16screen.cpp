@@ -268,6 +268,36 @@ void L16Screen::BitmapView(const PegPoint p, const PegBitmap *b, const PegRect &
         return;
     }
     if (IS_RLE(b)) {
+        // Original PEG 8-bit scanline packets: bit 7 selects literals,
+        // low seven bits encode length minus one (l4scrn.cpp).
+        if (b->uBitsPix != 8) {
+            return;
+        }
+        const UCHAR *src = b->pStart;
+        for (int by = 0; by < b->wHeight; ++by) {
+            const int y = p.y + by;
+            if (y > v.wBottom) {
+                break;
+            }
+            for (int bx = 0; bx < b->wWidth;) {
+                const unsigned packet = *src++;
+                const int count = (packet & 127) + 1;
+                const bool literal = packet & 128;
+                if (bx + count > b->wWidth) {
+                    return;
+                }
+                for (int k = 0; k < count; ++k) {
+                    const unsigned color = src[literal ? k : 0];
+                    const int x = p.x + bx + k;
+                    if (y >= v.wTop && x >= v.wLeft && x <= v.wRight &&
+                        (!HAS_TRANS(b) || color != b->dTransColor)) {
+                        pixel(x, y, palette(color));
+                    }
+                }
+                src += literal ? count : 1;
+                bx += count;
+            }
+        }
         return;
     }
     if (b->uBitsPix == 16 && !HAS_TRANS(b)) {

@@ -74,6 +74,7 @@ def test(qemu, elf, out, direct=False):
                 try:
                     wait_log("PEG C++ ready")
                     wait_log("MMENU mailbox 5")
+                    wait_log("PEG task snapshot ready")
                 except RuntimeError:
                     call("stop")
                     print(call("human-monitor-command", {"command-line": "info registers"}))
@@ -91,14 +92,14 @@ def test(qemu, elf, out, direct=False):
                     expected.extend((r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2))
                 desktop = screenshot("01-desktop")
                 assert region(desktop,0,0,W,54) == region(expected,0,0,W,54), "wallpaper header mismatch"
-                pen(45,221,True)
+                pen(45,440,True)
                 wait_log("8 pen down")
                 pen(45,221,False)
                 wait_log("8 pen up")
                 call("send-key",{"keys":[{"type":"qcode","data":"1"}],"hold-time":100})
                 wait_log("8 key up 0031")
                 edited = screenshot("02-edit")
-                assert region(desktop,19,205,90,25) != region(edited,19,205,90,25), "edit field did not change"
+                assert region(desktop,33,427,90,25) != region(edited,33,427,90,25), "edit field did not change"
                 pen(70,70,True)
                 wait_log("8 pen down",2)
                 pen(84,104,True,False)
@@ -108,6 +109,12 @@ def test(qemu, elf, out, direct=False):
                 dragged = screenshot("03-dragged")
                 assert region(desktop,10,58,300,30) != region(dragged,10,58,300,30), "window did not move"
                 assert region(dragged,12,60,8,28) == region(expected,12,60,8,28), "wallpaper not restored under moved window"
+                pen(52,490,True)
+                wait_log("8 pen down",4)
+                pen(52,490,False)
+                wait_log("8 pen up",3)
+                graphics = screenshot("04-graphics")
+                assert region(graphics,100,170,150,210) != region(dragged,100,170,150,210), "PEG demo not displayed"
                 call("quit")
         finally:
             if proc.poll() is None:

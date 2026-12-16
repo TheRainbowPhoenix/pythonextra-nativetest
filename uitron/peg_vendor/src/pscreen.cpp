@@ -21,6 +21,8 @@
 #include "string.h"
 #include <gui/peg/peg.hpp>
 
+extern "C" int abs(int);
+
 #if defined(_PEGVGASCRN_) || defined(_8106_SCREEN_)
 #if defined(CADUL)
 #include <builtin.h>
@@ -1409,11 +1411,11 @@ void PegScreen::FillPolygon(const PegRect &LimitRect, PegPoint *pPoints,
 
         if (dy)
         {
-            y_sign = ((int) wYEnd - (int) wYStart) / dy;
+            y_sign = wYEnd < wYStart ? -1 : 1;
         }
         if (dx)
         {
-            x_sign = ((int) wXEnd - (int) wXStart) / dx;
+            x_sign = wXEnd < wXStart ? -1 : 1;
         }
         SIGNED decision;
 
@@ -1616,7 +1618,7 @@ void PegScreen::PatternLine(SIGNED wXStart, SIGNED wYStart, SIGNED wXEnd,
 
     if(dy)
     {
-        y_sign = ((int) wYEnd - (int) wYStart) / dy;
+        y_sign = wYEnd < wYStart ? -1 : 1;
     }
     else
     {
@@ -1625,7 +1627,7 @@ void PegScreen::PatternLine(SIGNED wXStart, SIGNED wYStart, SIGNED wXEnd,
     
     if(dx)
     {
-        x_sign = ((int) wXEnd - (int) wXStart) / dx;
+        x_sign = wXEnd < wXStart ? -1 : 1;
     }
     else
     {

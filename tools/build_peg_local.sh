@@ -16,10 +16,10 @@ if [[ ! -s build/pegcpp/wallpaper.tiles ]]; then
     echo "Generate wallpaper first: python3 tools/render_peg_wallpaper.py" >&2
     exit 1
 fi
-for f in "$v"/src/*.cpp "$v"/stock_fonts.cpp "$v"/l16screen.cpp "$v"/app.cpp; do
+for f in "$v"/src/*.cpp "$v"/stock_fonts.cpp "$v"/l16screen.cpp "$v"/app.cpp "$v"/examples/*.cpp; do
     "${cross}g++" "${flags[@]}" "${cpp[@]}" -c "$f" -o "build/pegcpp/$(basename "$f" .cpp).o"
 done
-for f in uitron/start.S uitron/kernel.c uitron/boot.c "$v/wallpaper.S"; do
+for f in uitron/start.S uitron/kernel.c uitron/boot.c "$v/task_snapshot.c" "$v/wallpaper.S"; do
     "${cross}gcc" "${flags[@]}" -c "$f" -o "build/pegcpp/$(basename "${f%.*}").o"
 done
-"${cross}ld" -EB --gc-sections -T "$v/link.ld" -Map build/pegcpp.map -o build/pegcpp.elf build/pegcpp/*.o
+"${cross}ld" -EB --gc-sections -T "$v/link.ld" -Map build/pegcpp.map -o build/pegcpp.elf build/pegcpp/*.o "$("${cross}gcc" "${flags[@]}" -print-libgcc-file-name)"

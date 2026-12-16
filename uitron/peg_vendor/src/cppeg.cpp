@@ -984,14 +984,14 @@ void CPMainFrame::SwapWindows() {
     trace("PEG split swapped\n");
 }
 void CPMainFrame::Draw() {
+    BeginDraw();
     PegDecoratedWindow::Draw();
     if (split_ && active_ && active_->Parent()==this) {
-        BeginDraw();
         PegRect r=active_->mReal;
         r.wLeft-=3; r.wTop-=3; r.wRight+=3; r.wBottom+=3;
         Rectangle(r,PegColor(0x45bc,0,CF_NONE),3);
-        EndDraw();
     }
+    EndDraw();
 }
 
 SIGNED CPMainFrame::Message(const PegMessage &message) {

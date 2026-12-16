@@ -17,6 +17,7 @@ class Bridge:
     def send(self, kind, data=b""):
         frame = struct.pack(">BH", kind, len(data)) + data
         print("host", frame.hex(), file=self.trace, flush=True)
+        print(frame.hex(), flush=True)
         self.sock.sendall(frame)
 
     def read_exact(self, size):
@@ -100,18 +101,27 @@ def boot(mode, tmp):
             bridge = Bridge(usb, log)
             bridge.send(1)
             time.sleep(.1)
-            bridge.send(2, struct.pack("<BBHHH", 0x80, 0, 0, 0, 2))
-            time.sleep(.1)
-            bridge.send(4, struct.pack(">BH", 0, 64))
-            bridge.expect(0x81, b"\0\0")
-            bridge.expect(0x83)
-            bridge.send(2, struct.pack("<BBHHH", 0xc0, 2, 0, 0, 2))
-            time.sleep(.1)
-            bridge.send(4, struct.pack(">BH", 0, 64))
-            bridge.expect(0x81, b"\x02Q")
-            bridge.expect(0x83)
-            bridge.send(2, struct.pack("<BBHHH", 0x40, 1, ord("@"), 0, 0))
+            def setup(kind, req, value=0, size=0, expected=b""):
+                bridge.send(2, struct.pack("<BBHHH", kind, req, value, 0, size))
+                time.sleep(.04)
+                if size:
+                    bridge.send(4, struct.pack(">BH", 0, 64))
+                    bridge.expect(0x81, expected)
+                bridge.expect(0x83)
+            setup(0,5,7)
+            setup(0x80,6,0x100,18,bytes.fromhex("1201000200000040feca01c1000100000001"))
+            setup(0x80,6,0x200,255,bytes.fromhex("0902200001010080320904000002ff0000000705810240000007050202400000"))
+            setup(0,9,1)
+            setup(0x80,8,0,1,b"\x01")
+            setup(0x80,0,0,2,b"\0\0")
+            setup(0xc0,2,0,2,b"\x02Q")
+            setup(0x40,1,ord("@"))
             wait(b"@")
+            for msg in (b"BULK-OUT",b"0123456789ABCDEF"*4,b"END-OF-TEST"):
+                bridge.send(3,b"\x02"+msg)
+                wait(msg)
+                bridge.send(4,struct.pack(">BH",1,64))
+                bridge.expect(0x81,msg,1)
         header, pixels = image.with_suffix(".ppm").read_bytes().split(b"255\n", 1)
         assert header.split() == [b"P6", b"320", b"528"]
         assert len(pixels) == 320 * 528 * 3

@@ -14,7 +14,7 @@ build/start.o: firmware/start.S
 build/firmware.elf: $(OBJS) firmware/link.ld
 	$(LD) -EB -T firmware/link.ld -Map build/firmware.map -o $@ $(OBJS)
 CORE = src/kernel.c src/tasks.c src/memory.c src/events.c src/time.c src/switch.S src/terminal.c
-HEADERS = $(wildcard src/*.h)
+HEADERS = src/usb.inc $(wildcard src/*.h)
 build/bare.elf: $(CORE) $(HEADERS) src/start.S firmware/link.ld
 	mkdir -p build
 	$(CC) $(CFLAGS) -nostdlib -Wl,-T,firmware/link.ld -o $@ src/start.S $(CORE) -lgcc

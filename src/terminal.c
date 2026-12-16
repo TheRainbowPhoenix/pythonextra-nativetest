@@ -101,26 +101,7 @@ static void console(void) {
     put(c);
   }
 }
-static void usb(void) {
-  unsigned status = USB_STATUS;
-  if (!(status & 0x800))
-    return;
-  unsigned req = R16(0xa4d80054), value = R16(0xa4d80056),
-           len = R16(0xa4d8005a);
-  USB_STATUS = (uint16_t)~(status & 0x9808);
-  if ((req == 0x80 || req == 0x02c0) && !value && !R16(0xa4d80058) &&
-      len == 2) {
-    R16(0xa4d80020) = 0x20;
-    R8(0xa4d80014) = req == 0x80 ? 0 : sequence;
-    R8(0xa4d80014) = req == 0x80 ? 0 : last_local;
-    R16(0xa4d80022) = 0x8000;
-    R16(0xa4d80060) = 5;
-  } else if (req == 0x0140 && value < 128 && !R16(0xa4d80058) && !len) {
-    send_char(value);
-    R16(0xa4d80060) = 5;
-  } else
-    R16(0xa4d80060) = 6;
-}
+#include "usb.inc"
 static void poll_devices(void) {
   unsigned before;
   SET_EVF(online, OR_SET, 1, &before);

@@ -60,6 +60,7 @@ int GET_TID(int name, int *id) {
 }
 int CRE_TSK(int name, void (*entry)(void), unsigned level, unsigned priority,
             int *id) {
+  LOCK;
   int old;
   if (!entry || !id)
     return BAD_PTR;

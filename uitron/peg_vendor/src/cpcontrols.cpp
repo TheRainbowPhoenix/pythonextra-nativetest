@@ -128,12 +128,16 @@ void PegBitmapButton::Draw() {
         0,    0x03, 0xc0, 0, 0,    0x03, 0xc0, 0, 0,    0x03, 0xc0, 0, 0,    0x03, 0xc0, 0,
         0,    0x03, 0xc0, 0, 0,    0x0f, 0xf0, 0, 0,    0x07, 0xe0, 0, 0,    0x03, 0xc0, 0,
         0,    0,    0,    0, 0,    0,    0,    0, 0,    0,    0,    0, 0,    0,    0,    0};
-    static const UCHAR *const sheetIcons[] = {iconDecimal, iconBold, iconMath, iconJustify, iconCell, iconPlot, iconDelRow, iconDelCol, iconInsRow, iconInsCol, iconFill, iconSort};
-    const UCHAR *bits = icon_ == CPPEG::ToolIcon::Resize ? resizeMask
-                        : icon_ == CPPEG::ToolIcon::Swap ? swapMask
-                                                         : static_cast<unsigned>(icon_) >= static_cast<unsigned>(CPPEG::ToolIcon::Decimal)
-                           ? sheetIcons[static_cast<unsigned>(icon_) - static_cast<unsigned>(CPPEG::ToolIcon::Decimal)]
-                           : icons[static_cast<unsigned>(icon_)];
+    static const UCHAR *const sheetIcons[] = {iconDecimal, iconBold,   iconMath,   iconJustify,
+                                              iconCell,    iconPlot,   iconDelRow, iconDelCol,
+                                              iconInsRow,  iconInsCol, iconFill,   iconSort};
+    const UCHAR *bits =
+        icon_ == CPPEG::ToolIcon::Resize ? resizeMask
+        : icon_ == CPPEG::ToolIcon::Swap ? swapMask
+        : static_cast<unsigned>(icon_) >= static_cast<unsigned>(CPPEG::ToolIcon::Decimal)
+            ? sheetIcons[static_cast<unsigned>(icon_) -
+                         static_cast<unsigned>(CPPEG::ToolIcon::Decimal)]
+            : icons[static_cast<unsigned>(icon_)];
     SIGNED x = mReal.wLeft + (mReal.Width() - 29) / 2;
     SIGNED y = mReal.wTop + (mReal.Height() - 24) / 2 - 1;
     if (Enabled() && !Pressed()) {

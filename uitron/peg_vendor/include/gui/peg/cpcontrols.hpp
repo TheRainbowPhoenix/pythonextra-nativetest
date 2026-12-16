@@ -90,12 +90,14 @@ bool HandleAuxHardwareKey(unsigned key, unsigned direction);
 class CPSplitFrame : public CPMainFrame {
   public:
     CPSplitFrame(const PegRect &rect, const PegMenuDescription *menu, const TCHAR *status)
-        : CPMainFrame(rect, nullptr, menu, status) {}
+        : CPMainFrame(rect, nullptr, menu, status) {
+    }
 };
 
 class CPScrollBar : public PegThing {
   public:
-    CPScrollBar(const PegRect &rect, WORD id, unsigned total, unsigned page, bool horizontal = false);
+    CPScrollBar(const PegRect &rect, WORD id, unsigned total, unsigned page,
+                bool horizontal = false);
     void SetRange(unsigned total, unsigned page, unsigned value);
 
     unsigned Value() const {

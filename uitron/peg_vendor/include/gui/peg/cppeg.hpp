@@ -174,7 +174,11 @@ class CPMainFrame : public PegDecoratedWindow {
     bool HideSecondWindow();
     void ToggleSecondWindow();
     void SwapWindows();
-    bool Split() const { return split_; }
+
+    bool Split() const {
+        return split_;
+    }
+
     void Draw() override;
     void SetFullScreen(bool enabled);
     bool IsFullScreen() const;

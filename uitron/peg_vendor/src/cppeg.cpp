@@ -749,7 +749,9 @@ void CPModuleWindow::DrawFrame(BOOL fill) {
 
 SIGNED CPModuleWindow::Message(const PegMessage &message) {
     if (message.wType == PM_CURRENT) {
-        if (auto *frame = GetMainFrame()) frame->SelectPane(this);
+        if (auto *frame = GetMainFrame()) {
+            frame->SelectPane(this);
+        }
     }
     if (message.wType == PM_CURRENT && !StatusIs(PSF_CURRENT)) {
         OnGetFocus();
@@ -887,16 +889,22 @@ bool CPMainFrame::IsFullScreen() const {
 }
 
 void CPMainFrame::AttachPanes(CPModuleWindow *top, CPModuleWindow *bottom, bool show) {
-    if (!top || !bottom || top_ || bottom_) return;
-    if ((top->Parent() && top->Parent() != this) || bottom->Parent()) return;
+    if (!top || !bottom || top_ || bottom_) {
+        return;
+    }
+    if ((top->Parent() && top->Parent() != this) || bottom->Parent()) {
+        return;
+    }
     top_ = active_ = top;
     bottom_ = bottom;
     split_ = show;
-    if (!top_->Parent()) Add(top_, FALSE);
+    if (!top_->Parent()) {
+        Add(top_, FALSE);
+    }
     if (!zoomControl_) {
         // Emulator-accessible frame controls; application toolbar is untouched.
-        zoomControl_ = new PegTextButton({220,500,267,527}, u"Size", ResizeCommand);
-        swapControl_ = new PegTextButton({269,500,318,527}, u"Swap", SwapCommand);
+        zoomControl_ = new PegTextButton({220, 500, 267, 527}, u"Size", ResizeCommand);
+        swapControl_ = new PegTextButton({269, 500, 318, 527}, u"Swap", SwapCommand);
         zoomControl_->AddStatus(PSF_NONCLIENT | PSF_ALWAYS_ON_TOP);
         swapControl_->AddStatus(PSF_NONCLIENT | PSF_ALWAYS_ON_TOP);
         Add(zoomControl_, FALSE);
@@ -904,16 +912,28 @@ void CPMainFrame::AttachPanes(CPModuleWindow *top, CPModuleWindow *bottom, bool 
     }
     LayoutPanes();
 }
+
 void CPMainFrame::AttachSecondWindow(CPModuleWindow *bottom) {
-    if (module_ && !top_) AttachPanes(module_, bottom, true);
+    if (module_ && !top_) {
+        AttachPanes(module_, bottom, true);
+    }
 }
+
 void CPMainFrame::DetachSecondWindow() {
-    if (!top_ || !bottom_) return;
+    if (!top_ || !bottom_) {
+        return;
+    }
     CPModuleWindow *primary = module_ ? module_ : top_;
-    if (primary != top_ && primary != bottom_) primary = top_;
+    if (primary != top_ && primary != bottom_) {
+        primary = top_;
+    }
     CPModuleWindow *other = OtherWindow(primary);
-    if (other && other->Parent()) Remove(other, FALSE);
-    if (!primary->Parent()) Add(primary, FALSE);
+    if (other && other->Parent()) {
+        Remove(other, FALSE);
+    }
+    if (!primary->Parent()) {
+        Add(primary, FALSE);
+    }
     top_ = bottom_ = active_ = nullptr;
     split_ = false;
     module_ = primary;
@@ -927,69 +947,103 @@ void CPMainFrame::DetachSecondWindow() {
     }
     Redraw(*this);
 }
+
 CPModuleWindow *CPMainFrame::OtherWindow(CPModuleWindow *pane) const {
     return pane == top_ ? bottom_ : pane == bottom_ ? top_ : nullptr;
 }
+
 void CPMainFrame::LayoutPanes() {
-    if (!top_ || !bottom_) return;
+    if (!top_ || !bottom_) {
+        return;
+    }
     PegRect full = FullAppRectangle(mReal);
     if (split_) {
-        SIGNED half = (mReal.Height()-107)/2;
-        top_->Resize({full.wLeft,full.wTop,full.wRight,SIGNED(mReal.wTop+69+half)});
-        bottom_->Resize({full.wLeft,SIGNED(mReal.wTop+75+half),full.wRight,
-                         SIGNED(mReal.wTop+75+half*2)});
-        if (!top_->Parent()) Add(top_,FALSE);
-        if (!bottom_->Parent()) Add(bottom_,FALSE);
+        SIGNED half = (mReal.Height() - 107) / 2;
+        top_->Resize({full.wLeft, full.wTop, full.wRight, SIGNED(mReal.wTop + 69 + half)});
+        bottom_->Resize({full.wLeft, SIGNED(mReal.wTop + 75 + half), full.wRight,
+                         SIGNED(mReal.wTop + 75 + half * 2)});
+        if (!top_->Parent()) {
+            Add(top_, FALSE);
+        }
+        if (!bottom_->Parent()) {
+            Add(bottom_, FALSE);
+        }
     } else {
         auto *other = OtherWindow(active_);
-        if (other && other->Parent()) Remove(other,FALSE);
+        if (other && other->Parent()) {
+            Remove(other, FALSE);
+        }
         active_->Resize(full);
-        if (!active_->Parent()) Add(active_,FALSE);
+        if (!active_->Parent()) {
+            Add(active_, FALSE);
+        }
     }
     if (StatusIs(PSF_VISIBLE)) {
         UpdateChildClipping();
         Redraw(*this);
     }
 }
+
 void CPMainFrame::SelectPane(CPModuleWindow *pane) {
-    if (pane && pane->Parent()==this && (pane==top_ || pane==bottom_) && pane!=active_) {
-        active_=pane;
+    if (pane && pane->Parent() == this && (pane == top_ || pane == bottom_) &&
+        pane != active_) {
+        active_ = pane;
         Redraw(*this);
     }
 }
+
 bool CPMainFrame::ShowSecondWindow() {
-    if (!top_ || !bottom_ || split_) return false;
-    split_=true;
+    if (!top_ || !bottom_ || split_) {
+        return false;
+    }
+    split_ = true;
     LayoutPanes();
     trace("PEG split restored\n");
     return true;
 }
+
 bool CPMainFrame::HideSecondWindow() {
-    if (!top_ || !bottom_ || !split_) return false;
-    split_=false;
+    if (!top_ || !bottom_ || !split_) {
+        return false;
+    }
+    split_ = false;
     LayoutPanes();
     trace("PEG split expanded\n");
     return true;
 }
+
 void CPMainFrame::ToggleSecondWindow() {
-    if (split_) HideSecondWindow(); else ShowSecondWindow();
+    if (split_) {
+        HideSecondWindow();
+    } else {
+        ShowSecondWindow();
+    }
 }
+
 void CPMainFrame::SwapWindows() {
-    if (!top_ || !bottom_) return;
-    auto *old=top_;
-    top_=bottom_;
-    bottom_=old;
-    if (!split_) active_=OtherWindow(active_);
+    if (!top_ || !bottom_) {
+        return;
+    }
+    auto *old = top_;
+    top_ = bottom_;
+    bottom_ = old;
+    if (!split_) {
+        active_ = OtherWindow(active_);
+    }
     LayoutPanes();
     trace("PEG split swapped\n");
 }
+
 void CPMainFrame::Draw() {
     BeginDraw();
     PegDecoratedWindow::Draw();
-    if (split_ && active_ && active_->Parent()==this) {
-        PegRect r=active_->mReal;
-        r.wLeft-=3; r.wTop-=3; r.wRight+=3; r.wBottom+=3;
-        Rectangle(r,PegColor(0x45bc,0,CF_NONE),3);
+    if (split_ && active_ && active_->Parent() == this) {
+        PegRect r = active_->mReal;
+        r.wLeft -= 3;
+        r.wTop -= 3;
+        r.wRight += 3;
+        r.wBottom += 3;
+        Rectangle(r, PegColor(0x45bc, 0, CF_NONE), 3);
     }
     EndDraw();
 }
@@ -998,10 +1052,16 @@ SIGNED CPMainFrame::Message(const PegMessage &message) {
     // Stock HM_SYS_ZOOM=42, HM_SYS_SWAP=43. The upstream PEG 1.0 PM_*
     // namespace overlaps these values; the native bridge uses the 0x328/338
     // alternate command messages instead.
-    if (top_ && bottom_ && (message.wType == ResizeCommand || message.wType == SwapCommand ||
-        (Click(message) && (message.iData == ResizeCommand || message.iData == SwapCommand)))) {
-        WORD command=Click(message) ? message.iData : message.wType;
-        if (command==ResizeCommand) ToggleSecondWindow(); else SwapWindows();
+    if (top_ && bottom_ &&
+        (message.wType == ResizeCommand || message.wType == SwapCommand ||
+         (Click(message) &&
+          (message.iData == ResizeCommand || message.iData == SwapCommand)))) {
+        WORD command = Click(message) ? message.iData : message.wType;
+        if (command == ResizeCommand) {
+            ToggleSecondWindow();
+        } else {
+            SwapWindows();
+        }
         return 0;
     }
     if (message.wType == PM_MAXIMIZE || message.wType == PM_RESTORE) {

@@ -55,11 +55,15 @@ void Number(TCHAR *buf, unsigned v) {
 }
 
 const TCHAR *TaskName(unsigned id, bool exists) {
-    static const TCHAR *const names[] = {u"", u"Manager", u"Dispatcher", u"Pen", u"KEYSC",
-                                         u"Timer", u"Standby", u"", u"MMENU", u"ALERT", u"RESET"};
-    if (!exists) return u"-";
-    return id < sizeof(names)/sizeof(names[0]) && names[id][0] ? names[id] : u"(unnamed)";
+    static const TCHAR *const names[] = {u"",      u"Manager", u"Dispatcher", u"Pen",
+                                         u"KEYSC", u"Timer",   u"Standby",    u"",
+                                         u"MMENU", u"ALERT",   u"RESET"};
+    if (!exists) {
+        return u"-";
+    }
+    return id < sizeof(names) / sizeof(names[0]) && names[id][0] ? names[id] : u"(unnamed)";
 }
+
 const TCHAR *State(unsigned value, bool exists) {
     if (!exists) {
         return u"Unused";
@@ -124,7 +128,8 @@ class TaskList : public CPModuleWindow {
             TCHAR num[8];
             Number(num, i + 1);
             CPPEG::DrawShadowText(*this, {r.wLeft + 8, y + 3}, num, &StockFont3);
-            CPPEG::DrawShadowText(*this, {r.wLeft + 38, y + 3}, TaskName(i + 1, exists_[i]), &StockFont3);
+            CPPEG::DrawShadowText(*this, {r.wLeft + 38, y + 3}, TaskName(i + 1, exists_[i]),
+                                  &StockFont3);
             Number(num, priorities_[i]);
             CPPEG::DrawShadowText(*this, {r.wLeft + 164, y + 3}, exists_[i] ? num : u"-",
                                   &StockFont3);

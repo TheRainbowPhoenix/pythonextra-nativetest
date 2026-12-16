@@ -1,5 +1,5 @@
 #pragma once
-/* Polling micro-C profile. Return the reason directly, omit errpt_t. */
+/* Cooperative micro-C profile. Return the reason directly, omit errpt_t. */
 enum {
   MOVE = 0,
   LOCATE = 1,

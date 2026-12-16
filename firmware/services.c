@@ -2,8 +2,21 @@
  * Not the Casio OS. Unsupported writes fail explicitly. */
 #include "abi.h"
 #define SCIF_TX (*(volatile uint8_t *)0xa441000cu)
-void serial(const char *s){while(*s){if(*s=='\n')SCIF_TX='\r';SCIF_TX=(uint8_t)*s++;}}
-void hex(uint32_t n){for(int i=28;i>=0;i-=4)SCIF_TX="0123456789abcdef"[(n>>i)&15];}
+/* HH3 can leave the hardware FIFO active when returning to the launcher. */
+static void serial_byte(uint8_t byte) {
+    while ((*(volatile uint16_t *)0xa441001cu >> 8) >= 16) {}
+    SCIF_TX = byte;
+}
+void serial(const char *s) {
+    while (*s) {
+        if (*s == '\n') serial_byte('\r');
+        serial_byte(*s++);
+    }
+}
+void hex(uint32_t n) {
+    for (int i = 28; i >= 0; i -= 4)
+        serial_byte("0123456789abcdef"[(n >> i) & 15]);
+}
 void halt(void){for(;;)__asm__ volatile("sleep");}
 void *copy(void*d,const void*s,size_t n){uint8_t*a=d;const uint8_t*b=s;while(n--)*a++=*b++;return d;}
 void *zero(void*d,int c,size_t n){uint8_t*a=d;while(n--)*a++=(uint8_t)c;return d;}
@@ -305,8 +318,10 @@ static int next_entry(int h,uint16_t *name,struct find_info *info){
 int os_findfirst(const uint16_t *pattern,int *handle,uint16_t*name,struct find_info*info){
     char p[128],norm[128];unsigned i=0;
     for(;i<127&&pattern[i];i++){if(pattern[i]>127)return -2;p[i]=(char)pattern[i];}
-    if(pattern[i])return -2;p[i]=0;serial("PE: File_FindFirst ");serial(p);serial("\n");
-    if(normalize(p,norm))return -2;unsigned len=slen(norm);
+    if(pattern[i])return -2;
+    p[i]=0;serial("PE: File_FindFirst ");serial(p);serial("\n");
+    if(normalize(p,norm))return -2;
+    unsigned len=slen(norm);
     while(len&&norm[len-1]!='/')len--;
     char pattern_copy[128];copy(pattern_copy,norm+len,slen(norm+len)+1);
     if(len)len--;

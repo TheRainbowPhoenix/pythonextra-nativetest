@@ -77,11 +77,28 @@ def check_tables(data, symbols, rom):
     absent.update(range(0xb0, 0xc4, 4))
     absent.update(range(0x198, 0x1a8, 4))
     live_offsets.update({0x50, 0xac, 0xc0, 0x114, 0x160, 0x1b8, 0x1bc, 0x18c, 0x190})
+    live_offsets.update({0x24, 0x28, 0x30, 0xec, 0x16c, 0x170, 0x174})
     absent -= live_offsets
     for offset in live_offsets - {0x38, 0x150, 0xb0}:
         pointer = table[offset // 4]
         if not base <= pointer < base + len(data):
             raise ValueError(f"SYSMT +{offset:#x} outside BSS")
+    if table[0x24//4] != table[0x28//4]:
+        raise ValueError("INI streams do not alias")
+    ini, end, low, high, zero, last = words(table[0x24//4], 6)
+    if (ini,end,zero,last) != (0x26494e49,0x26454e49,0,0x26454e49):
+        raise ValueError("invalid boot INI stream")
+    if high-low != 2048 or words(tasks+64+52,1) != (low,):
+        raise ValueError("invalid static stack bounds")
+    for offset in (0x30,0x170):
+        if words(table[offset//4],2) != (0,0x26454e49):
+            raise ValueError("invalid empty INIHDR")
+    if words(table[0x16c//4],2) != (0x26454e49,0):
+        raise ValueError("invalid prefetch terminator")
+    if words(table[0x174//4],1) != (0xcd7e0001,):
+        raise ValueError("kernel ready marker")
+    if words(table[0xec//4],1) != (0,):
+        raise ValueError("stock trace arena must remain disabled")
     irq, traps = words(table[0x118//4], 2)
     if (irq, traps) != (table[0xc0//4], table[0x114//4]):
         raise ValueError("VCTCB points to wrong vector tables")

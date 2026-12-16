@@ -46,6 +46,10 @@ uint32_t task_flags[NTASK+1];
 uint8_t task_attrs[NTASK+1];
 OverrunCB overruns[NTASK+1];
 static OverrunHandler overrun_handler;
+uint32_t boot_init_words[6], boot_debug_ready, boot_trace_base;
+static uint32_t boot_handlers[2], boot_system_handlers[2], boot_prefetch[2];
+static void init_boot_tables(void);
+static void finish_boot_tables(void);
 TaskExceptionCB task_exceptions[NTASK+1];
 uint8_t task_exception_attrs[NTASK+1];
 static uint32_t *prepare_tex(uint32_t *frame);
@@ -241,7 +245,13 @@ static void launch(int id) {
     task_exceptions[id].frame = NULL;
     t->state = 0;
     t->restore = 2;
-    t->sp = t->stack_limit + 512 - 24;
+    uint32_t *top = t->stack_limit + 512;
+    if (id == 1) {
+        const uint32_t *record = (const uint32_t *)sysmt.init_sp;
+        CHECK(record[2] == (uintptr_t)t->stack_limit);
+        top = (uint32_t *)record[3];
+    }
+    t->sp = top - 24;
     for (int i = 0; i < 24; i++) {
         t->sp[i] = 0;
     }
@@ -315,6 +325,7 @@ void kernel_init(void) {
         UINT32_MAX;
     sysmt.page_index = sysmt.page_table = sysmt.svc_attr = sysmt.stdio_attr = UINT32_MAX;
     sysmt.trace_mode = sysmt.trace_control = sysmt.debug_memory = UINT32_MAX;
+    init_boot_tables();
     sysmt.kernel_stack = 0x8cfcfff0;
     sysmt.interrupt_stack = 0x8cfbfff0;
     vector_cb.interrupts = interrupt_vectors;
@@ -381,6 +392,7 @@ void kernel_init(void) {
         }
     }
     launch(1);
+    finish_boot_tables();
 }
 
 static int selected;
@@ -2071,4 +2083,53 @@ int ref_tex(int id, unsigned *status, unsigned *pending) {
     *pending = x->pending;
     unlock(sr);
     return E_OK;
+}
+
+/* 7002's SYSMT +24 and +28 alias the same INI stream. The object part
+ * of this stream is empty in stock; the two stack bounds follow it.
+ * The reconstructed object configuration is initialized separately,
+ * as before. These are relocated copies, not a copied ROM image. */
+static void init_boot_tables(void) {
+    boot_debug_ready = KERNEL_NOT_READY;
+    sysmt.debug_ready = (uintptr_t)&boot_debug_ready;
+    boot_init_words[0] = BOOT_INI;
+    boot_init_words[1] = BOOT_ENI;
+    boot_init_words[2] = (uintptr_t)tasks[1].stack_limit;
+    boot_init_words[3] = (uintptr_t)(tasks[1].stack_limit + 512);
+    boot_init_words[4] = 0;
+    boot_init_words[5] = BOOT_ENI;
+    sysmt.init_sp = sysmt.init_blocks = (uintptr_t)boot_init_words;
+    boot_handlers[0] = boot_system_handlers[0] = 0;
+    boot_handlers[1] = boot_system_handlers[1] = BOOT_ENI;
+    sysmt.init_handlers = (uintptr_t)boot_handlers;
+    sysmt.system_init = (uintptr_t)boot_system_handlers;
+    boot_prefetch[0] = BOOT_ENI;
+    boot_prefetch[1] = 0;
+    sysmt.prefetch = (uintptr_t)boot_prefetch;
+    /* Stock 7002 has no trace arena: TBACB is present but its base is zero. */
+    boot_trace_base = 0;
+    sysmt.trace_base = (uintptr_t)&boot_trace_base;
+    CHECK(sysmt.trace_init == UINT32_MAX);
+}
+static void run_init_list(uint32_t *list) {
+    while (list[1] != BOOT_ENI) {
+        void (*handler)(unsigned) = (void *)list[1];
+        handler(list[0]);
+        list += 2;
+    }
+}
+static void finish_boot_tables(void) {
+    const uint32_t *records = (const uint32_t *)sysmt.init_blocks;
+    CHECK(records[0] == BOOT_INI && records[1] == BOOT_ENI && records[5] == BOOT_ENI);
+    const uint32_t *range = (const uint32_t *)sysmt.prefetch;
+    /* Original ROM terminates this table immediately. Honor future
+       nonempty lists, but the normal 7002 path issues no PREFs. */
+    while (range[0] != BOOT_ENI) {
+        for (uintptr_t addr = range[0], end = addr + range[1]; addr < end; addr += 32)
+            __asm__ volatile("pref @%0" :: "r"(addr) : "memory");
+        range += 2;
+    }
+    run_init_list((uint32_t *)sysmt.system_init);
+    run_init_list((uint32_t *)sysmt.init_handlers);
+    boot_debug_ready = KERNEL_READY;
 }

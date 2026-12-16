@@ -142,6 +142,10 @@ static void check_tex(void) {
 static void check_extensions(void) {
     unsigned bits;
     OverrunCB o;
+    CHECK(sysmt.init_sp == sysmt.init_blocks && sysmt.init_sp == (uintptr_t)boot_init_words);
+    CHECK(boot_init_words[0] == BOOT_INI && boot_init_words[1] == BOOT_ENI &&
+          boot_init_words[3] - boot_init_words[2] == 2048);
+    CHECK(boot_debug_ready == KERNEL_READY && boot_trace_base == 0);
     CHECK(sysmt.task_flags == (uintptr_t)task_flags && sysmt.vector_table == (uintptr_t)&vector_cb);
     CHECK(vset_tfl(0, 7) == E_OK && vclr_tfl(0, 6) == E_OK);
     CHECK(vpol_tfl(2, &bits) == E_OK && bits == 6 && !task_flags[1]);

@@ -198,13 +198,13 @@ typedef struct {
     uint32_t timer;
     uint32_t cyclic_table, alarm_table, svc_table, cyclic_aux;
     uint32_t stack_pool, message_pool, variable_area, fixed_area, vector_pool;
-    uint32_t object_names[9], trace_init, task_base, reserved_0f0;
+    uint32_t object_names[9], trace_init, trace_base, reserved_0f0;
     uint32_t stack_size, message_size, variable_size, fixed_size, expansion[4];
     uint32_t trap_pool, vector_table, page_size, max_pages, physical_blocks, page_pool,
         page_blocks, physical_pages, physical_pool, pages;
     uint32_t virtual_start, virtual_end, physical_start, physical_end, tlb_geometry;
     uint32_t interrupt_stack, page_index, page_table, cache_geometry;
-    uint32_t task_attr, svc_attr, stdio_attr, prefetch, system_init, multi_ready, trace_mode,
+    uint32_t task_attr, svc_attr, stdio_attr, prefetch, system_init, debug_ready, trace_mode,
         trace_control;
     uint16_t debug_queue, debug_period;
     uint32_t debug_memory, timer_stack, exception_table, exception_attr;
@@ -250,6 +250,12 @@ static inline void advance_clock(Timer7002 *clock, unsigned step) {
 
 extern ui_rom_syscb syscb;
 extern ui_rom_sysmt sysmt;
+/* Markers in the original 7002 empty initialization streams. */
+#define BOOT_INI UINT32_C(0x26494e49)
+#define BOOT_ENI UINT32_C(0x26454e49)
+#define KERNEL_NOT_READY UINT32_C(0xcd7e0000)
+#define KERNEL_READY UINT32_C(0xcd7e0001)
+extern uint32_t boot_init_words[6], boot_debug_ready, boot_trace_base;
 typedef struct { uint32_t address, sr; } VectorEntry;
 typedef struct { VectorEntry *interrupts, *traps; } VectorCB;
 typedef struct { uint32_t carry, queued; } CyclicAux;

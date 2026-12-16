@@ -33,7 +33,7 @@ class TimerWin : public PegDecoratedWindow {
             SetColor(PCI_NORMAL, color);
             Invalidate();
             Draw();
-            trace(color == RED ? "PEG timer red\n"
+            trace(color == RED     ? "PEG timer red\n"
                   : color == GREEN ? "PEG timer green\n"
                                    : "PEG timer blue\n");
             break;

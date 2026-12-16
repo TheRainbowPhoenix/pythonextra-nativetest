@@ -271,8 +271,8 @@ extern "C" void peg_desktop_init() {
     PegThing::SetPresentationManagerPtr(pm);
     pm->SetColor(PCI_NORMAL, 0xc618);
     pm->SetWallpaper(&wallpaper);
-    taskwin = new DesktopFrame({10, 58, 309, 246}, u"Tasks", task_menu,
-                               u"Live HIOS task state");
+    taskwin =
+        new DesktopFrame({10, 58, 309, 246}, u"Tasks", task_menu, u"Live HIOS task state");
     auto *tasks = new CPModuleWindow(taskwin->mClient);
     taskwin->AttachModule(tasks);
     refresh_tasks(true);

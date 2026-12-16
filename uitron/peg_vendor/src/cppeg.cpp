@@ -142,10 +142,10 @@ void CPPEG::DrawSelectionPattern(PegThing &thing, const PegRect &rect) {
         Row(thing, rect, rect.wBottom - 3 + i, colors[i + 6]);
     }
     for (SIGNED i = 0; i < 4; ++i) {
-        thing.Line(rect.wLeft + i, rect.wTop + i + 1, rect.wLeft + i,
-                   rect.wBottom - i - 1, PegColor(colors[i ? i + 1 : 0], 0, CF_NONE));
-        thing.Line(rect.wRight - i, rect.wTop + i + 1, rect.wRight - i,
-                   rect.wBottom - i - 1, PegColor(colors[9 - i], 0, CF_NONE));
+        thing.Line(rect.wLeft + i, rect.wTop + i + 1, rect.wLeft + i, rect.wBottom - i - 1,
+                   PegColor(colors[i ? i + 1 : 0], 0, CF_NONE));
+        thing.Line(rect.wRight - i, rect.wTop + i + 1, rect.wRight - i, rect.wBottom - i - 1,
+                   PegColor(colors[9 - i], 0, CF_NONE));
     }
     thing.Line(rect.wLeft + 1, rect.wTop + 1, rect.wLeft + 1, rect.wTop + 1,
                PegColor(0x54d8, 0, CF_NONE));

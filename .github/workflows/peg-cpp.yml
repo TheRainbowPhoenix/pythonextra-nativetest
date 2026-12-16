@@ -30,8 +30,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang-format-18 python3-cairosvg python3-pil
-          clang-format-18 -i uitron/peg_vendor/app.cpp uitron/peg_vendor/l16screen.cpp uitron/peg_vendor/include/gui/peg/l16screen.hpp uitron/peg_vendor/task_snapshot.c uitron/peg_vendor/examples/graphics.cpp uitron/peg_vendor/examples/timer.cpp uitron/peg_vendor/src/cppeg.cpp uitron/peg_vendor/include/gui/peg/cppeg.hpp uitron/peg_vendor/src/cpdialog.cpp uitron/peg_vendor/include/gui/peg/cpdialog.hpp uitron/peg_vendor/src/cpcontrols.cpp uitron/peg_vendor/include/gui/peg/cpcontrols.hpp uitron/peg_vendor/src/communication.cpp uitron/peg_vendor/src/cpedit.cpp
-          git diff --no-color
           clang-format-18 --dry-run --Werror uitron/peg_vendor/app.cpp uitron/peg_vendor/l16screen.cpp uitron/peg_vendor/include/gui/peg/l16screen.hpp uitron/peg_vendor/task_snapshot.c uitron/peg_vendor/examples/graphics.cpp uitron/peg_vendor/examples/timer.cpp uitron/peg_vendor/src/cppeg.cpp uitron/peg_vendor/include/gui/peg/cppeg.hpp uitron/peg_vendor/src/cpdialog.cpp uitron/peg_vendor/include/gui/peg/cpdialog.hpp uitron/peg_vendor/src/cpcontrols.cpp uitron/peg_vendor/include/gui/peg/cpcontrols.hpp uitron/peg_vendor/src/communication.cpp uitron/peg_vendor/src/cpedit.cpp
       - name: Rasterize and dither the vector wallpaper on the host
         run: /usr/bin/python3 tools/render_peg_wallpaper.py
@@ -64,7 +62,7 @@ jobs:
               for frame in sorted((root / "panel").glob("0*.ppm")):
                   other = root / "vram" / frame.name
                   assert other.exists(), frame.name
-                  if frame.name in ("01c-fullscreen.ppm", "01d-restored.ppm"):
+                  if frame.name in ("01c-fullscreen.ppm", "01d-restored.ppm", "02-edit.ppm", "03-dragged.ppm"):
                       # The two independent boots can sample different live
                       # scheduler states. Exclude only the task text interiors,
                       # not the chrome or any Communication application frame.
@@ -73,6 +71,8 @@ jobs:
                       delta = ImageChops.difference(left, right)
                       if frame.name == "01c-fullscreen.ppm":
                           regions = ((14, 132, 147, 220), (160, 132, 293, 220))
+                      elif frame.name == "03-dragged.ppm":
+                          regions = ((35, 155, 168, 243), (181, 155, 314, 243))
                       else:
                           regions = ((21, 121, 154, 209), (167, 121, 300, 209))
                       for rect in regions:

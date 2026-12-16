@@ -25,4 +25,12 @@ jobs:
               print('REFERENCE',term,len(matches))
               for i in matches[:12]:
                   print(i+1,lines[i][:220])
+          for term in ['CPKeyboardInstance::KeyboardRectangle', 'CPSoftKeyboad_window::', 'CPAbcSoftKeyboad_tabwindow::', 'CPSoftKeyboad_tabwindow::', 'PegComboBoxOpenButton::Draw', 'PegComboBoxPrompt::Draw', 'PegComboBoxItemPrompt::Draw', 'CPModuleWindow::DrawFrame', 'CPKeyboardInstance::ForceToggleKeypad']:
+              print('FUNCTIONS',term)
+              hits = [i for i,line in enumerate(lines) if term in line and (line.startswith('//') or '__thiscall' in line)]
+              for i in hits[:28]:
+                  print(i+1,lines[i][:220])
+          for a,b in [(353740,353880)]:
+              print('REFERENCE RANGE',a,b)
+              for i in range(a-1,b): print(i+1,lines[i])
           PY

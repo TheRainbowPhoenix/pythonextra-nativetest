@@ -54,8 +54,8 @@ class ComboList : public PegThing {
                 CPPEG::DrawSelectionPattern(*this, row);
             }
             SIGNED ty = y + (26 - TextHeight(items_[i], &StockFont3)) / 2;
-            CPPEG::DrawShadowText(*this, {SIGNED(row.wLeft + 11), ty}, items_[i],
-                                  &StockFont3, selected ? BLACK : 0x5acb, !selected);
+            CPPEG::DrawShadowText(*this, {SIGNED(row.wLeft + 11), ty}, items_[i], &StockFont3,
+                                  selected ? BLACK : 0x5acb, !selected);
         }
         EndDraw();
     }
@@ -193,8 +193,8 @@ void PegComboBox::Draw() {
     SIGNED x = mReal.wRight - 24;
     bool open = Pressed() || popup_;
     if (open) {
-        CPPEG::DrawSelectionPattern(*this, {mReal.wLeft, mReal.wTop, SIGNED(x - 1),
-                                          mReal.wBottom});
+        CPPEG::DrawSelectionPattern(*this,
+                                    {mReal.wLeft, mReal.wTop, SIGNED(x - 1), mReal.wBottom});
     }
     Bitmap({x, mReal.wTop}, &comboFace[open ? 1 : 0]);
     for (SIGNED i = 0; i < 5; ++i) {

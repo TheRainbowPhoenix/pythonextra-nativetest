@@ -6,8 +6,8 @@ extern "C" void trace(const char *);
 
 namespace {
 constexpr WORD KeyBase = 0x300;
-constexpr WORD KeyShift = 0x340, KeyAlphabet = 0x341, KeySpace = 0x342,
-               KeyBack = 0x343, KeyEnter = 0x344, KeyLeft = 0x345, KeyRight = 0x346;
+constexpr WORD KeyShift = 0x340, KeyAlphabet = 0x341, KeySpace = 0x342, KeyBack = 0x343,
+               KeyEnter = 0x344, KeyLeft = 0x345, KeyRight = 0x346;
 constexpr WORD CmdClose = 0x350, CmdNew = 0x351, CmdKeyboard = 0x352;
 constexpr WORD CursorLeft = 608, CursorRight = 609, CursorUp = 606, CursorDown = 607;
 const TCHAR lower[] = u"1234567890-qwertyuiop@asdfghjkl;:zxcvbnm,.";
@@ -122,8 +122,8 @@ class PegTextEditor : public PegThing {
              ++row, y += height) {
             unsigned end = EndOf(row);
             if (end > starts_[row]) {
-                DrawText({SIGNED(mReal.wLeft + 4), y}, text_ + starts_[row], ink,
-                         &StockFont1, end - starts_[row]);
+                DrawText({SIGNED(mReal.wLeft + 4), y}, text_ + starts_[row], ink, &StockFont1,
+                         end - starts_[row]);
             }
             if (row == cursorRow) {
                 SIGNED x = mReal.wLeft + 4;
@@ -213,19 +213,23 @@ class CPSoftKeyboard : public PegWindow {
         const WORD ids[] = {KeyAlphabet + 10, KeyAlphabet, KeyShift};
         for (unsigned i = 0; i < 3; ++i) {
             SIGNED x = mReal.wLeft + 3 + i * 68;
-            Add(new PegTextButton({x, SIGNED(mReal.wTop + 3), SIGNED(x + 65),
-                                   SIGNED(mReal.wTop + 28)}, tabs[i], ids[i]), FALSE);
+            Add(new PegTextButton(
+                    {x, SIGNED(mReal.wTop + 3), SIGNED(x + 65), SIGNED(mReal.wTop + 28)},
+                    tabs[i], ids[i]),
+                FALSE);
         }
         unsigned index = 0;
         const unsigned lengths[] = {11, 11, 11, 9};
         for (unsigned row = 0; row < 4; ++row) {
             SIGNED x = mReal.wLeft + 4 + (row == 3 ? 26 : 0);
             SIGNED y = mReal.wTop + 32 + row * 33;
-            for (unsigned col = 0; col < lengths[row] && index < sizeof(lower) / sizeof(TCHAR) - 1;
+            for (unsigned col = 0;
+                 col < lengths[row] && index < sizeof(lower) / sizeof(TCHAR) - 1;
                  ++col, ++index, x += 28) {
                 labels_[index][0] = lower[index];
                 Add(new PegTextButton({x, y, SIGNED(x + 26), SIGNED(y + 31)}, labels_[index],
-                                      KeyBase + index), FALSE);
+                                      KeyBase + index),
+                    FALSE);
             }
         }
         const TCHAR *names[] = {u"Space", u"Del", u"EXE", u"<", u">"};
@@ -234,7 +238,8 @@ class CPSoftKeyboard : public PegWindow {
         for (unsigned i = 0; i < 5; ++i) {
             SIGNED width = i == 0 ? 105 : 49;
             Add(new PegTextButton({x, y, SIGNED(x + width - 2), SIGNED(y + 34)}, names[i],
-                                  special[i]), FALSE);
+                                  special[i]),
+                FALSE);
             x += width;
         }
     }
@@ -256,10 +261,13 @@ class CPSoftKeyboard : public PegWindow {
                 Redraw(*this);
             } else if (id >= KeyBase && id < KeyBase + sizeof(lower) / sizeof(TCHAR) - 1) {
                 target_->Input(labels_[id - KeyBase][0]);
-            } else if (id == KeySpace || id == KeyBack || id == KeyEnter ||
-                       id == KeyLeft || id == KeyRight) {
-                WORD key = id == KeySpace ? 32 : id == KeyBack ? 8 : id == KeyEnter ? 10 :
-                           id == KeyLeft ? CursorLeft : CursorRight;
+            } else if (id == KeySpace || id == KeyBack || id == KeyEnter || id == KeyLeft ||
+                       id == KeyRight) {
+                WORD key = id == KeySpace   ? 32
+                           : id == KeyBack  ? 8
+                           : id == KeyEnter ? 10
+                           : id == KeyLeft  ? CursorLeft
+                                            : CursorRight;
                 target_->Input(key);
             }
             return 0;
@@ -297,8 +305,8 @@ class EditorFrame : public CPMainFrame {
         module->SetColor(PCI_NORMAL, WHITE);
         AttachModule(module);
         module_ = module;
-        module_->Add(new PegPrompt({8, 72, 310, 93},
-                                   program ? u"Program Editor" : u"Notepad"), FALSE);
+        module_->Add(new PegPrompt({8, 72, 310, 93}, program ? u"Program Editor" : u"Notepad"),
+                     FALSE);
         editor_ = new PegTextEditor({8, 96, 311, 490});
         module_->Add(editor_, FALSE);
         keyboard_ = new CPSoftKeyboard({2, 285, 317, 495}, editor_);
@@ -342,12 +350,24 @@ class EditorFrame : public CPMainFrame {
         }
         WORD translated = key;
         switch (key) {
-        case 0x94: translated = 10; break;
-        case 0x97: translated = 8; break;
-        case 0x92: translated = CursorLeft; break;
-        case 0x93: translated = CursorRight; break;
-        case 0x90: translated = CursorUp; break;
-        case 0x91: translated = CursorDown; break;
+        case 0x94:
+            translated = 10;
+            break;
+        case 0x97:
+            translated = 8;
+            break;
+        case 0x92:
+            translated = CursorLeft;
+            break;
+        case 0x93:
+            translated = CursorRight;
+            break;
+        case 0x90:
+            translated = CursorUp;
+            break;
+        case 0x91:
+            translated = CursorDown;
+            break;
         }
         return editor_->Input(translated);
     }
@@ -382,6 +402,7 @@ class EditorFrame : public CPMainFrame {
     PegTextEditor *editor_;
     CPSoftKeyboard *keyboard_;
 };
+
 EditorFrame *frames[2]{};
 } // namespace
 

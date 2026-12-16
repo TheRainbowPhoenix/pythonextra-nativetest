@@ -144,9 +144,10 @@ void PegVertList::AddChoices(const TCHAR *const *items, unsigned count, unsigned
     if (!count) {
         return;
     }
-    SIGNED height = mClient.Height() / count;
-    if (height > 30) {
-        height = 30;
+    // Avoid a variable division libgcc helper on the freestanding SH target.
+    SIGNED height = 0;
+    while (height < 30 && unsigned(height + 1) * count <= unsigned(mClient.Height())) {
+        ++height;
     }
     for (unsigned i = 0; i < count; ++i) {
         SIGNED y = mClient.wTop + i * height;

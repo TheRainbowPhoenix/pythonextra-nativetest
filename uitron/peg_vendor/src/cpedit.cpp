@@ -384,9 +384,9 @@ class CPSoftKeyboard : public PegWindow {
         static const TCHAR *const tabs[] = {u"abc", u"\ued67\ued68\ued69", u"Math", u"Symbol"};
         for (unsigned i = 0; i < 4; ++i) {
             SIGNED x = mReal.wLeft + 2 + i * 78;
-            tabs_[i] = new CPKeyboardTab({x, mReal.wTop, SIGNED(x + 76),
-                                           SIGNED(mReal.wTop + 27)},
-                                          KeyAlphabet + 10 + i, tabs[i]);
+            tabs_[i] =
+                new CPKeyboardTab({x, mReal.wTop, SIGNED(x + 76), SIGNED(mReal.wTop + 27)},
+                                  KeyAlphabet + 10 + i, tabs[i]);
             Add(tabs_[i], FALSE);
         }
         for (unsigned i = 0; i < 42; ++i) {
@@ -470,7 +470,8 @@ class CPSoftKeyboard : public PegWindow {
     CPKey *keys_[42]{}, *shiftKey_, *capsKey_, *prev_, *next_;
     CPKeyboardTab *tabs_[4]{};
 
-    __attribute__((noinline)) void Place(CPKey *key, bool visible, SIGNED x, SIGNED y, SIGNED height = 34) {
+    __attribute__((noinline)) void Place(CPKey *key, bool visible, SIGNED x, SIGNED y,
+                                         SIGNED height = 34) {
         if (!visible) {
             x = mReal.wRight + 10;
         }
@@ -975,6 +976,7 @@ class ProgramFrame : public CPMainFrame {
 };
 
 constexpr WORD TestDone = FIRST_USER_MESSAGE + 47;
+
 class KeyboardTestDialog : public CPDialog {
   public:
     KeyboardTestDialog() : CPDialog({10, 0, 308, 258}, u"Text Input") {
@@ -1092,9 +1094,10 @@ class KeyboardTestFrame : public CPMainFrame {
         Redraw(*this);
     }
 };
+
 KeyboardTestFrame *testFrame = nullptr;
-constexpr WORD SheetSave = 0x380, SheetLeft = 0x381, SheetRight = 0x382,
-               SheetScroll = 0x383, SheetClear = 0x384;
+constexpr WORD SheetSave = 0x380, SheetLeft = 0x381, SheetRight = 0x382, SheetScroll = 0x383,
+               SheetClear = 0x384;
 const PegMenuDescription sheetEdit[] = {
     {u"Set Cell", SheetSave, AF_ENABLED, nullptr},
     {u"Clear Cell", SheetClear, AF_ENABLED, nullptr},
@@ -1148,10 +1151,18 @@ class SpreadSheetModuleWindow : public CPModuleWindow {
 
     void MoveColumn(int direction) {
         Commit();
-        if (direction < 0 && col_) --col_;
-        if (direction > 0 && col_ + 1 < Cols) ++col_;
-        if (col_ < left_) left_ = col_;
-        if (col_ >= left_ + 4) left_ = col_ - 3;
+        if (direction < 0 && col_) {
+            --col_;
+        }
+        if (direction > 0 && col_ + 1 < Cols) {
+            ++col_;
+        }
+        if (col_ < left_) {
+            left_ = col_;
+        }
+        if (col_ >= left_ + 4) {
+            left_ = col_ - 3;
+        }
         field_->Load(cells_[row_][col_]);
         Redraw(*this);
     }
@@ -1171,8 +1182,7 @@ class SpreadSheetModuleWindow : public CPModuleWindow {
         TCHAR name[6] = {TCHAR(u'A' + col_), TCHAR(u'0' + (row_ + 1) / 10),
                          TCHAR(u'0' + (row_ + 1) % 10), 0};
         CPPEG::DrawStatusPattern(*this, {r.wLeft + 1, r.wTop + 1, 48, r.wTop + 26});
-        CPPEG::DrawShadowText(*this, {r.wLeft + 4, r.wTop + 4},
-                              name, &StockFont3);
+        CPPEG::DrawShadowText(*this, {r.wLeft + 4, r.wTop + 4}, name, &StockFont3);
         SIGNED header = r.wTop + 27;
         Rectangle({r.wLeft + 1, header, r.wRight - 19, header + 24},
                   PegColor(0x8410, 0xef7d, CF_FILL), 1);
@@ -1185,18 +1195,18 @@ class SpreadSheetModuleWindow : public CPModuleWindow {
         SIGNED y = header + 25;
         for (unsigned row = scroll_->Value(); row < Rows && y + 23 <= r.wBottom;
              ++row, y += 24) {
-            Rectangle({r.wLeft + 1, y, 32, y + 23},
-                      PegColor(0xbdf7, 0xef7d, CF_FILL), 1);
-            TCHAR label[] = {TCHAR(u'0' + (row + 1) / 10),
-                             TCHAR(u'0' + (row + 1) % 10), 0};
+            Rectangle({r.wLeft + 1, y, 32, y + 23}, PegColor(0xbdf7, 0xef7d, CF_FILL), 1);
+            TCHAR label[] = {TCHAR(u'0' + (row + 1) / 10), TCHAR(u'0' + (row + 1) % 10), 0};
             CPPEG::DrawShadowText(*this, {r.wLeft + 5, y + 3},
                                   label[0] == u'0' ? label + 1 : label, &StockFont3);
             for (unsigned c = 0; c < 4; ++c) {
                 SIGNED x = 33 + c * 66;
                 PegRect cell = {x, y, SIGNED(x + 65), SIGNED(y + 23)};
                 bool selected = row == row_ && left_ + c == col_;
-                Rectangle(cell, PegColor(selected ? 0x2493 : 0xbdf7,
-                                         selected ? 0xe7ff : WHITE, CF_FILL), selected ? 2 : 1);
+                Rectangle(
+                    cell,
+                    PegColor(selected ? 0x2493 : 0xbdf7, selected ? 0xe7ff : WHITE, CF_FILL),
+                    selected ? 2 : 1);
                 PegRect clip = mClip;
                 mClip &= cell;
                 CPPEG::DrawShadowText(*this, {x + 4, y + 3}, cells_[row][left_ + c],
@@ -1218,8 +1228,14 @@ class SpreadSheetModuleWindow : public CPModuleWindow {
             Commit();
             unsigned row = scroll_->Value(), col = left_;
             SIGNED dy = m.Point.y - mReal.wTop - 52, dx = m.Point.x - 33;
-            while (dy >= 24) { ++row; dy -= 24; }
-            while (dx >= 66) { ++col; dx -= 66; }
+            while (dy >= 24) {
+                ++row;
+                dy -= 24;
+            }
+            while (dx >= 66) {
+                ++col;
+                dx -= 66;
+            }
             if (row < Rows && col < Cols) {
                 row_ = row;
                 col_ = col;
@@ -1241,7 +1257,9 @@ class SpreadSheetModuleWindow : public CPModuleWindow {
 
     unsigned VisibleRows() const {
         unsigned count = 0;
-        while (SIGNED(count + 1) * 24 <= mReal.Height() - 52) ++count;
+        while (SIGNED(count + 1) * 24 <= mReal.Height() - 52) {
+            ++count;
+        }
         return count ? count : 1;
     }
 };
@@ -1269,10 +1287,14 @@ class SpreadsheetFrame : public CPMainFrame {
 
     bool Hardware(unsigned key, unsigned direction) {
         if (key == 0xb3) {
-            if (direction == 1) Toggle();
+            if (direction == 1) {
+                Toggle();
+            }
             return true;
         }
-        if (direction == 3) return false;
+        if (direction == 3) {
+            return false;
+        }
         if (key == 0x94) {
             sheet_->Commit();
             return true;
@@ -1281,22 +1303,30 @@ class SpreadsheetFrame : public CPMainFrame {
     }
 
     SIGNED Message(const PegMessage &m) override {
-        if (m.wType == PM_CLOSE && keyboard_->Parent()) Toggle();
+        if (m.wType == PM_CLOSE && keyboard_->Parent()) {
+            Toggle();
+        }
         return CPMainFrame::Message(m);
     }
 
   protected:
     bool OnCommand(WORD id) override {
-        if (id == CmdKeyboard) Toggle();
-        else if (id == SheetSave) sheet_->Commit();
-        else if (id == SheetClear) sheet_->Clear();
-        else if (id == SheetLeft || id == SheetRight) sheet_->MoveColumn(id == SheetLeft ? -1 : 1);
-        else if (id == CmdClose) {
+        if (id == CmdKeyboard) {
+            Toggle();
+        } else if (id == SheetSave) {
+            sheet_->Commit();
+        } else if (id == SheetClear) {
+            sheet_->Clear();
+        } else if (id == SheetLeft || id == SheetRight) {
+            sheet_->MoveColumn(id == SheetLeft ? -1 : 1);
+        } else if (id == CmdClose) {
             sheet_->Commit();
             PegMessage close(this, PM_CLOSE);
             MessageQueue()->Push(close);
             trace("PEG spreadsheet closed\n");
-        } else return false;
+        } else {
+            return false;
+        }
         return true;
     }
 
@@ -1317,6 +1347,7 @@ class SpreadsheetFrame : public CPMainFrame {
         Redraw(*this);
     }
 };
+
 SpreadsheetFrame *sheetFrame = nullptr;
 
 ProgramFrame *frame = nullptr;
@@ -1347,12 +1378,18 @@ void OpenKeyboardTest(PegPresentationManager *presentation) {
 }
 
 bool HandleAuxHardwareKey(unsigned key, unsigned direction) {
-    if (testFrame && testFrame->Active()) return testFrame->Hardware(key, direction);
+    if (testFrame && testFrame->Active()) {
+        return testFrame->Hardware(key, direction);
+    }
     return sheetFrame && sheetFrame->Active() && sheetFrame->Hardware(key, direction);
 }
 
 void OpenSpreadsheet(PegPresentationManager *presentation) {
-    if (!sheetFrame) sheetFrame = new SpreadsheetFrame(presentation->mClient);
-    if (!sheetFrame->Parent()) presentation->Add(sheetFrame);
+    if (!sheetFrame) {
+        sheetFrame = new SpreadsheetFrame(presentation->mClient);
+    }
+    if (!sheetFrame->Parent()) {
+        presentation->Add(sheetFrame);
+    }
     trace("PEG spreadsheet opened\n");
 }

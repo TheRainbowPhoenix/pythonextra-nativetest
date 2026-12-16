@@ -114,24 +114,22 @@ void PegBitmapButton::Draw() {
                                   iconOpen,     iconRun,     iconOutput, iconMain, iconClose,
                                   iconSave,     iconCut,     iconCopy,   iconPaste};
     static constexpr UCHAR resizeMask[] = {
-        0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0,
-        0x0f,0xff,0xe0,0, 0x08,0,0x20,0, 0x08,0,0x20,0, 0x08,0,0x20,0,
-        0x0f,0xff,0xe0,0, 0,0,0,0, 0x01,0x80,0,0, 0x03,0xc0,0,0,
-        0x07,0xe0,0,0, 0,0,0,0, 0x0f,0xff,0xe0,0, 0x08,0,0x20,0,
-        0x08,0,0x20,0, 0x08,0,0x20,0, 0x0f,0xff,0xe0,0, 0,0,0,0,
-        0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0
-    };
+        0,    0,    0,    0, 0,    0, 0,    0, 0,    0,    0,    0, 0,    0,    0,    0,
+        0x0f, 0xff, 0xe0, 0, 0x08, 0, 0x20, 0, 0x08, 0,    0x20, 0, 0x08, 0,    0x20, 0,
+        0x0f, 0xff, 0xe0, 0, 0,    0, 0,    0, 0x01, 0x80, 0,    0, 0x03, 0xc0, 0,    0,
+        0x07, 0xe0, 0,    0, 0,    0, 0,    0, 0x0f, 0xff, 0xe0, 0, 0x08, 0,    0x20, 0,
+        0x08, 0,    0x20, 0, 0x08, 0, 0x20, 0, 0x0f, 0xff, 0xe0, 0, 0,    0,    0,    0,
+        0,    0,    0,    0, 0,    0, 0,    0, 0,    0,    0,    0, 0,    0,    0,    0};
     static constexpr UCHAR swapMask[] = {
-        0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0,
-        0x03,0xc0,0,0, 0x07,0xe0,0,0, 0x0f,0xf0,0,0, 0x03,0xc0,0,0,
-        0x03,0xc0,0,0, 0x03,0xc0,0,0, 0x03,0xc0,0,0, 0x03,0xc0,0,0,
-        0,0x03,0xc0,0, 0,0x03,0xc0,0, 0,0x03,0xc0,0, 0,0x03,0xc0,0,
-        0,0x03,0xc0,0, 0,0x0f,0xf0,0, 0,0x07,0xe0,0, 0,0x03,0xc0,0,
-        0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0
-    };
-    const UCHAR *bits = icon_ == CPPEG::ToolIcon::Resize ? resizeMask :
-                        icon_ == CPPEG::ToolIcon::Swap ? swapMask :
-                        icons[static_cast<unsigned>(icon_)];
+        0,    0,    0,    0, 0,    0,    0,    0, 0,    0,    0,    0, 0,    0,    0,    0,
+        0x03, 0xc0, 0,    0, 0x07, 0xe0, 0,    0, 0x0f, 0xf0, 0,    0, 0x03, 0xc0, 0,    0,
+        0x03, 0xc0, 0,    0, 0x03, 0xc0, 0,    0, 0x03, 0xc0, 0,    0, 0x03, 0xc0, 0,    0,
+        0,    0x03, 0xc0, 0, 0,    0x03, 0xc0, 0, 0,    0x03, 0xc0, 0, 0,    0x03, 0xc0, 0,
+        0,    0x03, 0xc0, 0, 0,    0x0f, 0xf0, 0, 0,    0x07, 0xe0, 0, 0,    0x03, 0xc0, 0,
+        0,    0,    0,    0, 0,    0,    0,    0, 0,    0,    0,    0, 0,    0,    0,    0};
+    const UCHAR *bits = icon_ == CPPEG::ToolIcon::Resize ? resizeMask
+                        : icon_ == CPPEG::ToolIcon::Swap ? swapMask
+                                                         : icons[static_cast<unsigned>(icon_)];
     SIGNED x = mReal.wLeft + (mReal.Width() - 29) / 2;
     SIGNED y = mReal.wTop + (mReal.Height() - 24) / 2 - 1;
     if (Enabled() && !Pressed()) {

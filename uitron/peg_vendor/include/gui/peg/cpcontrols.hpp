@@ -82,7 +82,11 @@ class CPSplitFrame : public CPMainFrame {
     void SelectPane(CPModuleWindow *pane);
     void ToggleSecondWindow();
     void SwapWindows();
-    bool Split() const { return split_; }
+
+    bool Split() const {
+        return split_;
+    }
+
     SIGNED Message(const PegMessage &message) override;
 
   protected:
@@ -98,7 +102,11 @@ class CPScrollBar : public PegThing {
   public:
     CPScrollBar(const PegRect &rect, WORD id, unsigned total, unsigned page);
     void SetRange(unsigned total, unsigned page, unsigned value);
-    unsigned Value() const { return value_; }
+
+    unsigned Value() const {
+        return value_;
+    }
+
     void Draw() override;
     SIGNED Message(const PegMessage &message) override;
 

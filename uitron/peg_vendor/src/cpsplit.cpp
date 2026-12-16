@@ -9,7 +9,7 @@ void Repaint(PegThing &thing) {
         thing.Draw();
     }
 }
-}
+} // namespace
 
 CPSplitFrame::CPSplitFrame(const PegRect &rect, const PegMenuDescription *menu,
                            const TCHAR *status)
@@ -200,8 +200,12 @@ SIGNED CPScrollBar::Message(const PegMessage &m) {
         SIGNED travel = mReal.Height() - 36 - thumb.Height();
         SIGNED position = m.Point.y - offset_ - mReal.wTop - 18;
         unsigned max = total_ > page_ ? total_ - page_ : 0;
-        if (position < 0) position = 0;
-        if (position > travel) position = travel;
+        if (position < 0) {
+            position = 0;
+        }
+        if (position > travel) {
+            position = travel;
+        }
         unsigned value = 0;
         if (travel > 0) {
             while (value < max && (value + 1) * unsigned(travel) <= unsigned(position) * max) {

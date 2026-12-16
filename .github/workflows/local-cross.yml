@@ -1,0 +1,34 @@
+name: Export local SH build tools
+on:
+  workflow_dispatch:
+  push:
+    branches: [rush-7002]
+    paths: ['.github/workflows/local-cross.yml']
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Package relocatable Debian SH4 C and C++ toolchain
+        run: |
+          mkdir -p cross
+          docker run --rm -v "$PWD/cross:/out" debian:bookworm bash -ec '
+            apt-get update
+            apt-get install -y --no-install-recommends gcc-sh4-linux-gnu g++-sh4-linux-gnu binutils-sh4-linux-gnu
+            mkdir -p /tmp/cross
+            for pkg in $(dpkg-query -W -f="${Package}\n" | grep -E "sh4|^lib(mpfr|mpc|gmp|isl|zstd)"); do
+              dpkg -L "$pkg" | while read -r p; do
+                if [ -f "$p" ] || [ -L "$p" ]; then
+                  cp -a --parents "$p" /tmp/cross
+                fi
+              done
+            done
+            tar czf /out/sh4-cross.tar.gz -C /tmp/cross .
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sh4-local-cross
+          path: cross/sh4-cross.tar.gz
+          retention-days: 7

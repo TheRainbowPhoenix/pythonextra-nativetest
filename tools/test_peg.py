@@ -89,7 +89,7 @@ def test(qemu, elf, out, direct=False):
                 wait_log("8 pen down")
                 pen(255,500,False)
                 wait_log("8 pen up")
-                screenshot("03-about",[(230,166,TITLE),(265,254,INACTIVE)])
+                screenshot("03-about",[(230,166,TITLE),(265,254,rgb(31,63,31))])
                 pen(135,167,True)
                 wait_log("8 pen down",2)
                 pen(160,207,True,False)

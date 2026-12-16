@@ -1,7 +1,8 @@
 # cITRON for ClassPad
 
 cITRON is a small freestanding SH4A port of selected CTRON micro-C services.
-Two tasks run the terminal. The device task polls the SH7305 peripherals.
+TMU0 preempts running tasks. Foreground tasks use fixed priorities and
+background peers share four-tick time slices. Two tasks run the terminal. The device task polls the SH7305 peripherals.
 The console sleeps on a message box, draws received bytes on the LCD and
 echoes them to SCIF. The same source builds a standalone kernel and an
 HH3 application. Both run under ExQlem without a stock OS dump.
@@ -23,6 +24,10 @@ The application uses MMIO directly. It takes over the peripherals and does
 not restore the complete hardware state. **Use ExQlem only** until this has
 been validated on a physical ClassPad.
 
+With the ExQlem USB bridge attached, configuration 1 provides bulk OUT
+on 0x02 and bulk IN on 0x81. Send up to 64 bytes and read the echo.
+Local key and touch input also arrives on IN. See the [host example](tools/boot.py).
+
 Wait for the guest's standalone `READY` line. Type over serial, press a
 calculator key, or tap the four-row keyboard. Touch the text area for a
 newline. Form feed clears the text area. Send EOT (Ctrl-D) to return
@@ -34,8 +39,14 @@ from the HH3 application. The standalone image keeps running.
 - Run `make` with the HollyHock 3 v2.2.2 SH4A toolchain and Python 3 for both images.
 - The [single workflow](.github/workflows/exqlem.yml) builds in the HollyHock
   container, then runs [the boot harness](tools/boot.py) inside ExQlem.
-  It records the image digest, serial logs, PPM screenshots and USB bridge traces.
+  It records the image digest, TMU0 interrupt counts, serial logs, PPM screenshots and USB bridge traces.
   The harness exercises both targets independently and reports both failures if needed.
+
+Before READY, the guest checks forced wake and mailbox deletion, then
+runs two equal-rank tasks that spin until each has preempted the other.
+A timed receive must also interrupt a lower-rank busy loop. CI checks the
+markers, LCD pixels, SCIF echo, calibrated touch, keyboard, USB enumeration,
+short and full bulk transfers, reconfiguration and HH3 return.
 
 ## Scope
 

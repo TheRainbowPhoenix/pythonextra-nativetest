@@ -24,13 +24,21 @@ can be reused after deletion. Discard old IDs and pointers on deletion.
 | Events | CRE_EVF, GET_EID, SET_EVF, WAI_EVF, DEL_EVF | Four 16-bit flags. OR, AND, replace or XOR return the prior pattern. Wait for any or all bits. KEEP suppresses clearing. |
 | Messages | CRE_MBX, GET_BID, SND_MSG, REL_MSG, REM_MSG, REF_MBX, DEL_MBX | Four named boxes, each with up to eight FIFO entries of 1–16 bytes. REF_MBX returns occupancy and mode. Drain before deletion. |
 | Memory | CRE_MPL, GET_MID, REF_MRA, ALC_MEM, GET_MBS, FRE_MEM, DEL_MPL | Two system pools of up to four contiguous 256-byte units each. First fit, no allocation queue. Deleting a pool invalidates all its blocks. |
-| Time | GET_TIM, SET_TIM | Unsigned milliseconds since initialization plus an adjustable offset. TMU0 assumes a 60 MHz input divided by 256. Check clock calibration before hardware use. |
+| Time | GET_TIM, SET_TIM | Unsigned logical ticks plus an adjustable offset. TMU0 uses the rush-7002 reload of 244 with P/256. One tick counts as one nominal millisecond. Wall-clock accuracy depends on the board clock and interrupt latency. |
 
 The dispatcher selects the first nonempty FIFO in order (0,0), (0,1),
-(1,0), (1,1) by execution level and priority. Scheduling is cooperative.
-Only blocking, returning or yielding switches tasks. A runnable higher
-priority task can starve lower queues. There is no interrupt service API,
-preemption, task hierarchy, abort handler or virtual memory.
+(1,0), (1,1) by execution level and priority. TMU0 (INTEVT 0x400) and TRAPA 32
+share a 24-word SH4A exception frame and a private 2 KiB handler stack.
+Kernel services mask interrupts and restore the caller's mask. The outer
+unlock dispatches a higher-ranked ready task before the caller continues.
+A timer interrupt can expire a wait while another task spins in user code.
+
+Level 0 preserves FIFO precedence across interruptions. Level 1 rotates
+equal-rank tasks every four running ticks. This adds the time sharing
+described in the 6809 manual under CREATE_TASK. Higher ranks can still
+starve lower ones. The CPU runs privileged, without FPU context switching,
+memory isolation, user interrupt registration or nested IRQ support.
+The scheduler saves and restores VBR. It owns TMU0 for the whole session.
 
 Message and event waits accept zero for polling, −1 for indefinite wait
 and positive milliseconds for a deadline checked on dispatch. Each object
@@ -61,6 +69,35 @@ Multibyte setup fields are little-endian.
 | 0x40 | 1 | 0–127 | 0 | Deliver an ASCII byte to the console |
 | 0xc0 | 2 | 0 | 2 | Return an 8-bit wrapping sequence number followed by the last key or pen byte |
 
+The control pipe also supports device and configuration descriptors,
+SET_ADDRESS, GET_CONFIGURATION and SET_CONFIGURATION (0 or 1).
 Other requests stall. Readback is a snapshot and can miss intermediate
-keystrokes. This bridge profile does not implement descriptor enumeration,
-USB CDC or bulk endpoints.
+keystrokes. Configuration 1 exposes a vendor interface with 64-byte
+bulk endpoints 0x02 OUT and 0x81 IN. The VID and PID cafe:c101 are
+emulator test values. This is not a CDC serial interface.
+
+Send one OUT packet and drain its IN echo before sending the next.
+OUT bytes also go through the terminal mailbox, including control characters.
+Local key and pen bytes share IN. They may precede an echo and are not
+tagged. Up to 64 local bytes can queue while an IN packet is outstanding.
+New keys beyond that limit are dropped on USB. Deconfiguration discards
+pending software input. The device task polls USB status registers.
+
+## Test references
+
+The three original PDFs under [itron](itron/) are separate µITRON references.
+Verify their bytes with `cd specs/itron && sha256sum -c SHA256SUMS`.
+
+- [µITRON 4.0 §3.2.2](itron/mitron-400e.pdf) describes immediate dispatch and FIFO precedence.
+- [Japanese 4.02 §3.5.6](itron/mitron-402j.pdf) describes deferred dispatch.
+- The [draft test specification](itron/test-mitron-400j.pdf) and
+  [TTSP3](https://github.com/toppers/TTSP3/tree/baf43cf/api_test) informed the state-transition checks. CI runs our SH4 probes, not the TTSP3 suite.
+- [T-Kernel ready queues](https://github.com/tron-forum/tkernel_2/blob/5778f61/kernel/tkernel/src/ready_queue.h)
+  and [tiny-itron](https://github.com/t-ishii66/tiny-itron/blob/77585c5/kernel/sched.c)
+  were comparison points for insertion and preemption.
+- [TRON Web](http://tronweb.super-nova.co.jp/ctron.html) discusses CTRON time sharing.
+  The four ranks and level-specific policy above are cITRON choices.
+- The SH4 exception frame and ExQlem host bridge follow
+  [rush-7002](https://github.com/TheRainbowPhoenix/pythonextra-nativetest/tree/4436527).
+  The pipe configuration was cross-checked against
+  [gint-exword](https://github.com/TheRainbowPhoenix/gint-exword/blob/b5dcf32/src/usb/pipes.c).

@@ -43,7 +43,8 @@ def boot(mode, tmp):
     link = tmp / mode
     hmp = tmp / (mode + "-hmp")
     qmp = tmp / (mode + "-qmp")
-    cmd = ["qemu-system-sh4eb", "-M", "classpad,usbbridge=bridge",
+    irq = tmp / (mode + "-irq")
+    cmd = ["qemu-system-sh4eb", "-d", "int", "-D", str(irq), "-M", "classpad,usbbridge=bridge",
            "-chardev", f"socket,id=bridge,path={link},server=on,wait=off",
            "-kernel", str(image), "-display", "none", "-monitor", f"unix:{hmp},server=on,wait=off",
            "-qmp", f"unix:{qmp},server=on,wait=off", "-serial", "stdio"]
@@ -153,7 +154,17 @@ def boot(mode, tmp):
     finally:
         control.close()
         proc.terminate()
-        proc.wait(timeout=5)
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+    with irq.open("rb") as stream:
+        ticks = sum(b"exception 0x400 [interrupt]" in line for line in stream)
+    image.with_suffix(".irq").write_text(f"TMU0 interrupts {ticks}\n")
+    print(mode, "TMU0 interrupts", ticks)
+    if ticks < 10:
+        raise RuntimeError(f"Too few TMU0 interrupts: {ticks}")
 
 
 with tempfile.TemporaryDirectory() as d:

@@ -1,6 +1,7 @@
 #include "board.h"
 #include "font.h"
 #include "kernel.h"
+#include "lock.h"
 
 static volatile int preempted;
 static int input, reader, online, stopping;
@@ -125,11 +126,17 @@ static void timeshare(void) {
     __asm__ volatile("nop");
   peer = 3;
 }
+static int deferred_wake(int id) {
+  LOCK;
+  int rc = WUP_TSK(id);
+  // Nested service unlock must not dispatch until this outer lock releases.
+  return rc || stage != 1;
+}
 static void poll_devices(void) {
   int id;
   if (CRE_MBX(4, 1, 1, MOVE, &check_box) ||
       CRE_TSK(3, check_waiter, 0, 1, &id) || STA_TSK(id) || stage != 1 ||
-      WUP_TSK(id) || stage != 2 || DEL_MBX(check_box) || stage != 3 ||
+      deferred_wake(id) || stage != 2 || DEL_MBX(check_box) || stage != 3 ||
       DEL_TSK(id)) {
     trace("DISPATCH FAIL\n");
     return;
@@ -186,7 +193,6 @@ static void poll_devices(void) {
       }
       ICCR = 0;
     }
-    yield_task();
   }
 }
 int terminal(void) {

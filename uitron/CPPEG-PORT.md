@@ -60,3 +60,24 @@ build uses HollyHock 3 GCC 15 and ExQlem and checks clang-format 18. The
 desktop test exercises menu opening, command dispatch, a palette pixel and
 the prior graphics, timer, editing and movement regressions. The local
 host syntax check is not a substitute for that target build.
+
+## First-boot setup compatibility example
+
+`cpdialog.hpp` and `cpdialog.cpp` add PegPrompt, PegRadioButton, PegCheckBox,
+and CPDialog, including exclusive sibling radio selection and queued dialog
+completion. A full-screen setup host starts before the existing desktop.
+LanguageSelectPopup uses (10,0)-(308,358) in the decompile; SoftKeyPopup uses
+(10,0)-(308,258). The five built-in languages come from LANG_CREATE_META;
+keyboard choices come from SoftKeyPopup. English battery labels and the
+confirmation wording were recovered from firmware strings. Battery window
+bounds and layout are provisional. The session remembers selected indices
+only; localization, soft keyboard implementation, battery hardware and
+persistent first-boot flags are not wired to an OS settings store.
+
+Four original 24x24 RGB565 radio button images are embedded in cppeg_radio.inc.
+They come from firmware file offsets 0xa2b9fa (off), 0xa2b57a (on), 0xa2c2fa
+(disabled off), 0xa2be7a (disabled on); their descriptors in initialized RAM
+are at 0x8c1a74fc, 0x8c1a74ec, 0x8c1a751c and 0x8c1a750c. Transparent color
+is 0x0410. The host adapts the flags to the existing native screen driver.
+CI records real LCD frames for each stage and tests exclusive selection and
+completion before continuing the original desktop interaction tests.

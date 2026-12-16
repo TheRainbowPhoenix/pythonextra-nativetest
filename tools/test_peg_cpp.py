@@ -92,44 +92,74 @@ def test(qemu, elf, out, direct=False):
                     value = raw[i] << 8 | raw[i+1]
                     r, g, b = value >> 11, (value >> 5) & 63, value & 31
                     expected.extend((r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2))
+                wait_log("PEG setup language")
+                language = screenshot("00a-language")
+                taps = 0
+
+                def tap(x, y):
+                    nonlocal taps
+                    taps += 1
+                    pen(x, y, True)
+                    wait_log("8 pen down", taps)
+                    pen(x, y, False)
+                    wait_log("8 pen up", taps)
+
+                tap(65, 132)
+                language_selected = screenshot("00b-language-selected")
+                assert region(language, 45, 116, 24, 68) != region(language_selected, 45, 116, 24, 68)
+                tap(65, 330)
+                wait_log("PEG setup keyboard")
+                screenshot("00c-keyboard")
+                tap(65, 135)
+                screenshot("00d-keyboard-selected")
+                tap(65, 230)
+                wait_log("PEG setup battery")
+                screenshot("00e-battery")
+                tap(65, 152)
+                screenshot("00f-battery-selected")
+                tap(65, 230)
+                wait_log("PEG setup confirmation")
+                screenshot("00g-battery-confirmation")
+                tap(65, 230)
+                wait_log("PEG first boot complete Ni-MH")
                 desktop = screenshot("01-desktop")
                 assert region(desktop,0,0,W,54) == region(expected,0,0,W,54), "wallpaper header mismatch"
                 # CPPEG RGB565 title fill and interactive View menu.
                 assert region(desktop,240,80,1,1) == bytes((107,105,107)), "CPPEG title palette missing"
                 pen(38,104,True)
-                wait_log("8 pen down")
+                wait_log("8 pen down",8)
                 pen(38,104,False)
-                wait_log("8 pen up")
+                wait_log("8 pen up",8)
                 menu = screenshot("01a-menu")
                 assert region(menu,18,114,80,26) != region(desktop,18,114,80,26), "menu did not open"
                 pen(42,125,True)
-                wait_log("8 pen down",2)
+                wait_log("8 pen down",9)
                 pen(42,125,False)
-                wait_log("8 pen up",2)
+                wait_log("8 pen up",9)
                 wait_log("PEG menu refresh")
                 screenshot("01b-menu-closed")
                 pen(45,440,True)
-                wait_log("8 pen down",3)
+                wait_log("8 pen down",10)
                 pen(45,221,False)
-                wait_log("8 pen up",3)
+                wait_log("8 pen up",10)
                 call("send-key",{"keys":[{"type":"qcode","data":"1"}],"hold-time":100})
                 wait_log("8 key up 0031")
                 edited = screenshot("02-edit")
                 assert region(desktop,33,427,90,25) != region(edited,33,427,90,25), "edit field did not change"
                 pen(70,70,True)
-                wait_log("8 pen down",4)
+                wait_log("8 pen down",11)
                 pen(84,104,True,False)
-                wait_log("8 pen down",5)
+                wait_log("8 pen down",12)
                 pen(84,104,False)
-                wait_log("8 pen up",4)
+                wait_log("8 pen up",11)
                 dragged = screenshot("03-dragged")
                 assert region(desktop,10,58,300,30) != region(dragged,10,58,300,30), "window did not move"
                 assert region(dragged,12,60,8,28) == region(expected,12,60,8,28), "wallpaper not restored under moved window"
                 assert region(dragged,40,478,32,29) != region(expected,40,478,32,29), "native icon missing"
                 pen(52,490,True)
-                wait_log("8 pen down",6)
+                wait_log("8 pen down",13)
                 pen(52,490,False)
-                wait_log("8 pen up",5)
+                wait_log("8 pen up",12)
                 wait_log("PEG graphics drawn")
                 graphics = screenshot("04-graphics")
                 sample = region(graphics,30,165,245,220)
@@ -138,9 +168,9 @@ def test(qemu, elf, out, direct=False):
                 assert colors.count((189,0,0)) > 500, "original red polygon fill missing"
                 assert colors.count((0,0,0)) > 500, "original circle fill missing"
                 pen(208,490,True)
-                wait_log("8 pen down",7)
+                wait_log("8 pen down",14)
                 pen(208,490,False)
-                wait_log("8 pen up",6)
+                wait_log("8 pen up",13)
                 wait_log("PEG timer red")
                 red = screenshot("05-timer-red")
                 assert region(red,100,220,1,1) == bytes((189,0,0)), "timer did not paint red"

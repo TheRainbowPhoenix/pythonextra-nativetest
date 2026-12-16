@@ -1,4 +1,4 @@
-#include <gui/peg/cppeg.hpp>
+#include <gui/peg/cpdialog.hpp>
 #include <stddef.h>
 #include <stdint.h>
 extern "C" void panic();
@@ -314,6 +314,7 @@ extern "C" void peg_desktop_init() {
     auto *timer_text = new PegString({234, 478, 307, 506}, timer_label, 10, FF_RAISED);
     timer_text->RemoveStatus(PSF_ACCEPTS_FOCUS | PSF_SELECTABLE);
     pm->Add(timer_text, FALSE);
+    StartFirstBootSetup(pm);
     pm->Invalidate(full);
     pm->Draw();
     drain();

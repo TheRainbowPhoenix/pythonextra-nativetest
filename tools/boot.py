@@ -88,10 +88,13 @@ def boot(mode, tmp):
                             assert "return" in reply, reply
                             return
                 call("qmp_capabilities")
-                # Tap the center of the Q key.
+                # Position first so an in-flight ADC read cannot mix the old
+                # coordinates with the new contact bit. Keep one press per test.
                 call("input-send-event", events=[
                     {"type":"abs","data":{"axis":"x","value":16*32768//320}},
-                    {"type":"abs","data":{"axis":"y","value":445*32768//528}},
+                    {"type":"abs","data":{"axis":"y","value":445*32768//528}}])
+                time.sleep(.1)
+                call("input-send-event", events=[
                     {"type":"btn","data":{"button":"left","down":True}}])
                 wait(b"PEN Q")
                 call("input-send-event", events=[

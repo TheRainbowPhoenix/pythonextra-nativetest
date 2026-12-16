@@ -16,6 +16,11 @@ typedef struct {
 TCB tasks[NTASK + 1];
 static Wait waits[NTASK + 1];
 static int running, disabled;
+static volatile uint32_t peg_busy_ticks, peg_total_ticks;
+void peg_cpu_snapshot(uint32_t *busy, uint32_t *total) {
+    *busy = peg_busy_ticks;
+    *total = peg_total_ticks;
+}
 static unsigned sequence;
 static ui_rom_flag flags[33];
 static ui_rom_sem sem[33];
@@ -470,6 +475,8 @@ static void timer_irq(unsigned event) {
     (void)event;
     *(volatile uint16_t *)0xa4490010 = 0x23;
     ++ticks;
+    ++peg_total_ticks;
+    if (running) ++peg_busy_ticks;
     timer_tick();
     advance_time();
     advance_overrun();

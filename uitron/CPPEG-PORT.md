@@ -1,0 +1,62 @@
+# CPPEG / 7002 UI port
+
+This is a native C++ source-level compatibility layer on the existing PEG 1.0
+presentation manager and RGB565 screen, not an ABI-compatible replacement for
+the Hitachi C++ compiler or an extracted executable library.
+
+## Firmware evidence
+
+Input: `fw3070(1).bin` (SHA-256
+`a475ebdd303b5adf03f0d2b2c679fb55efd0a4c83d9492c9d2c70916b429755d`).
+The ASCII marker `CPPEG Library Version 3.00` occurs at file offset
+`0x9f1150`. In `OS_02.01.7002.fls.c`, the initialized RAM copy is
+`libc_memcpy0(&DAT_8c1a2a40, &DAT_80eba7ec, 0x13658)`.
+The ROM base is 0x80000000. For this initialized data segment, file offset is
+`0xeba7ec + (ram_address - 0x8c1a2a40)`. The original big-endian RGB565
+tables can be reproduced with:
+
+    python3 tools/extract_cppeg_theme.py 'fw3070(1).bin'
+
+| Table | RAM address | File offset | Words |
+| --- | --- | --- | --- |
+| Popup | 0x8c1a4188 | 0xebbf34 | 6 |
+| Menu | 0x8c1a41e4 | 0xebbf90 | 9 |
+| Status | 0x8c1a41f6 | 0xebbfa2 | 6 |
+| Title | 0x8c1a427c | 0xebc028 | 12 |
+
+Cross-reference the decompile's PegScreen::MenubarPatternBkCP,
+PegScreen::StatusbarPatternBkCP, FUN_8012165c (title pattern), PegButton
+constructor and Message, PegTextButton, PegTitle, CPMainFrame::FullAppRectangle,
+CPWindow, and CPModuleWindow. The supplied PEG 1.0 and PEG Lite headers inform
+the source-level widget signatures and the existing branch supplies the
+runtime. No firmware executable or vendor archive is added to the repository.
+
+## Implemented
+
+* PegButton and PegTextButton: pen capture, release/cancel, disabled state,
+  click signals, repeat, down-action and themed face.
+* PegMenuButton, PegMenu and PegMenuBar: description arrays, a single popup
+  level, dispatch through PEG signals, outside dismissal and escape handling.
+* PegTitle and PegStatusBar: drawing from firmware palette words; movable
+  frame and close handling.
+* CPWindow, CPModuleWindow and CPMainFrame: basic pointer/focus hooks,
+  frame-owned chrome, client layout and one attached module, command routing,
+  and FullAppRectangle using 7002 margins.
+* Task and editor desktop examples use the frame; View > Refresh and Reset
+  are actual widget commands. Original graphics and timer examples remain.
+
+## Scope and verification
+
+The scanline rendering is a source reconstruction using original palette
+words; exact pixel parity, inactive title treatment, all drawing primitives,
+the original SH vtable/structure layout, full module lifecycle, split windows,
+nested menus, toolbar, notebook, scrollbars, dialogs, radio/check boxes and
+other widgets remain unverified or unimplemented. This is the first
+compatibility slice, not a complete CPPEG port.
+
+The new sources were formatted with clangd's clang-format engine and
+syntax-checked with host g++ against adapted PEG 1.0 headers. The CI target
+build uses HollyHock 3 GCC 15 and ExQlem and checks clang-format 18. The
+desktop test exercises menu opening, command dispatch, a palette pixel and
+the prior graphics, timer, editing and movement regressions. The local
+host syntax check is not a substitute for that target build.

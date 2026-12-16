@@ -1,4 +1,4 @@
-#include <gui/peg/peg.hpp>
+#include <gui/peg/cppeg.hpp>
 #include <stddef.h>
 #include <stdint.h>
 extern "C" void panic();
@@ -140,13 +140,13 @@ static PegMessageQueue *queue;
 static PegString *entry;
 static PegTextBox *task_left;
 static PegTextBox *task_right;
-static PegWindow *taskwin;
+static CPMainFrame *taskwin;
 static TCHAR task_text[2][128];
 extern "C" void peg_task_snapshot(uint32_t *, uint32_t *);
 extern PegWindow *CreateGraphicsDemo(const PegRect &);
 extern PegWindow *CreateTimerDemo(const PegRect &);
 extern PegBitmap gbWinIconBitmap;
-static PegWindow *fontwin;
+static CPMainFrame *fontwin;
 
 static void drain() {
     while (queue->Pending()) {
@@ -155,53 +155,6 @@ static void drain() {
         pm->DispatchMessage(pm, &m);
     }
 }
-
-class TitleWindow : public PegDecoratedWindow {
-    const TCHAR *title;
-
-  public:
-    TitleWindow(PegRect r, const TCHAR *s) : PegDecoratedWindow(r, FF_THICK), title(s) {
-        InitClient();
-    }
-
-    void InitClient() override {
-        PegDecoratedWindow::InitClient();
-        mClient.wTop += 23;
-    }
-
-    void Draw() override {
-        BeginDraw();
-        DrawFrame();
-        PegRect r = mReal;
-        r.wLeft += 4;
-        r.wRight -= 4;
-        r.wTop += 4;
-        r.wBottom = r.wTop + 21;
-        PegColor c(StatusIs(PSF_CURRENT) ? BLUE : DARKGRAY,
-                   StatusIs(PSF_CURRENT) ? BLUE : DARKGRAY, CF_FILL);
-        Rectangle(r, c, 0);
-        PegColor white(WHITE, 0, CF_NONE);
-        DrawText(PegPoint{SIGNED(r.wLeft + 5), SIGNED(r.wTop + 3)}, title, white, &StockFont1);
-        DrawText(PegPoint{SIGNED(r.wRight - 16), SIGNED(r.wTop + 3)}, u"X", white, &StockFont1);
-        DrawChildren();
-        EndDraw();
-    }
-
-    SIGNED Message(const PegMessage &m) override {
-        if (m.wType == PM_LBUTTONDOWN && m.Point.y >= mReal.wTop + 4 &&
-            m.Point.y < mReal.wTop + 26) {
-            if (m.Point.x > mReal.wRight - 24) {
-                Parent()->Remove(this);
-                return 0;
-            }
-            PegMessage move(this, PM_BEGIN_MOVE);
-            move.Point = m.Point;
-            move.iData = PMM_MOVEALL;
-            return PegDecoratedWindow::Message(move);
-        }
-        return PegDecoratedWindow::Message(m);
-    }
-};
 
 static const TCHAR *task_state(uint32_t state) {
     if (state & 0x100) {
@@ -267,6 +220,42 @@ static void refresh_tasks(bool force) {
     }
 }
 
+enum : WORD { CMD_REFRESH_TASKS = 100, CMD_RESET_EDITOR = 101 };
+
+static const PegMenuDescription task_menu_entries[] = {
+    {u"Refresh", CMD_REFRESH_TASKS, AF_ENABLED, nullptr},
+    {nullptr, 0, 0, nullptr},
+};
+static const PegMenuDescription task_menu[] = {
+    {u"View", 0, AF_ENABLED, task_menu_entries},
+    {nullptr, 0, 0, nullptr},
+};
+
+class DesktopFrame : public CPMainFrame {
+  public:
+    using CPMainFrame::CPMainFrame;
+
+  protected:
+    bool OnCommand(WORD id) override {
+        switch (id) {
+        case CMD_REFRESH_TASKS:
+            refresh_tasks(true);
+            trace("PEG menu refresh\n");
+            return true;
+        case CMD_RESET_EDITOR:
+            if (entry) {
+                entry->DataSet(u"Edit me");
+                entry->Invalidate(entry->mReal);
+                entry->Draw();
+                trace("PEG reset editor\n");
+            }
+            return true;
+        default:
+            return false;
+        }
+    }
+};
+
 static TCHAR samples[] = u"Hello world!\nABCDEFGHIJKLMNOPQRSTUVWXYZ\n0123456789 +-*/=";
 static TCHAR graphics_label[] = u"Graphics";
 static TCHAR timer_label[] = u"Timer";
@@ -282,28 +271,33 @@ extern "C" void peg_desktop_init() {
     PegThing::SetPresentationManagerPtr(pm);
     pm->SetColor(PCI_NORMAL, 0xc618);
     pm->SetWallpaper(&wallpaper);
-    taskwin = new TitleWindow({10, 58, 309, 246}, u"Tasks");
+    taskwin = new DesktopFrame({10, 58, 309, 246}, u"Tasks", task_menu,
+                               u"Live HIOS task state");
+    auto *tasks = new CPModuleWindow(taskwin->mClient);
+    taskwin->AttachModule(tasks);
     refresh_tasks(true);
-    task_left = new PegTextBox({18, 88, 158, 194}, 1, FF_RECESSED | TJ_LEFT, task_text[0], 128);
+    task_left =
+        new PegTextBox({18, 118, 158, 213}, 1, FF_RECESSED | TJ_LEFT, task_text[0], 128);
     task_right =
-        new PegTextBox({164, 88, 301, 194}, 2, FF_RECESSED | TJ_LEFT, task_text[1], 128);
-    taskwin->Add(task_left, FALSE);
-    taskwin->Add(task_right, FALSE);
-    taskwin->Add(new PegString({18, 206, 301, 234}, u"Live HIOS task state", 3, FF_NONE),
-                 FALSE);
+        new PegTextBox({164, 118, 301, 213}, 2, FF_RECESSED | TJ_LEFT, task_text[1], 128);
+    tasks->Add(task_left, FALSE);
+    tasks->Add(task_right, FALSE);
     pm->Add(taskwin, FALSE);
     trace("PEG task snapshot ready\n");
 
-    fontwin = new TitleWindow({24, 263, 309, 468}, u"Editor");
-    auto *a = new PegTextBox({32, 294, 301, 354}, 4, FF_RECESSED | TJ_LEFT, samples, 256);
+    fontwin = new DesktopFrame({24, 263, 309, 468}, u"Editor");
+    auto *editor = new CPModuleWindow(fontwin->mClient);
+    fontwin->AttachModule(editor);
+    auto *a = new PegTextBox({32, 302, 301, 354}, 4, FF_RECESSED | TJ_LEFT, samples, 256);
     a->SetFont(&StockFont1);
-    fontwin->Add(a, FALSE);
+    editor->Add(a, FALSE);
     auto *b = new PegTextBox({32, 360, 301, 420}, 5, FF_RECESSED | TJ_LEFT, samples, 256);
     b->SetFont(&StockFont3);
-    fontwin->Add(b, FALSE);
-    entry = new PegString({32, 426, 301, 456}, u"Edit me", 6,
+    editor->Add(b, FALSE);
+    entry = new PegString({32, 426, 212, 456}, u"Edit me", 6,
                           FF_RECESSED | AF_ENABLED | EF_EDIT, 80);
-    fontwin->Add(entry, FALSE);
+    editor->Add(entry, FALSE);
+    editor->Add(new PegTextButton({220, 426, 301, 456}, u"Reset", CMD_RESET_EDITOR), FALSE);
     pm->Add(fontwin, FALSE);
 
     auto *demo = CreateGraphicsDemo({24, 158, 285, 394});

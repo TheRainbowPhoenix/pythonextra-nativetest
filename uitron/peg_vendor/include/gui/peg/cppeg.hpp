@@ -1,0 +1,165 @@
+#ifndef CPPEG_HPP
+#define CPPEG_HPP
+
+#include <gui/peg/peg.hpp>
+
+// Source-level compatibility with the CPPEG widgets, not the Hitachi C++ ABI.
+namespace CPPEG {
+constexpr SIGNED TitleHeight = 31;
+constexpr SIGNED MenuHeight = 20;
+constexpr SIGNED StatusHeight = 24;
+void DrawTitlePattern(PegThing &thing, const PegRect &rect);
+void DrawMenuPattern(PegThing &thing, const PegRect &rect);
+void DrawStatusPattern(PegThing &thing, const PegRect &rect);
+} // namespace CPPEG
+
+class PegButton : public PegThing {
+  public:
+    PegButton(const PegRect &rect, WORD id = 0, WORD style = AF_ENABLED);
+    void Draw() override;
+    SIGNED Message(const PegMessage &message) override;
+    void Enable();
+    void Disable();
+    void Style(WORD style) override;
+
+    WORD Style() override {
+        return PegThing::Style();
+    }
+
+  protected:
+    bool Enabled() const;
+    bool Pressed() const;
+    void DrawFace();
+    void SetPressed(bool pressed);
+};
+
+class PegTextButton : public PegButton {
+  public:
+    PegTextButton(const PegRect &rect, const TCHAR *text, WORD id = 0, WORD style = AF_ENABLED);
+    void Draw() override;
+    void SetFont(PegFont *font);
+
+  protected:
+    const TCHAR *text_;
+    PegFont *font_;
+    void DrawLabel(bool leftAligned);
+};
+
+// Descriptions and strings must outlive the menu. A null text ends the array.
+struct PegMenuDescription {
+    const TCHAR *pText;
+    WORD wId;
+    WORD wStyle;
+    const PegMenuDescription *pSubMenu;
+};
+
+class PegMenuButton : public PegTextButton {
+  public:
+    PegMenuButton(const PegRect &rect, const PegMenuDescription &desc, WORD id, bool inBar);
+    void Draw() override;
+
+  private:
+    bool inBar_;
+};
+
+class PegMenu : public PegThing {
+  public:
+    PegMenu(const PegRect &rect, const PegMenuDescription *desc, PegThing *owner);
+    void Draw() override;
+    SIGNED Message(const PegMessage &message) override;
+
+  private:
+    PegThing *owner_;
+};
+
+class PegMenuBar : public PegThing {
+  public:
+    PegMenuBar(const PegRect &rect, const PegMenuDescription *desc);
+    void Draw() override;
+    void Resize(PegRect rect) override;
+    SIGNED Message(const PegMessage &message) override;
+    void CloseMenu(bool redraw = true);
+
+  private:
+    const PegMenuDescription *desc_;
+    PegMenu *popup_ = nullptr;
+    void LayoutButtons();
+    void OpenMenu(const PegMenuDescription *desc, SIGNED left);
+    void ForwardCommand(WORD id);
+};
+
+class PegTitle : public PegThing {
+  public:
+    PegTitle(const PegRect &rect, const TCHAR *text);
+    void Draw() override;
+    SIGNED Message(const PegMessage &message) override;
+
+  private:
+    const TCHAR *text_;
+};
+
+class PegStatusBar : public PegThing {
+  public:
+    PegStatusBar(const PegRect &rect, const TCHAR *text);
+    void Draw() override;
+
+  private:
+    const TCHAR *text_;
+};
+
+class CPMainFrame;
+
+class CPWindow : public PegWindow {
+  public:
+    explicit CPWindow(const PegRect &rect, WORD style = FF_NONE);
+    CPMainFrame *GetMainFrame();
+    SIGNED Message(const PegMessage &message) override;
+
+  protected:
+    virtual void OnLButtonDown(const PegPoint &) {
+    }
+
+    virtual void OnLButtonUp(const PegPoint &) {
+    }
+
+    virtual void OnPointerMove(const PegPoint &) {
+    }
+};
+
+class CPModuleWindow : public CPWindow {
+  public:
+    explicit CPModuleWindow(const PegRect &rect);
+    SIGNED Message(const PegMessage &message) override;
+
+  protected:
+    virtual void OnGetFocus() {
+    }
+
+    virtual void OnLoseFocus() {
+    }
+};
+
+class CPMainFrame : public PegDecoratedWindow {
+  public:
+    static constexpr UCHAR TypeId = 200;
+    CPMainFrame(const PegRect &rect, const TCHAR *title,
+                const PegMenuDescription *menu = nullptr, const TCHAR *status = nullptr);
+    void InitClient() override;
+    void Resize(PegRect rect) override;
+    SIGNED Message(const PegMessage &message) override;
+    static PegRect FullAppRectangle(const PegRect &screen);
+    bool AttachModule(CPModuleWindow *module);
+    PegThing *Remove(PegThing *who, BOOL draw = TRUE) override;
+
+  protected:
+    virtual bool OnCommand(WORD id);
+
+  private:
+    CPModuleWindow *module_ = nullptr;
+    PegTitle *title_ = nullptr;
+    PegMenuBar *menu_ = nullptr;
+    PegStatusBar *status_ = nullptr;
+    void LayoutChrome();
+};
+
+#endif

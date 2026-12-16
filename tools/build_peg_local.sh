@@ -12,7 +12,7 @@ fi
 flags=(-mb -m4a-nofpu -fno-leading-underscore -O2 -ffreestanding -fno-builtin -fno-pic -fno-pie -fno-stack-protector -ffunction-sections -fdata-sections)
 cpp=(-std=gnu++17 -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-use-cxa-atexit -I"$v/include" -I"$v/include/gui/peg" -fpermissive -Wno-write-strings)
 mkdir -p build/pegcpp
-if [[ ! -s build/pegcpp/wallpaper.rgb565 ]]; then
+if [[ ! -s build/pegcpp/wallpaper.tiles ]]; then
     echo "Generate wallpaper first: python3 tools/render_peg_wallpaper.py" >&2
     exit 1
 fi

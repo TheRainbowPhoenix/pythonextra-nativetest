@@ -68,5 +68,6 @@ jobs:
             build/pegcpp-toolchain.txt
             build/pegcpp/wallpaper.png
             build/pegcpp/wallpaper.rgb565
+            build/pegcpp/wallpaper.tiles
             uitron/peg_vendor/assets/tron-wallpaper.svg
             build/pegcpp-test/

@@ -232,7 +232,41 @@ static COLORVAL palette(unsigned i) {
     return p[i & 15];
 }
 
+extern "C" UCHAR tron_wallpaper_tiles[];
+
 void L16Screen::BitmapView(const PegPoint p, const PegBitmap *b, const PegRect &v) {
+    if (b->pStart == tron_wallpaper_tiles) {
+        PegRect area = v & (mbVirtualDraw ? mVirtualRect : full);
+        PegRect bounds = {p.x, p.y, SIGNED(p.x + 319), SIGNED(p.y + 527)};
+        area &= bounds;
+        if (area.wLeft > area.wRight || area.wTop > area.wBottom) {
+            return;
+        }
+        const auto *indices = reinterpret_cast<const uint16_t *>(tron_wallpaper_tiles);
+        const auto *tiles = indices + 80 * 264;
+        for (int y = area.wTop; y <= area.wBottom; ++y) {
+            const int by = y - p.y;
+            const auto *row = indices + (by >> 1) * 80;
+            const int half = (by & 1) * 4;
+            int x = area.wLeft;
+            while (x <= area.wRight) {
+                const int bx = x - p.x;
+                const auto *tile = tiles + row[bx >> 2] * 8 + half;
+                const int start = bx & 3;
+                if (!start && x + 3 <= area.wRight) {
+                    auto *dst = mpScanPointers[y] + x;
+                    dst[0] = tile[0];
+                    dst[1] = tile[1];
+                    dst[2] = tile[2];
+                    dst[3] = tile[3];
+                    x += 4;
+                } else {
+                    mpScanPointers[y][x++] = tile[start];
+                }
+            }
+        }
+        return;
+    }
     if (IS_RLE(b)) {
         return;
     }

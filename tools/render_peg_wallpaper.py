@@ -49,7 +49,35 @@ def main():
     assert len(rgb565) == W * H * 2
     (OUT / "wallpaper.rgb565").write_bytes(rgb565)
     Image.frombytes("RGB", (W, H), bytes(preview)).save(OUT / "wallpaper.png")
-    print(f"Wallpaper: {W}x{H}, {len(rgb565)} bytes, big-endian RGB565")
+    # Deduplicate native 4x2 pixel blocks losslessly. Each 16-byte tile can
+    # be drawn directly, and the 16-bit index gives O(1) clipped access.
+    tiles = []
+    lookup = {}
+    indices = bytearray()
+    for y in range(0, H, 2):
+        for x in range(0, W, 4):
+            offset = (y * W + x) * 2
+            tile = bytes(rgb565[offset:offset + 8] +
+                         rgb565[offset + W * 2:offset + W * 2 + 8])
+            if tile not in lookup:
+                lookup[tile] = len(tiles)
+                tiles.append(tile)
+            indices.extend(lookup[tile].to_bytes(2, "big"))
+    packed = bytes(indices) + b"".join(tiles)
+    assert len(packed) < len(rgb565) // 3
+    # Independent lossless round trip before embedding anything.
+    restored = bytearray(len(rgb565))
+    for y in range(0, H, 2):
+        for x in range(0, W, 4):
+            i = ((y // 2) * (W // 4) + x // 4) * 2
+            tile = tiles[int.from_bytes(indices[i:i + 2], "big")]
+            offset = (y * W + x) * 2
+            restored[offset:offset + 8] = tile[:8]
+            restored[offset + W * 2:offset + W * 2 + 8] = tile[8:]
+    assert restored == rgb565
+    (OUT / "wallpaper.tiles").write_bytes(packed)
+    print(f"Wallpaper: {len(packed)} bytes, {len(tiles)} native tiles, "
+          f"{100 * (1 - len(packed) / len(rgb565)):.1f}% smaller, lossless")
 
 
 if __name__ == "__main__":

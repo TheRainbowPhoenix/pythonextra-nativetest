@@ -1,0 +1,155 @@
+[
+  {
+    "address": "0x8c1a70cc",
+    "symbol": "StockFont1",
+    "meta": [
+      1,
+      16,
+      0,
+      16,
+      125,
+      0,
+      127
+    ],
+    "next": "0x8c1a70b4",
+    "offsets_sha256": "7c86a15448dc4a17846736ffb83f3da8df5c1f098e19a233f034f61a87cbfd34",
+    "bitmap_sha256": "5fff38e9d4025945a1dd020984f8bac0f451bf1911053a022277eb89470d872d",
+    "bitmap_bytes": 2000
+  },
+  {
+    "address": "0x8c1a70b4",
+    "symbol": "font_8c1a70b4",
+    "meta": [
+      1,
+      16,
+      0,
+      16,
+      309,
+      60416,
+      60670
+    ],
+    "next": "0x8c1a709c",
+    "offsets_sha256": "1738bb60533ac0aa18481dcb9476741fff35721b8d38493602cd8a8f38a4733e",
+    "bitmap_sha256": "301019f68f8678abf438188fdcd332af8e22008a9c08b08fd0fb75616b2e840e",
+    "bitmap_bytes": 4944
+  },
+  {
+    "address": "0x8c1a709c",
+    "symbol": "font_8c1a709c",
+    "meta": [
+      1,
+      16,
+      0,
+      16,
+      259,
+      60673,
+      60926
+    ],
+    "next": "0x8c1a7084",
+    "offsets_sha256": "e13c75c234ddbdf8fd180b5d55717fe3e2aad6add03dc222ec4114487f28ef5d",
+    "bitmap_sha256": "05a6b3eacb446f91de9948e189dc61195dde91d6492f231a159366704312b373",
+    "bitmap_bytes": 4144
+  },
+  {
+    "address": "0x8c1a7084",
+    "symbol": "font_8c1a7084",
+    "meta": [
+      1,
+      16,
+      0,
+      16,
+      282,
+      60929,
+      61121
+    ],
+    "next": "0x0",
+    "offsets_sha256": "74ccdb0f4dbc4ea312d7f65378936793156b692c2e2ea63ce0bad77ac710652c",
+    "bitmap_sha256": "541a958320c37d31e418aecf706f30bdd4270b6babda9c7540d1b648e88044b5",
+    "bitmap_bytes": 4512
+  },
+  {
+    "address": "0x8c1a718c",
+    "symbol": "Latin_Font_9",
+    "meta": [
+      1,
+      16,
+      0,
+      16,
+      99,
+      32,
+      127
+    ],
+    "next": "0x8c1a7174",
+    "offsets_sha256": "88f9f0bd61490321758a60019a6d1c210f8e1d867a5bd9f6f604ab71ce7873a1",
+    "bitmap_sha256": "6fe855d1f6fa2f395c58540cd310a848a07cf99d9eb8b3525b8321cd755f7357",
+    "bitmap_bytes": 1584
+  },
+  {
+    "address": "0x8c1a7174",
+    "symbol": "font_8c1a7174",
+    "meta": [
+      1,
+      16,
+      0,
+      16,
+      290,
+      60417,
+      60670
+    ],
+    "next": "0x8c1a715c",
+    "offsets_sha256": "eec933d2884a3872713c4df8f5a053f25995d93f1b0e1037fcb61f8cc5903d45",
+    "bitmap_sha256": "e0a23247f0c755c5d141680557e5701a479389aebd2ea9217077db56e99cbb4f",
+    "bitmap_bytes": 4640
+  },
+  {
+    "address": "0x8c1a715c",
+    "symbol": "font_8c1a715c",
+    "meta": [
+      1,
+      16,
+      0,
+      16,
+      243,
+      60673,
+      60926
+    ],
+    "next": "0x8c1a7144",
+    "offsets_sha256": "628cab3f3acbe34cc9fd13419a07c585e455ca8040fe6d04813866bb27929c2a",
+    "bitmap_sha256": "8e8adf2c044b4d20444864f9c916ce7e35cfbcc5858e528ecd9ad4744b2a6442",
+    "bitmap_bytes": 3888
+  },
+  {
+    "address": "0x8c1a7144",
+    "symbol": "font_8c1a7144",
+    "meta": [
+      1,
+      16,
+      0,
+      16,
+      279,
+      60929,
+      61121
+    ],
+    "next": "0x0",
+    "offsets_sha256": "1783f59263166fade8e1c129a4009bbb7c646cba95ac743604c9e309ba320e8c",
+    "bitmap_sha256": "1ae504053b6daa1e8c02a9b175b93c2f2c706bc507bbc1df89987222bce36047",
+    "bitmap_bytes": 4464
+  },
+  {
+    "address": "0x8c1a71a4",
+    "symbol": "StockFont3",
+    "meta": [
+      1,
+      16,
+      0,
+      16,
+      99,
+      32,
+      127
+    ],
+    "next": "0x8c1a7174",
+    "offsets_sha256": "88f9f0bd61490321758a60019a6d1c210f8e1d867a5bd9f6f604ab71ce7873a1",
+    "bitmap_sha256": "6fe855d1f6fa2f395c58540cd310a848a07cf99d9eb8b3525b8321cd755f7357",
+    "bitmap_bytes": 1584
+  }
+]

@@ -5,7 +5,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  actions: read
+  packages: read
+env:
+  EXQLEM_IMAGE: ${{ vars.EXQLEM_IMAGE || 'ghcr.io/therainbowphoenix/exqlem:latest' }}
 jobs:
   host:
     runs-on: ubuntu-24.04
@@ -39,15 +41,20 @@ jobs:
           make -C uitron sh
           sh4-linux-gnu-readelf -h -l build/uitron/kernel.elf | tee build/uitron/elf.txt
           sh4-linux-gnu-size build/uitron/kernel.elf | tee build/uitron/size.txt
-      - name: Download pinned ExQlem build
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Pull and record ExQlem runtime (DP5-style, no stock ROM)
         run: |
-          gh run download 48583896237 -R TheRainbowPhoenix/ExQlem -n ExQlem-linux-x86_64 -D artifacts/exqlem
-          tar -xzf artifacts/exqlem/ExQlem-linux-x86_64.tar.gz -C artifacts/exqlem
-          artifacts/exqlem/bin/qemu-system-sh4eb --version
+          set -euo pipefail
+          case "$EXQLEM_IMAGE" in
+            ghcr.io/therainbowphoenix/exqlem:*|ghcr.io/therainbowphoenix/exqlem@sha256:*) ;;
+            *) echo "Use the ExQlem GHCR package"; exit 1 ;;
+          esac
+          docker pull "$EXQLEM_IMAGE"
+          image=$(docker image inspect --format '{{.Id}}' "$EXQLEM_IMAGE")
+          docker image inspect "$image" > build/uitron/exqlem-image.json
+          docker run --rm --pull never --entrypoint /usr/bin/qemu-system-sh4eb "$image" --version
+          echo "EXQLEM_RUNTIME_IMAGE=$image" >> "$GITHUB_ENV"
       - name: Require actual guest test markers
-        run: python3 tools/run_uitron.py --qemu artifacts/exqlem/bin/qemu-system-sh4eb --kernel build/uitron/kernel.elf --out build/uitron/evidence
+        run: python3 tools/run_uitron.py --image "$EXQLEM_RUNTIME_IMAGE" --kernel build/uitron/kernel.elf --out build/uitron/evidence
       - uses: actions/upload-artifact@v6
         if: always()
         with:

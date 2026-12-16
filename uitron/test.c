@@ -61,6 +61,27 @@ static void wait_sem(EXINF arg) { CHECK(wai_sem(1)==E_OK); mark((unsigned)arg); 
 static void wait_flag(EXINF arg) {
     FLGPTN got=0; CHECK(wai_flg(1,1,TWF_ORW,&got)==E_OK && got==1); mark((unsigned)arg);
 }
+static void rotate(EXINF arg) {
+    PRI pri=0;
+    CHECK(get_pri(0,&pri)==E_OK && pri==2);
+    mark((unsigned)arg);
+    CHECK(rot_rdq(0)==E_OK);
+    mark(3);
+    CHECK(chg_pri(0,4)==E_OK);
+    CHECK(get_pri(0,&pri)==E_OK && pri==4);
+    CHECK(chg_pri(0,0)==E_OK && get_pri(0,&pri)==E_OK && pri==2);
+    for(unsigned i=0;i<UI_MAX_WUP;i++) CHECK(wup_tsk(0)==E_OK);
+    CHECK(wup_tsk(0)==E_QOVR);
+    CHECK(can_wup(0)==UI_MAX_WUP); CHECK(can_wup(0)==0);
+}
+static void timeout_order(EXINF arg) {
+    CHECK(tslp_tsk((TMO)arg)==E_TMOUT); mark((unsigned)arg);
+}
+static void reject_second_flag_wait(EXINF arg) {
+    (void)arg; FLGPTN value=0xdead;
+    CHECK(pol_flg(1,1,TWF_ORW,&value)==E_ILUSE && value==0xdead);
+    CHECK(wai_flg(1,1,TWF_ORW,&value)==E_ILUSE);
+}
 static void suite(void) {
     const T_CSEM empty={TA_TFIFO,0,1};
     const T_CFLG clear={TA_CLR,0};
@@ -103,6 +124,19 @@ static void suite(void) {
     expect(2,(unsigned[]){1,2}); CHECK(ref_flg(1,&f)==E_OK && f.flgptn==1);
     CHECK(clr_flg(1,~1u)==E_OK); CHECK(ref_flg(1,&f)==E_OK && f.flgptn==0);
     logline("UITRON: PASS waiter ordering multi flag");
+    ui_reset(); create(1,2,TA_ACT,rotate,1); create(2,2,TA_ACT,once,2);
+    CHECK(act_tsk(2)==E_OK && can_act(2)==1 && can_act(2)==0);
+    CHECK(ui_run()==E_OK); expect(3,(unsigned[]){1,2,3});
+    CHECK(chg_pri(1,1)==E_OBJ && get_pri(1,&t.tskpri)==E_OBJ);
+    ui_reset(); create(1,2,TA_ACT,timeout_order,3); create(2,2,TA_ACT,timeout_order,1);
+    CHECK(ui_run()==E_OK && ui_tick(3)==E_OK && ui_run()==E_OK);
+    expect(2,(unsigned[]){1,3});
+    ui_reset(); CHECK(cre_flg(1,&clear)==E_OK);
+    create(1,1,TA_ACT,wait_flag,1); create(2,2,TA_ACT,reject_second_flag_wait,0);
+    CHECK(ui_run()==E_OK && set_flg(1,1)==E_OK && ui_run()==E_OK);
+    expect(1,(unsigned[]){1});
+    CHECK(ref_tsk(1,&t)==E_OK && t.suscnt==0);
+    logline("UITRON: PASS priority rotation queue cancellation deadline order");
     logline("UITRON: PASS ABI layout assertions");
     logline("UITRON: ALL PASS");
 }

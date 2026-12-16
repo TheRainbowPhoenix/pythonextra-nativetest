@@ -10,6 +10,11 @@ to 0x8cff0000), and boots without an HH3, ROM, or filesystem descriptor.
     make -C uitron sh
     python3 tools/run_uitron.py --qemu artifacts/exqlem/bin/qemu-system-sh4eb --kernel build/uitron/kernel.elf --out build/uitron/evidence
 
+CI uses the DP5 branch's GHCR image pattern rather than a private cross-repo
+Actions artifact, records the resolved image ID/digests, and needs no stock
+ROM. Set repository variable EXQLEM_IMAGE to an explicit commit tag or
+digest for reproducibility. The direct --qemu path remains available.
+
 The same C test suite runs on host and target, with host ucontext and a new
 SH no-FPU C-ABI stack switch. The target uses six fixed 8 KiB stacks and no heap.
 Host stacks are 32 KiB for libc context overhead. ID ranges, 1-deep activation
@@ -53,8 +58,8 @@ by public API semantics and observed layouts.
 
 | Area | This milestone | Further work |
 |---|---|---|
-| Task lifecycle | create, activate, explicit start, return/exit, reference, priority dispatch, FIFO | delete, terminate, change priority, suspend/resume, full context rules |
-| Task waits | sleep, timed sleep, wake, forced release | cancel queues, delay, hardware timer |
+| Task lifecycle | create, activate, explicit start, return/exit, reference, priority dispatch/change/rotation, cancel activation, FIFO | delete, terminate, suspend/resume, full context rules |
+| Task waits | sleep, timed sleep, wake, forced release, cancel wakeups, deadline order | delay, hardware timer |
 | Semaphore | create, signal, wait/poll/timed wait, reference; FIFO and priority queues | delete, interrupt variants |
 | Eventflag | create, set/clear, AND/OR, wait/poll/timed, auto-clear, multi-wait, reference | delete, interrupt variants, exhaustive error precedence |
 | Layout | compile-time target-width ROM TCB, context, flag, ready queue and exception frame checks | live ROM-format TCBs, queue links, actual exception restore, syscall ABI |

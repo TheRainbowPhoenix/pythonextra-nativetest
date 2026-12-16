@@ -2,13 +2,16 @@
 """Boot the standalone kernel on the existing ClassPad ExQlem machine."""
 import argparse
 import json
+import os
 import subprocess
 import time
 from pathlib import Path
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--qemu", type=Path, required=True)
+    backend = p.add_mutually_exclusive_group(required=True)
+    backend.add_argument("--qemu", type=Path)
+    backend.add_argument("--image", help="Already pulled ExQlem Docker image ID or digest")
     p.add_argument("--kernel", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--timeout", type=float, default=30)
@@ -17,13 +20,25 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     serial = out / "serial.log"
     serial.write_text("")
-    cmd = [str(a.qemu.resolve()), "-M", "classpad,vram=0x0c000000",
+    cmd = ["-M", "classpad,vram=0x0c000000",
            "-kernel", str(a.kernel.resolve()), "-display", "none", "-monitor", "none",
            "-serial", "file:" + str(serial), "-no-reboot", "-d", "guest_errors,unimp",
            "-D", str(out / "qemu.log")]
+    container = None
+    if a.image:
+        container = "uitron-boot-" + str(os.getpid())
+        cmd = ["docker", "run", "--rm", "--pull", "never", "--network", "none",
+               "--name", container, "--user", f"{os.getuid()}:{os.getgid()}",
+               "-v", str(a.kernel.resolve()) + ":" + str(a.kernel.resolve()) + ":ro",
+               "-v", str(out) + ":" + str(out),
+               "--entrypoint", "/usr/bin/qemu-system-sh4eb", a.image] + cmd
+    else:
+        cmd = [str(a.qemu.resolve())] + cmd
     required = ["UITRON: BOOT SH4BE", "UITRON: PASS dispatch semaphore flag context",
                 "UITRON: PASS timeout release sleep wake", "UITRON: PASS FIFO activation restart",
-                "UITRON: PASS waiter ordering multi flag", "UITRON: PASS ABI layout assertions",
+                "UITRON: PASS waiter ordering multi flag",
+                "UITRON: PASS priority rotation queue cancellation deadline order",
+                "UITRON: PASS ABI layout assertions",
                 "UITRON: ALL PASS"]
     log = ""
     with (out / "stderr.log").open("wb") as err:
@@ -43,6 +58,9 @@ def main():
                 except subprocess.TimeoutExpired:
                     proc.kill()
                     proc.wait()
+            if container:
+                subprocess.run(["docker", "rm", "-f", container],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
     log = serial.read_text(errors="replace")
     lines = log.splitlines()
     ok = [line for line in lines if line in required] == required and not any(

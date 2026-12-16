@@ -19,7 +19,7 @@ enum { UI_TASKS=6, UI_OBJECTS=8, UI_STACK_BYTES=8192, UI_MAX_WUP=15 };
 typedef struct { ATR tskatr; EXINF exinf; TASK task; PRI itskpri; size_t stksz; void *stk; } T_CTSK;
 typedef struct { ATR sematr; uint32_t isemcnt,maxsem; } T_CSEM;
 typedef struct { ATR flgatr; FLGPTN iflgptn; } T_CFLG;
-typedef struct { uint32_t tskstat; PRI tskpri,tskbpri; uint32_t tskwait; ID wobjid; TMO lefttmo; uint32_t actcnt,wupcnt; } T_RTSK;
+typedef struct { uint32_t tskstat; PRI tskpri,tskbpri; uint32_t tskwait; ID wobjid; TMO lefttmo; uint32_t actcnt,wupcnt,suscnt; } T_RTSK;
 typedef struct { ID wtskid; uint32_t semcnt; } T_RSEM;
 typedef struct { ID wtskid; FLGPTN flgptn; } T_RFLG;
 
@@ -33,6 +33,11 @@ ER act_tsk(ID id);
 ER sta_tsk(ID id,EXINF start);
 void ext_tsk(void) __attribute__((noreturn));
 ER ref_tsk(ID id,T_RTSK *p);
+ER can_act(ID id);
+ER can_wup(ID id);
+ER chg_pri(ID id,PRI pri);
+ER get_pri(ID id,PRI *pri);
+ER rot_rdq(PRI pri);
 ER get_tid(ID *id);
 ER dis_dsp(void);
 ER ena_dsp(void);
@@ -53,4 +58,8 @@ ER twai_flg(ID id,FLGPTN bits,MODE mode,FLGPTN *out,TMO tmo);
 ER wai_flg(ID id,FLGPTN bits,MODE mode,FLGPTN *out);
 ER pol_flg(ID id,FLGPTN bits,MODE mode,FLGPTN *out);
 ER ref_flg(ID id,T_RFLG *p);
+_Static_assert(sizeof(T_RTSK)==36 && offsetof(T_RTSK,suscnt)==32,"task reference packet");
+#if UINTPTR_MAX == UINT32_MAX
+_Static_assert(sizeof(T_CTSK)==24,"task creation packet");
+#endif
 #endif

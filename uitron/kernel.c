@@ -18,6 +18,7 @@ typedef struct {
     T_CTSK def;
     Context ctx;
     uint32_t state,order,wait,act,wup;
+    PRI priority;
     ID object;
     TMO remaining;
     ER result;
@@ -43,8 +44,8 @@ static ER task_error(ID id) { return !valid_task(id)?E_ID:!tasks[id].state?E_NOE
 static ER sem_error(ID id) { return !valid_object(id)?E_ID:!sems[id].exists?E_NOEXS:E_OK; }
 static ER flag_error(ID id) { return !valid_object(id)?E_ID:!flags[id].exists?E_NOEXS:E_OK; }
 static int earlier(ID a,ID b,int priority) {
-    return !b || (priority && tasks[a].def.itskpri!=tasks[b].def.itskpri ?
-        tasks[a].def.itskpri<tasks[b].def.itskpri :
+    return !b || (priority && tasks[a].priority!=tasks[b].priority ?
+        tasks[a].priority<tasks[b].priority :
         (int32_t)(tasks[a].order-tasks[b].order)<0);
 }
 static ID ready(void) {
@@ -61,7 +62,7 @@ static ID waiter(uint32_t kind,ID object,ATR attr) {
 }
 static void prepare(ID id,EXINF start) {
     Tcb *t=&tasks[id];
-    t->start=start; t->state=TTS_RDY; t->order=++sequence;
+    t->start=start; t->priority=t->def.itskpri; t->state=TTS_RDY; t->order=++sequence;
     t->wait=0; t->object=0; t->remaining=0; t->wup=0; t->result=E_OK;
 #ifdef UI_HOST
     if(getcontext(&t->ctx)<0) abort();
@@ -89,7 +90,7 @@ void ui_reset(void) {
 static void dispatch(void) {
     if(!current || disabled) return;
     ID n=ready();
-    if(n && tasks[n].def.itskpri<tasks[current].def.itskpri) {
+    if(n && earlier(n,current,1)) {
         tasks[current].state=TTS_RDY;
         transfer(&tasks[current].ctx,&root);
     }
@@ -120,12 +121,22 @@ ER ui_run(void) {
 ER ui_tick(uint32_t ticks) {
     if(current) return E_CTX;
     if(ticks>0x7fffffffu) return E_PAR;
-    for(ID i=1;i<=UI_TASKS;i++) {
-        Tcb *t=&tasks[i];
-        if(t->state!=TTS_WAI || t->remaining==TMO_FEVR) continue;
-        if(ticks>=(uint32_t)t->remaining) release(i,E_TMOUT);
-        else t->remaining-=(TMO)ticks;
+    /* Release expired waits in deadline order, then FIFO wait order for ties.
+       ui_tick batches time without running tasks between individual ticks. */
+    for(;;) {
+        ID first=0;
+        for(ID i=1;i<=UI_TASKS;i++) {
+            Tcb *t=&tasks[i];
+            if(t->state!=TTS_WAI || t->remaining==TMO_FEVR || (uint32_t)t->remaining>ticks) continue;
+            if(!first || t->remaining<tasks[first].remaining ||
+               (t->remaining==tasks[first].remaining && earlier(i,first,0))) first=i;
+        }
+        if(!first) break;
+        release(first,E_TMOUT);
     }
+    for(ID i=1;i<=UI_TASKS;i++)
+        if(tasks[i].state==TTS_WAI && tasks[i].remaining!=TMO_FEVR)
+            tasks[i].remaining-=(TMO)ticks;
     return E_OK;
 }
 static void entry(void) { tasks[current].def.task(tasks[current].start); ext_tsk(); }
@@ -135,7 +146,7 @@ ER cre_tsk(ID id,const T_CTSK *p) {
     if(p->tskatr&~(ATR)TA_ACT) return E_RSATR;
     if(p->stk || p->stksz>UI_STACK_BYTES) return E_NOSPT;
     if(tasks[id].state) return E_OBJ;
-    tasks[id].def=*p; tasks[id].state=TTS_DMT;
+    tasks[id].def=*p; tasks[id].priority=p->itskpri; tasks[id].state=TTS_DMT;
     if(p->tskatr&TA_ACT) { prepare(id,p->exinf); dispatch(); }
     return E_OK;
 }
@@ -160,8 +171,47 @@ ER ref_tsk(ID id,T_RTSK *p) {
     if(!id && current) id=current;
     ER e=task_error(id); if(e) return e; if(!p) return E_PAR;
     Tcb *t=&tasks[id];
-    *p=(T_RTSK){t->state,t->def.itskpri,t->def.itskpri,t->wait,t->object,t->remaining,t->act,t->wup};
+    *p=(T_RTSK){t->state,t->priority,t->priority,t->wait,t->object,t->remaining,t->act,t->wup,0};
     return E_OK;
+}
+ER can_act(ID id) {
+    if(!id && current) id=current;
+    ER e=task_error(id); if(e) return e;
+    ER n=(ER)tasks[id].act; tasks[id].act=0; return n;
+}
+ER can_wup(ID id) {
+    if(!id && current) id=current;
+    ER e=task_error(id); if(e) return e;
+    if(tasks[id].state==TTS_DMT) return E_OBJ;
+    ER n=(ER)tasks[id].wup; tasks[id].wup=0; return n;
+}
+ER get_pri(ID id,PRI *pri) {
+    if(!id && current) id=current;
+    ER e=task_error(id); if(e) return e;
+    if(!pri) return E_PAR;
+    if(tasks[id].state==TTS_DMT) return E_OBJ;
+    *pri=tasks[id].priority; return E_OK;
+}
+ER chg_pri(ID id,PRI pri) {
+    if(!id && current) id=current;
+    ER e=task_error(id); if(e) return e;
+    if(pri<0 || pri>255) return E_PAR;
+    Tcb *t=&tasks[id]; if(t->state==TTS_DMT) return E_OBJ;
+    t->priority=pri?pri:t->def.itskpri;
+    if(t->state!=TTS_WAI ||
+       (t->wait==TTW_SEM && (sems[t->object].attr&TA_TPRI)) ||
+       (t->wait==TTW_FLG && (flags[t->object].attr&TA_TPRI))) t->order=++sequence;
+    dispatch(); return E_OK;
+}
+ER rot_rdq(PRI pri) {
+    if(!pri && current) pri=tasks[current].priority;
+    if(pri<1 || pri>255) return E_PAR;
+    ID first=0;
+    for(ID i=1;i<=UI_TASKS;i++)
+        if((tasks[i].state==TTS_RDY || tasks[i].state==TTS_RUN) &&
+           tasks[i].priority==pri && earlier(i,first,0)) first=i;
+    if(first) tasks[first].order=++sequence;
+    dispatch(); return E_OK;
 }
 ER get_tid(ID *id) { if(!id) return E_PAR; *id=current; return E_OK; }
 ER dis_dsp(void) { if(!current) return E_CTX; disabled=1; return E_OK; }

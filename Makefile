@@ -27,3 +27,14 @@ check:
 	mkdir -p build
 	cc -Wall -Werror -Isrc tools/check.c src/memory.c src/events.c src/kernel.c -o build/check
 	build/check
+
+RUSH_DIR ?= build/reference/uitron
+KITFLAGS = $(CFLAGS) -ffunction-sections -fdata-sections -nostdlib -Wl,--gc-sections,-T,firmware/link.ld
+.PHONY: kit
+kit: build/kit-citron.elf build/kit-rush.elf
+build/kit-citron.elf: tools/kit/probe.c $(filter-out src/terminal.c,$(CORE)) src/start.S $(HEADERS) firmware/link.ld
+	mkdir -p build
+	$(CC) $(KITFLAGS) -Isrc -o $@ $(filter %.c %.S,$^) -lgcc
+build/kit-rush.elf: tools/kit/probe.c $(addprefix $(RUSH_DIR)/,kernel.c kernel.h start.S) firmware/link.ld
+	mkdir -p build
+	$(CC) $(KITFLAGS) -DRUSH -I$(RUSH_DIR) -o $@ $(filter %.c %.S,$^) -lgcc

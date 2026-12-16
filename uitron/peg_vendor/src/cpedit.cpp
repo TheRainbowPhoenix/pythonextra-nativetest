@@ -8,7 +8,8 @@ extern "C" void trace(const char *);
 namespace {
 constexpr WORD KeyBase = 0x300;
 constexpr WORD KeyShift = 0x340, KeyAlphabet = 0x341, KeySpace = 0x342, KeyBack = 0x343,
-               KeyEnter = 0x344, KeyLeft = 0x345, KeyRight = 0x346, KeyPrev = 0x360, KeyNext = 0x361;
+               KeyEnter = 0x344, KeyLeft = 0x345, KeyRight = 0x346, KeyPrev = 0x360,
+               KeyNext = 0x361;
 constexpr WORD CmdClose = 0x350, CmdKeyboard = 0x352, CmdNewFolder = 0x353;
 constexpr WORD CmdEdit = 0xbb9, CmdNew = 0xbbf, CmdOpen = 0xbc0, CmdRun = 0xbbe;
 constexpr WORD CmdOutput = 0xbba, CmdMain = 0xbbb, CmdVariable = 0xbbd;
@@ -229,22 +230,14 @@ class PegTextEditor : public PegThing {
 constexpr COLORVAL keyColors[] = {0x8410, 0xce59, 0xd69a, 0xdedb, 0xe73c,
                                   0xef7d, 0xf79e, 0xf7be, 0xffdf, 0xffff};
 const char *const keyRows[] = {
-    "00000000000000000000000000000",
-    "01111111111111111111111111110",
-    "03333333333333333333333333330",
-    "04559999999999999999999977330",
-    "04557777777777777777777774430",
-    "04555555555555555555555555530",
-    "04555555555555555555555555530",
-    "04566666666666666666666666530",
-    "04577777777777777777777777530",
-    "04577888888888888888888877530",
-    "04578888888888888888888887530",
-    "04578999999999999999999987530",
-    "04578888888888888888888887530",
-    "04577777777777777777777777530",
-    "04555555555555555555555555530",
-    "02222222222222222222222222220",
+    "00000000000000000000000000000", "01111111111111111111111111110",
+    "03333333333333333333333333330", "04559999999999999999999977330",
+    "04557777777777777777777774430", "04555555555555555555555555530",
+    "04555555555555555555555555530", "04566666666666666666666666530",
+    "04577777777777777777777777530", "04577888888888888888888877530",
+    "04578888888888888888888887530", "04578999999999999999999987530",
+    "04578888888888888888888887530", "04577777777777777777777777530",
+    "04555555555555555555555555530", "02222222222222222222222222220",
     "00000000000000000000000000000",
 };
 
@@ -299,22 +292,50 @@ class CPKey : public PegButton {
 
 // Character tables from FUN_8018272a / firmware pointer tables 0x8c1a6bf0..6c14.
 const TCHAR *const greekPages[][4] = {
-    {u"\ued67\ued68\ued69\ued6a\ued6b\ued6c\ued6d\ued6e\ued6f\ued70", u"\ued71\ued72\ued73\ued74\ued75\ued76\ued77\ued78\ued79\ued7a", u"\ued7b\ued7c\ued7d\ued7e", u"\ued01\ued02\ued03\ued04\ued05\ued06\ued07\ued08\ued09\ued0a"},
-    {u"\ued0b\ued0c\ued0d\ued0e\ued0f\ued10\ued11\ued12\ued13\ued14", u"\ued15\ued16\ued17\ued18\ued19\ued1a\ued1b\ued1c\ued1d\ued1e", u"\ued1f\ued20", u"\ued21\ued22\ued23\ued24\ued25\ued26\ued27\ued28\ued29\ued2a"},
-    {u"\ued2b\ued2c\ued2d\ued2e\ued2f\ued30\ued31\ued32\ued33\ued34", u"\ued35\ued36\ued37\ued38\ued39\ued3a\ued3b\ued3c\ued3d\ued3e", u"\ued3f\ued40\ued41\ued42\ued43\ued44\ued45\ued46\ued47\ued48", u"\ued49\ued4a\ued4b\ued4c\ued4d\ued4e\ued4f\ued50\ued51\ued52"},
-    {u"\ued53\ued54\ued55\ued56\ued57\ued58\ued59\ued5a\ued5b\ued5c", u"\ued5d\ued5e\ued5f\ued60\ued61\ued62\ued63\ued64\ued65\ued66", u"\ued7f\ued80\ued81\ued82\ued83\ued84\ued85\ued86\ued87\ued88", u"\ued89\ued8a\ued8b\ued8c\ued8d\ued8e\ued8f\ued90\ued91\ued92"},
-    {u"\ued93\ued94\ued95\ued96\ued97\ued98\ued99\ued9a\ued9b\ued9c", u"\ued9d\ued9e\ued9f\ueda0", u"", u""},
+    {u"\ued67\ued68\ued69\ued6a\ued6b\ued6c\ued6d\ued6e\ued6f\ued70",
+     u"\ued71\ued72\ued73\ued74\ued75\ued76\ued77\ued78\ued79\ued7a",
+     u"\ued7b\ued7c\ued7d\ued7e",
+     u"\ued01\ued02\ued03\ued04\ued05\ued06\ued07\ued08\ued09\ued0a"},
+    {u"\ued0b\ued0c\ued0d\ued0e\ued0f\ued10\ued11\ued12\ued13\ued14",
+     u"\ued15\ued16\ued17\ued18\ued19\ued1a\ued1b\ued1c\ued1d\ued1e", u"\ued1f\ued20",
+     u"\ued21\ued22\ued23\ued24\ued25\ued26\ued27\ued28\ued29\ued2a"},
+    {u"\ued2b\ued2c\ued2d\ued2e\ued2f\ued30\ued31\ued32\ued33\ued34",
+     u"\ued35\ued36\ued37\ued38\ued39\ued3a\ued3b\ued3c\ued3d\ued3e",
+     u"\ued3f\ued40\ued41\ued42\ued43\ued44\ued45\ued46\ued47\ued48",
+     u"\ued49\ued4a\ued4b\ued4c\ued4d\ued4e\ued4f\ued50\ued51\ued52"},
+    {u"\ued53\ued54\ued55\ued56\ued57\ued58\ued59\ued5a\ued5b\ued5c",
+     u"\ued5d\ued5e\ued5f\ued60\ued61\ued62\ued63\ued64\ued65\ued66",
+     u"\ued7f\ued80\ued81\ued82\ued83\ued84\ued85\ued86\ued87\ued88",
+     u"\ued89\ued8a\ued8b\ued8c\ued8d\ued8e\ued8f\ued90\ued91\ued92"},
+    {u"\ued93\ued94\ued95\ued96\ued97\ued98\ued99\ued9a\ued9b\ued9c",
+     u"\ued9d\ued9e\ued9f\ueda0", u"", u""},
 };
 const TCHAR *const mathPages[][4] = {
-    {u"+-\uee10/^\uee15=\uee11<>", u"\uee12\uee13\uee14\uee40\uee16\uee41\uee17\uee18\uee01\uee02", u"\uee03\uee04\uee05\uec69\uee50\uee51\uee52\uee53\uee54\uee55", u"\uee56\uede4\uede5\uedfc\uedfd\uedfe\uedfa\uedfb\uecea\ueceb"},
-    {u"\uedf0\uedf1\uedf2\uedf3\uedf4\uedf5\uedf6\uedf7\uedf8\uedf9", u"\uece0\uece1\uece2\uece3\uece4\uece5\uece6\uece7\uece8\uece9", u"\uecf0\uecf1\uecf2\uecf3\uecf4\uecf5\uecf6\uecf7\uecf8\uecf9", u"\uecfa\uecfb\uecfc\uede8\uede9\uedea\uecfd\uecfe\uede6\uede7"},
-    {u"\ueea9\ueeaa\ueeab\ueeac\uee0c\uee0d\ueea8\uee0e\uee5f\uee91", u"\uee0b\uee06\uee07\uee08\uee0a\uee19\uee1a\uee1b\uee1c\uee1d", u"\uee1e\uee1f\uee20\uee44\uee47\uee46\uee49\uee45\uee48\uec18", u"\uee42\uee43\uee21\uee22\uee23\uee24\ueea2\ueea3\ueea4\ueea5"},
-    {u"\uee25\uee26\uee4e\uee4d~\uee4c\uee4b\uee4f\uee74\ueea6", u"\ueea7\uee27\uee28\uee29\uee7d\uee84\uee89\uee2a\uee2b\uede1", u"\uede2\uede3", u""},
+    {u"+-\uee10/^\uee15=\uee11<>",
+     u"\uee12\uee13\uee14\uee40\uee16\uee41\uee17\uee18\uee01\uee02",
+     u"\uee03\uee04\uee05\uec69\uee50\uee51\uee52\uee53\uee54\uee55",
+     u"\uee56\uede4\uede5\uedfc\uedfd\uedfe\uedfa\uedfb\uecea\ueceb"},
+    {u"\uedf0\uedf1\uedf2\uedf3\uedf4\uedf5\uedf6\uedf7\uedf8\uedf9",
+     u"\uece0\uece1\uece2\uece3\uece4\uece5\uece6\uece7\uece8\uece9",
+     u"\uecf0\uecf1\uecf2\uecf3\uecf4\uecf5\uecf6\uecf7\uecf8\uecf9",
+     u"\uecfa\uecfb\uecfc\uede8\uede9\uedea\uecfd\uecfe\uede6\uede7"},
+    {u"\ueea9\ueeaa\ueeab\ueeac\uee0c\uee0d\ueea8\uee0e\uee5f\uee91",
+     u"\uee0b\uee06\uee07\uee08\uee0a\uee19\uee1a\uee1b\uee1c\uee1d",
+     u"\uee1e\uee1f\uee20\uee44\uee47\uee46\uee49\uee45\uee48\uec18",
+     u"\uee42\uee43\uee21\uee22\uee23\uee24\ueea2\ueea3\ueea4\ueea5"},
+    {u"\uee25\uee26\uee4e\uee4d~\uee4c\uee4b\uee4f\uee74\ueea6",
+     u"\ueea7\uee27\uee28\uee29\uee7d\uee84\uee89\uee2a\uee2b\uede1", u"\uede2\uede3", u""},
 };
 const TCHAR *const symbolPages[][4] = {
-    {u"!\"#$%&'()*", u",.;:?@[\\]_", u"`{|}~\uee0f\uee2a\uee2b\uee2c\uee2d", u"\uee2e\uee2f\uee57\uee58\uee59\uee5a\uee5b\uee5c\uee5d\uee5e"},
-    {u"\uee5f\uee60\uee61\uee62\uee63\uee64\uee65\uee66\uee67\uee68", u"\uee69\uee6a\uee6b\uee6c\uee6d\uee6e\uee6f\uee70\uee71\uee72", u"\uee73\uee74\uee75\uee76\uee77\uee78\uee79\uee7a\uee7b\uee7c", u"\uee7d\uee7e\uee7f\uee80\uee81\uee82\uee83\uee84\uee85\uee86"},
-    {u"\uee87\uee88\uee89\uee8a\uee8b\uee8c\uee8d\uee8e\uee8f\uee90", u"\uee91\uee92\uee93\uee94\uee95\uee96\uee97\uee9c\uee9d\ueea1", u"\uee9e\uee9f\ueea0\ueead", u""},
+    {u"!\"#$%&'()*", u",.;:?@[\\]_", u"`{|}~\uee0f\uee2a\uee2b\uee2c\uee2d",
+     u"\uee2e\uee2f\uee57\uee58\uee59\uee5a\uee5b\uee5c\uee5d\uee5e"},
+    {u"\uee5f\uee60\uee61\uee62\uee63\uee64\uee65\uee66\uee67\uee68",
+     u"\uee69\uee6a\uee6b\uee6c\uee6d\uee6e\uee6f\uee70\uee71\uee72",
+     u"\uee73\uee74\uee75\uee76\uee77\uee78\uee79\uee7a\uee7b\uee7c",
+     u"\uee7d\uee7e\uee7f\uee80\uee81\uee82\uee83\uee84\uee85\uee86"},
+    {u"\uee87\uee88\uee89\uee8a\uee8b\uee8c\uee8d\uee8e\uee8f\uee90",
+     u"\uee91\uee92\uee93\uee94\uee95\uee96\uee97\uee9c\uee9d\ueea1",
+     u"\uee9e\uee9f\ueea0\ueead", u""},
 };
 
 class CPKeyboardTab : public PegButton {
@@ -332,16 +353,17 @@ class CPKeyboardTab : public PegButton {
         const auto r = mReal;
         Rectangle(r, PegColor(0x8410, selected_ ? WHITE : 0xf7be, CF_FILL), 1);
         for (SIGNED y = 0; y < 8; ++y) {
-            const COLORVAL colors[] = {0x8410, 0xdedb, 0xffdf, WHITE, 0xef7d, 0xef7d,
-                                       0xf7be, COLORVAL(selected_ ? 0xffdf : 0xf79e)};
+            const COLORVAL colors[] = {
+                0x8410, 0xdedb, 0xffdf, WHITE,
+                0xef7d, 0xef7d, 0xf7be, COLORVAL(selected_ ? 0xffdf : 0xf79e)};
             const SIGNED insets[] = {5, 3, 2, 1, 0, 0, 0, 0};
-            Line(r.wLeft + insets[y], r.wTop + y, r.wRight - insets[y],
-                 r.wTop + y, PegColor(colors[y], 0, CF_NONE));
+            Line(r.wLeft + insets[y], r.wTop + y, r.wRight - insets[y], r.wTop + y,
+                 PegColor(colors[y], 0, CF_NONE));
         }
         SIGNED x = r.wLeft + (r.Width() - TextWidth(label_, &StockFont3)) / 2;
         SIGNED y = r.wTop + (r.Height() - TextHeight(label_, &StockFont3)) / 2;
-        CPPEG::DrawShadowText(*this, {x, y}, label_, &StockFont3,
-                              selected_ ? BLACK : 0x5acb, !selected_);
+        CPPEG::DrawShadowText(*this, {x, y}, label_, &StockFont3, selected_ ? BLACK : 0x5acb,
+                              !selected_);
         EndDraw();
     }
 
@@ -359,9 +381,9 @@ class CPSoftKeyboard : public PegWindow {
         const TCHAR *tabs[] = {u"abc", u"\ued67\ued68\ued69", u"Math", u"Symbol"};
         for (unsigned i = 0; i < 4; ++i) {
             SIGNED x = mReal.wLeft + i * 78;
-            tabs_[i] = new CPKeyboardTab({x, mReal.wTop, SIGNED(x + 76),
-                                           SIGNED(mReal.wTop + 29)},
-                                          KeyAlphabet + 10 + i, tabs[i]);
+            tabs_[i] =
+                new CPKeyboardTab({x, mReal.wTop, SIGNED(x + 76), SIGNED(mReal.wTop + 29)},
+                                  KeyAlphabet + 10 + i, tabs[i]);
             Add(tabs_[i], FALSE);
         }
         for (unsigned i = 0; i < 42; ++i) {
@@ -421,8 +443,11 @@ class CPSoftKeyboard : public PegWindow {
                 }
             } else if (target_ && (id == KeySpace || id == KeyBack || id == KeyEnter ||
                                    id == KeyLeft || id == KeyRight)) {
-                WORD key = id == KeySpace ? 32 : id == KeyBack ? 8 : id == KeyEnter ? 10 :
-                           id == KeyLeft ? CursorLeft : CursorRight;
+                WORD key = id == KeySpace   ? 32
+                           : id == KeyBack  ? 8
+                           : id == KeyEnter ? 10
+                           : id == KeyLeft  ? CursorLeft
+                                            : CursorRight;
                 target_->Input(key);
             }
             return 0;
@@ -451,8 +476,9 @@ class CPSoftKeyboard : public PegWindow {
         }
         bool alpha = tab_ == 0;
         const TCHAR *text = (shift_ != caps_) ? upper : lower;
-        const TCHAR *const *rows = tab_ == 1 ? greekPages[page_] :
-                                   tab_ == 2 ? mathPages[page_] : symbolPages[page_];
+        const TCHAR *const *rows = tab_ == 1   ? greekPages[page_]
+                                   : tab_ == 2 ? mathPages[page_]
+                                               : symbolPages[page_];
         unsigned index = 0;
         for (unsigned row = 0; row < 4; ++row) {
             unsigned count = alpha ? (row == 3 ? 9 : 11) : 10;

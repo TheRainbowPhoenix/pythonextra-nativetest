@@ -54,6 +54,12 @@ void Number(TCHAR *buf, unsigned v) {
     *buf = 0;
 }
 
+const TCHAR *TaskName(unsigned id, bool exists) {
+    static const TCHAR *const names[] = {u"", u"Manager", u"Dispatcher", u"Pen", u"KEYSC",
+                                         u"Timer", u"Standby", u"", u"MMENU", u"ALERT", u"RESET"};
+    if (!exists) return u"-";
+    return id < sizeof(names)/sizeof(names[0]) && names[id][0] ? names[id] : u"(unnamed)";
+}
 const TCHAR *State(unsigned value, bool exists) {
     if (!exists) {
         return u"Unused";
@@ -70,14 +76,14 @@ const TCHAR *State(unsigned value, bool exists) {
     if (value & 0x100) {
         return u"Ready";
     }
-    return u"Running / other";
+    return u"Running";
 }
 
 class TaskList : public CPModuleWindow {
   public:
     explicit TaskList(const PegRect &r) : CPModuleWindow(r) {
         SetColor(PCI_NORMAL, WHITE);
-        scroll_ = new CPScrollBar({r.wRight - 19, r.wTop + 43, r.wRight - 2, r.wBottom - 2},
+        scroll_ = new CPScrollBar({r.wRight - 26, r.wTop + 43, r.wRight - 2, r.wBottom - 2},
                                   Scroll, Slots, Page());
         Add(scroll_, FALSE);
         Update();
@@ -91,7 +97,7 @@ class TaskList : public CPModuleWindow {
     void Resize(PegRect r) override {
         CPModuleWindow::Resize(r);
         if (scroll_) {
-            scroll_->Resize({r.wRight - 19, r.wTop + 43, r.wRight - 2, r.wBottom - 2});
+            scroll_->Resize({r.wRight - 26, r.wTop + 43, r.wRight - 2, r.wBottom - 2});
             scroll_->SetRange(Slots, Page(), scroll_->Value());
         }
     }
@@ -103,23 +109,24 @@ class TaskList : public CPModuleWindow {
         CPPEG::DrawStatusPattern(*this, {r.wLeft + 1, r.wTop + 1, r.wRight - 1, r.wTop + 22});
         CPPEG::DrawShadowText(*this, {r.wLeft + 7, r.wTop + 3}, u"Task table", &StockFont3);
         CPPEG::DrawMenuPattern(*this, {r.wLeft + 1, r.wTop + 23, r.wRight - 1, r.wTop + 41});
-        CPPEG::DrawShadowText(*this, {r.wLeft + 8, r.wTop + 24}, u"ID     Priority    State",
+        CPPEG::DrawShadowText(*this, {r.wLeft + 8, r.wTop + 24}, u"ID   Task name       Pri   State",
                               &StockFont3);
         SIGNED y = r.wTop + 43;
         for (unsigned i = scroll_->Value(); i < Slots && y + 22 <= r.wBottom; ++i, y += 23) {
             if (i == selected_) {
-                CPPEG::DrawSelectionPattern(*this, {r.wLeft + 2, y, r.wRight - 21, y + 22});
+                CPPEG::DrawSelectionPattern(*this, {r.wLeft + 2, y, r.wRight - 27, y + 22});
             } else if (i & 1) {
-                Rectangle({r.wLeft + 2, y, r.wRight - 21, y + 22},
+                Rectangle({r.wLeft + 2, y, r.wRight - 27, y + 22},
                           PegColor(0xf7be, 0xf7be, CF_FILL), 0);
             }
             TCHAR num[8];
             Number(num, i + 1);
             CPPEG::DrawShadowText(*this, {r.wLeft + 8, y + 3}, num, &StockFont3);
+            CPPEG::DrawShadowText(*this, {r.wLeft + 38, y + 3}, TaskName(i + 1, exists_[i]), &StockFont3);
             Number(num, priorities_[i]);
-            CPPEG::DrawShadowText(*this, {r.wLeft + 67, y + 3}, exists_[i] ? num : u"-",
+            CPPEG::DrawShadowText(*this, {r.wLeft + 164, y + 3}, exists_[i] ? num : u"-",
                                   &StockFont3);
-            CPPEG::DrawShadowText(*this, {r.wLeft + 126, y + 3}, State(states_[i], exists_[i]),
+            CPPEG::DrawShadowText(*this, {r.wLeft + 198, y + 3}, State(states_[i], exists_[i]),
                                   &StockFont3);
         }
         DrawChildren();
@@ -133,7 +140,7 @@ class TaskList : public CPModuleWindow {
         }
         if (m.wType == PM_LBUTTONDOWN && mReal.Contains(m.Point)) {
             static_cast<CPSplitFrame *>(Parent())->SelectPane(this);
-            if (m.Point.y >= mReal.wTop + 43 && m.Point.x < mReal.wRight - 20) {
+            if (m.Point.y >= mReal.wTop + 43 && m.Point.x < mReal.wRight - 26) {
                 unsigned row = 0;
                 SIGNED y = m.Point.y - mReal.wTop - 43;
                 while (y >= 23) {

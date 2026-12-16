@@ -112,7 +112,7 @@ class CPSplitFrame : public CPMainFrame {
 
 class CPScrollBar : public PegThing {
   public:
-    CPScrollBar(const PegRect &rect, WORD id, unsigned total, unsigned page);
+    CPScrollBar(const PegRect &rect, WORD id, unsigned total, unsigned page, bool horizontal = false);
     void SetRange(unsigned total, unsigned page, unsigned value);
 
     unsigned Value() const {
@@ -124,7 +124,14 @@ class CPScrollBar : public PegThing {
 
   private:
     unsigned total_, page_, value_ = 0;
+    bool horizontal_ = false;
     bool dragging_ = false;
+    int arrow_ = 0;
+    SIGNED Along(const PegPoint &p) const;
+    SIGNED Start() const;
+    SIGNED End() const;
+    PegRect AxisRect(SIGNED start, SIGNED end) const;
+    void DrawArrow(bool end, bool pressed);
     SIGNED offset_ = 0;
     PegRect Thumb() const;
     void Change(unsigned value);

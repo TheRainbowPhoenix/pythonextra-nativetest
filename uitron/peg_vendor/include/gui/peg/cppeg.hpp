@@ -16,6 +16,7 @@ void DrawShadowText(PegThing &thing, PegPoint point, const TCHAR *text, PegFont 
                     COLORVAL foreground = 0x5acb, bool shadow = true,
                     COLORVAL shadowColor = 0xe71c);
 void DrawMenuPattern(PegThing &thing, const PegRect &rect);
+void DrawSelectionPattern(PegThing &thing, const PegRect &rect);
 void DrawStatusPattern(PegThing &thing, const PegRect &rect);
 } // namespace CPPEG
 
@@ -138,6 +139,7 @@ class CPWindow : public PegWindow {
 class CPModuleWindow : public CPWindow {
   public:
     explicit CPModuleWindow(const PegRect &rect);
+    void DrawFrame(BOOL fill = TRUE) override;
     SIGNED Message(const PegMessage &message) override;
 
   protected:

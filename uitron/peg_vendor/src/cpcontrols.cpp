@@ -47,13 +47,15 @@ class ComboList : public PegThing {
         Rectangle(mReal, PegColor(0x8410, WHITE, CF_FILL), 1);
         for (unsigned i = 0; i < count_; ++i) {
             SIGNED y = mReal.wTop + 1 + i * 26;
-            if (i == selected_) {
-                Rectangle(
-                    {SIGNED(mReal.wLeft + 1), y, SIGNED(mReal.wRight - 1), SIGNED(y + 25)},
-                    PegColor(0xdedf, 0xdedf, CF_FILL), 0);
+            PegRect row = {SIGNED(mReal.wLeft + 1), y, SIGNED(mReal.wRight - 1),
+                           SIGNED(y + 25)};
+            bool selected = i == selected_;
+            if (selected) {
+                CPPEG::DrawSelectionPattern(*this, row);
             }
-            CPPEG::DrawShadowText(*this, {SIGNED(mReal.wLeft + 6), SIGNED(y + 4)}, items_[i],
-                                  &StockFont3);
+            SIGNED ty = y + (26 - TextHeight(items_[i], &StockFont3)) / 2;
+            CPPEG::DrawShadowText(*this, {SIGNED(row.wLeft + 11), ty}, items_[i],
+                                  &StockFont3, selected ? BLACK : 0x5acb, !selected);
         }
         EndDraw();
     }
@@ -189,13 +191,26 @@ void PegComboBox::Draw() {
     BeginDraw();
     Rectangle(mReal, PegColor(0x8410, WHITE, CF_FILL), 1);
     SIGNED x = mReal.wRight - 24;
-    Bitmap({x, mReal.wTop}, &comboFace[Pressed() || popup_ ? 1 : 0]);
+    bool open = Pressed() || popup_;
+    if (open) {
+        CPPEG::DrawSelectionPattern(*this, {mReal.wLeft, mReal.wTop, SIGNED(x - 1),
+                                          mReal.wBottom});
+    }
+    Bitmap({x, mReal.wTop}, &comboFace[open ? 1 : 0]);
     for (SIGNED i = 0; i < 5; ++i) {
+        if (!open && Enabled()) {
+            Line(x + 7 + i, mReal.wTop + 12 + i, x + 17 - i, mReal.wTop + 12 + i,
+                 PegColor(0xe71c, 0, CF_NONE));
+        }
+    }
+    for (SIGNED i = 0; i < 5; ++i) {
+        COLORVAL ink = open ? BLACK : (Enabled() ? 0x5acb : 0xbdf7);
         Line(x + 7 + i, mReal.wTop + 10 + i, x + 17 - i, mReal.wTop + 10 + i,
-             PegColor(Enabled() ? 0x5acb : 0xbdf7, 0, CF_NONE));
+             PegColor(ink, 0, CF_NONE));
     }
     CPPEG::DrawShadowText(*this, {SIGNED(mReal.wLeft + 5), SIGNED(mReal.wTop + 4)},
-                          items_[selected_], &StockFont3, Enabled() ? 0x5acb : 0xbdf7);
+                          items_[selected_], &StockFont3,
+                          open ? BLACK : (Enabled() ? 0x5acb : 0xbdf7), !open);
     EndDraw();
 }
 

@@ -130,6 +130,27 @@ PegBitmap *CPPEG::WarningBitmap() {
     return &warningImage;
 }
 
+// PegScreen::InversionBkCP, ROM palette 0x8c1a420e.
+void CPPEG::DrawSelectionPattern(PegThing &thing, const PegRect &rect) {
+    constexpr COLORVAL colors[] = {0x23d5, 0x9e5c, 0x3d3a, 0x3dbc, 0x4e1e,
+                                   0x569f, 0x4e5e, 0x45fd, 0x353b, 0x2373};
+    Fill(thing, rect, colors[5]);
+    for (SIGNED i = 0; i < 5; ++i) {
+        Row(thing, rect, rect.wTop + i, colors[i]);
+    }
+    for (SIGNED i = 0; i < 4; ++i) {
+        Row(thing, rect, rect.wBottom - 3 + i, colors[i + 6]);
+    }
+    for (SIGNED i = 0; i < 4; ++i) {
+        thing.Line(rect.wLeft + i, rect.wTop + i + 1, rect.wLeft + i,
+                   rect.wBottom - i - 1, PegColor(colors[i ? i + 1 : 0], 0, CF_NONE));
+        thing.Line(rect.wRight - i, rect.wTop + i + 1, rect.wRight - i,
+                   rect.wBottom - i - 1, PegColor(colors[9 - i], 0, CF_NONE));
+    }
+    thing.Line(rect.wLeft + 1, rect.wTop + 1, rect.wLeft + 1, rect.wTop + 1,
+               PegColor(0x54d8, 0, CF_NONE));
+}
+
 void CPPEG::DrawMenuPattern(PegThing &thing, const PegRect &rect) {
     Fill(thing, rect, menuPalette[6]);
     for (SIGNED i = 0; i < 4; ++i) {
@@ -703,6 +724,12 @@ SIGNED CPWindow::Message(const PegMessage &message) {
 
 CPModuleWindow::CPModuleWindow(const PegRect &rect) : CPWindow(rect, FF_THIN) {
     AddStatus(PSF_NONCLIENT);
+}
+
+void CPModuleWindow::DrawFrame(BOOL fill) {
+    if (fill) {
+        Rectangle(mReal, PegColor(0x8410, GetColor(PCI_NORMAL), CF_FILL), 1);
+    }
 }
 
 SIGNED CPModuleWindow::Message(const PegMessage &message) {

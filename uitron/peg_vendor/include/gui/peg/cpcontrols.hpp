@@ -45,3 +45,6 @@ class PegComboBox : public PegButton {
 };
 
 void OpenCommunication(PegPresentationManager *presentation);
+
+void OpenTextEditor(PegPresentationManager *presentation, bool program);
+bool HandleEditorHardwareKey(unsigned key, unsigned direction);

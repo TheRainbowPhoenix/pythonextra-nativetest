@@ -224,13 +224,17 @@ enum : WORD {
     CMD_REFRESH_TASKS = 100,
     CMD_RESET_EDITOR = 101,
     CMD_FULL_SCREEN = 102,
-    CMD_COMMUNICATION = 103
+    CMD_COMMUNICATION = 103,
+    CMD_NOTEPAD = 104,
+    CMD_PROGRAM = 105
 };
 
 static const PegMenuDescription task_menu_entries[] = {
     {u"Refresh", CMD_REFRESH_TASKS, AF_ENABLED, nullptr},
     {u"Full / Restore", CMD_FULL_SCREEN, AF_ENABLED, nullptr},
     {u"Communication", CMD_COMMUNICATION, AF_ENABLED, nullptr},
+    {u"Notepad", CMD_NOTEPAD, AF_ENABLED, nullptr},
+    {u"Program Editor", CMD_PROGRAM, AF_ENABLED, nullptr},
     {nullptr, 0, 0, nullptr},
 };
 static const PegMenuDescription task_menu[] = {
@@ -255,6 +259,10 @@ class DesktopFrame : public CPMainFrame {
             return true;
         case CMD_COMMUNICATION:
             OpenCommunication(Presentation());
+            return true;
+        case CMD_NOTEPAD:
+        case CMD_PROGRAM:
+            OpenTextEditor(Presentation(), id == CMD_PROGRAM);
             return true;
         case CMD_RESET_EDITOR:
             if (entry) {
@@ -365,6 +373,10 @@ extern "C" void peg_desktop_pen(unsigned x, unsigned y, int down) {
 }
 
 extern "C" void peg_desktop_key(unsigned key, unsigned direction) {
+    if (HandleEditorHardwareKey(key, direction)) {
+        drain();
+        return;
+    }
     PegMessage m(direction == 1 ? PM_KEY : direction == 2 ? PM_KEY_HOLD : PM_KEY_RELEASE);
     m.iData = key;
     m.lData = 0;

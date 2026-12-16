@@ -1,6 +1,7 @@
 """Check 7002 static configuration and boot both SH images on ExQlem."""
 import argparse
 from pathlib import Path
+import re
 import struct
 import subprocess
 import time
@@ -88,7 +89,23 @@ def boot(qemu, elf, expected, config):
                 if expected != TEST:
                     frame = elf.with_suffix(".ppm")
                     frame.unlink(missing_ok=True)
-                    proc.communicate(f'screendump "{frame}"\nquit\n'.encode(), timeout=5)
+                    layout = Path(str(elf) + ".map").read_text()
+                    symbols = {name: int(addr, 16) for addr, name in re.findall(
+                        r"(?m)^\s*(0x[0-9a-f]+)\s+(\w+)", layout)}
+                    base = symbols["__bss_start"]
+                    size = symbols["__bss_end"] - base
+                    dump = elf.with_suffix(".bss")
+                    dump.unlink(missing_ok=True)
+                    commands = (f'stop\nscreendump "{frame}"\n'
+                                f'memsave {base:#x} {size} "{dump}"\nquit\n')
+                    proc.communicate(commands.encode(), timeout=5)
+                    data = dump.read_bytes()
+                    if len(data) != size:
+                        raise ValueError(f"{dump}: incomplete BSS")
+                    for offset, name in [(0x3c, "syscb"), (0x48, "tasks"), (0x9c, "timer")]:
+                        pointer, = struct.unpack_from(">I", data, symbols["sysmt"] - base + offset)
+                        if pointer != symbols[name]:
+                            raise ValueError(f"{dump}: invalid SYSMT pointer to {name}")
                     header, pixels = frame.read_bytes().split(b"255\n", 1)
                     if header.split() != [b"P6", b"320", b"528"] or len(pixels) != 320 * 528 * 3:
                         raise ValueError(f"{frame}: invalid ClassPad screen")

@@ -5,7 +5,7 @@ enum wait { NONE, SLEEP, DELAY, SEM, FLAG, MBX, POOL };
 typedef struct {
     enum wait why;
     unsigned order, mask, *bits;
-    int any, result, wakeup;
+    int any, result;
     Message **mail;
     void **block_out;
 } Wait;
@@ -81,9 +81,78 @@ static int older(int a, int b) {
     return (int)(waits[a].order - waits[b].order) < 0;
 }
 
+ui_rom_syscb syscb;
+ui_rom_sysmt sysmt;
+ui_rom_timer timer;
+static Link queues[16];
+static ui_rom_ready_priority priorities;
+
+static void insert_before(Link *pos, Link *n) {
+    n->next = pos;
+    n->prev = pos->prev;
+    pos->prev->next = n;
+    pos->prev = n;
+}
+
+static void unlink_node(Link *n) {
+    n->prev->next = n->next;
+    n->next->prev = n->prev;
+    n->next = n->prev = NULL;
+}
+
+static void enqueue(TCB *t) {
+    t->state |= UI_ROM_READY;
+    if (t == tasks) {
+        return;
+    }
+    Link *q = &queues[t->priority];
+    t->ready = (uintptr_t)q;
+    t->queue = (uintptr_t)&priorities.bits[0];
+    t->bit = 0x80000000u >> t->priority;
+    priorities.bits[0] |= t->bit;
+    insert_before(q, &t->node);
+}
+
+static void dequeue(TCB *t) {
+    unlink_node(&t->node);
+    t->state &= ~UI_ROM_READY;
+    Link *q = &queues[t->priority];
+    if (q->next == q) {
+        priorities.bits[0] &= ~t->bit;
+    }
+}
+
+static TCB *timed(Link *node) {
+    return (TCB *)((char *)node - offsetof(TCB, timeout));
+}
+
+static void arm(TCB *t, unsigned delta) {
+    Link *end = &timer.timeouts, *pos = end->next;
+    while (pos != end && timed(pos)->left <= delta) {
+        delta -= timed(pos)->left;
+        pos = pos->next;
+    }
+    if (pos != end) {
+        timed(pos)->left -= delta;
+    }
+    t->left = delta;
+    t->state |= UI_ROM_TIMER;
+    insert_before(pos, &t->timeout);
+}
+
 static void ready(int id, int result) {
     TCB *t = &tasks[id];
-    t->state = TTS_RDY;
+    if (t->state & UI_ROM_TIMER) {
+        Link *next = t->timeout.next;
+        if (next != &timer.timeouts) {
+            timed(next)->left += t->left;
+        }
+        unlink_node(&t->timeout);
+    }
+    t->state &= UI_ROM_WAKE_MASK | UI_ROM_SUSPEND | UI_ROM_SUS_MASK;
+    if (!(t->state & UI_ROM_SUSPEND)) {
+        enqueue(t);
+    }
     t->left = t->object = 0;
     waits[id].why = NONE;
     waits[id].order = ++sequence;
@@ -93,8 +162,9 @@ static void ready(int id, int result) {
 static void launch(int id) {
     TCB *t = &tasks[id];
     t->priority = t->base = t->initial;
-    waits[id].wakeup = 0;
-    t->sp = t->top - 24;
+    t->state = 0;
+    t->restore = 2;
+    t->sp = t->stack_limit + 512 - 24;
     for (int i = 0; i < 24; i++) {
         t->sp[i] = 0;
     }
@@ -109,34 +179,58 @@ void task_start(void) {
     t->entry();
     lock();
     disabled = 0;
-    t->state = TTS_DMT;
+    dequeue(t);
+    t->state = UI_ROM_DORMANT;
     // Rebuild a queued activation on the interrupt stack after saving this one.
     __asm__ volatile("trapa #32" ::: "memory");
     panic();
 }
 
 void kernel_init(void) {
+    for (int i = 0; i < 16; i++) {
+        queues[i].next = queues[i].prev = &queues[i];
+    }
+    timer.timeouts.next = timer.timeouts.prev = &timer.timeouts;
+    syscb.max_priority = 15;
+    sysmt.max_task = NTASK;
+    sysmt.static_task = STATIC_TASKS;
+    sysmt.max_priority = 15;
+    sysmt.max_flag = 5;
+    sysmt.max_sem = 11;
+    sysmt.max_mbx = 6;
+    sysmt.max_mpf = 5;
+    sysmt.max_cyc = 1;
+    sysmt.max_message_priority = 8;
+    sysmt.syscb = (uintptr_t)&syscb;
+    sysmt.tcb = (uintptr_t)tasks;
+    sysmt.ready_queue = (uintptr_t)queues;
+    sysmt.ready_priority = (uintptr_t)&priorities;
+    sysmt.timer = (uintptr_t)&timer;
+    sysmt.tick_numerator = sysmt.tick_denominator = 1;
+
     for (int i = 1; i <= 11; i++) {
         sem[i] = capacity[i];
     }
     launch(0);
     for (int i = 1; i <= NTASK; i++) {
-        tasks[i].state = TTS_DMT;
+        tasks[i].state = UI_ROM_DORMANT;
     }
     launch(1);
 }
 
 uint32_t *dispatch(uint32_t *frame, unsigned event) {
     TCB *old = &tasks[running];
-    if (old->state == TTS_RUN || old->state == TTS_WAI) {
+    if (syscb.current_tcb && old->state != UI_ROM_DORMANT) {
         old->sp = frame;
+        old->restore = 1;
     }
-    if (old->state == TTS_DMT && old->activations) {
+    if (old->state == UI_ROM_DORMANT && old->activations) {
         old->activations--;
         launch(running);
     }
     if (event != 0x160) {
         non_task = 1;
+        syscb.irq_count++;
         CHECK(valid_event(event));
         unsigned index = event >> 5;
         counts[index]++;
@@ -150,9 +244,15 @@ uint32_t *dispatch(uint32_t *frame, unsigned event) {
         *(volatile uint16_t *)0xa4490010 = 0x23;
         ++ticks;
         timer_tick();
-        for (int i = 1; i <= NTASK; i++) {
-            TCB *t = &tasks[i];
-            if (t->state == TTS_WAI && t->left != UINT32_MAX && --t->left == 0) {
+        timer.clock_low = ticks;
+        if (!ticks) {
+            timer.clock_high++;
+        }
+        Link *end = &timer.timeouts;
+        if (end->next != end) {
+            timed(end->next)->left--;
+            while (end->next != end && !timed(end->next)->left) {
+                int i = timed(end->next) - tasks;
                 ready(i, waits[i].why == DELAY ? 0 : E_TMOUT);
             }
         }
@@ -162,25 +262,21 @@ uint32_t *dispatch(uint32_t *frame, unsigned event) {
         }
     }
     non_task = 0;
+    int best = 0;
+    for (int p = 1; p <= 15; p++) {
+        if (priorities.bits[0] & (0x80000000u >> p)) {
+            best = (TCB *)queues[p].next - tasks;
+            break;
+        }
+    }
+    syscb.next_tcb = (uintptr_t)&tasks[best];
+    syscb.dispatch_request = best != running ? 2 : 0;
     if (disabled) {
         return frame;
     }
-    if (old->state == TTS_RUN) {
-        old->state = TTS_RDY;
-    }
-    int best = 0;
-    for (int i = 1; i <= NTASK; i++) {
-        TCB *t = &tasks[i];
-        if (t->state != TTS_RDY) {
-            continue;
-        }
-        if (t->priority < tasks[best].priority ||
-            (t->priority == tasks[best].priority && older(i, best))) {
-            best = i;
-        }
-    }
     running = best;
-    tasks[best].state = TTS_RUN;
+    syscb.current_tcb = syscb.next_tcb;
+    syscb.dispatch_request = 0;
     return tasks[best].sp;
 }
 
@@ -207,8 +303,8 @@ int cre_tsk(int id, int priority, void (*entry)(void)) {
     }
     tasks[id].entry = entry;
     tasks[id].initial = priority;
-    tasks[id].top = stacks[id - STATIC_TASKS - 1] + 512;
-    tasks[id].state = TTS_DMT;
+    tasks[id].stack_limit = stacks[id - STATIC_TASKS - 1];
+    tasks[id].state = UI_ROM_DORMANT;
     unlock(sr);
     return 0;
 }
@@ -225,9 +321,9 @@ int act_tsk(int id) {
     }
     unsigned sr = lock();
     int r = 0;
-    if (tasks[id].state == TTS_DMT) {
+    if (tasks[id].state == UI_ROM_DORMANT) {
         launch(id);
-    } else if (tasks[id].activations == 255) {
+    } else if (tasks[id].activations == 15) {
         r = E_QOVR;
     } else {
         tasks[id].activations++;
@@ -285,15 +381,11 @@ int rot_rdq(int pri) {
         return E_PAR;
     }
     unsigned sr = lock();
-    int first = 0;
-    for (int i = 1; i <= NTASK; i++) {
-        if (tasks[i].priority == pri && (tasks[i].state & (TTS_RDY | TTS_RUN)) &&
-            (!first || older(i, first))) {
-            first = i;
-        }
-    }
-    if (first) {
-        waits[first].order = ++sequence;
+    Link *q = &queues[pri];
+    if (q->next != q) {
+        Link *n = q->next;
+        unlink_node(n);
+        insert_before(q, n);
     }
     schedule(sr);
     return 0;
@@ -308,8 +400,14 @@ static int block(unsigned sr, enum wait why, int obj, int timeout) {
     waits[i].why = why;
     waits[i].order = ++sequence;
     tasks[i].object = obj;
-    tasks[i].state = TTS_WAI;
-    tasks[i].left = timeout;
+    TCB *t = &tasks[i];
+    dequeue(t);
+    static const unsigned reasons[] = {0,          UI_ROM_SLEEP, UI_ROM_DELAY, UI_ROM_SEM,
+                                       UI_ROM_FLG, 0x10000,      0x80000};
+    t->state |= UI_ROM_WAIT | reasons[why];
+    if (timeout > 0) {
+        arm(t, timeout);
+    }
     schedule(sr);
     return waits[i].result;
 }
@@ -342,8 +440,8 @@ int tslp_tsk(int timeout) {
         return check_wait(timeout);
     }
     unsigned sr = lock();
-    if (waits[running].wakeup) {
-        waits[running].wakeup--;
+    if (tasks[running].state & UI_ROM_WAKE_MASK) {
+        tasks[running].state--;
         unlock(sr);
         return 0;
     }
@@ -371,14 +469,14 @@ static int wake(int id) {
         return E_NOEXS;
     }
     int r = 0;
-    if (tasks[id].state == TTS_DMT) {
+    if (tasks[id].state == UI_ROM_DORMANT) {
         r = E_OBJ;
     } else if (waits[id].why == SLEEP) {
         ready(id, 0);
-    } else if (waits[id].wakeup == 255) {
+    } else if ((tasks[id].state & UI_ROM_WAKE_MASK) == 15) {
         r = E_QOVR;
     } else {
-        waits[id].wakeup++;
+        tasks[id].state++;
     }
     return r;
 }
@@ -696,7 +794,7 @@ static int release_wait(int id) {
     if (!tasks[id].entry) {
         return E_NOEXS;
     }
-    if (tasks[id].state != TTS_WAI) {
+    if (!(tasks[id].state & UI_ROM_WAIT)) {
         return E_OBJ;
     }
     ready(id, E_RLWAI);
@@ -718,4 +816,67 @@ int rel_wai(int id) {
     int result = release_wait(id);
     schedule(sr);
     return result;
+}
+
+static int suspend_change(int id, int resume) {
+    if (non_task) {
+        return E_CTX;
+    }
+    if (!id && !resume) {
+        id = running;
+    }
+    if (!valid(id)) {
+        return E_ID;
+    }
+    unsigned sr = lock();
+    TCB *t = &tasks[id];
+    int error = 0;
+    if (!t->entry) {
+        error = E_NOEXS;
+    } else if (t->state & UI_ROM_DORMANT) {
+        error = E_OBJ;
+    } else if (!resume) {
+        if (id == running && disabled) {
+            error = E_CTX;
+        } else if ((t->state & UI_ROM_SUS_MASK) == UI_ROM_SUS_MASK) {
+            error = E_QOVR;
+        } else {
+            if (t->state & UI_ROM_READY) {
+                dequeue(t);
+            }
+            t->state = (t->state | UI_ROM_SUSPEND) + 16;
+        }
+    } else if (!(t->state & UI_ROM_SUSPEND)) {
+        error = E_OBJ;
+    } else {
+        if (resume == 2) {
+            t->state &= ~UI_ROM_SUS_MASK;
+        } else {
+            t->state -= 16;
+        }
+        if (!(t->state & UI_ROM_SUS_MASK)) {
+            t->state &= ~UI_ROM_SUSPEND;
+            if (!(t->state & UI_ROM_WAIT)) {
+                enqueue(t);
+            }
+        }
+    }
+    if (error) {
+        unlock(sr);
+    } else {
+        schedule(sr);
+    }
+    return error;
+}
+
+int sus_tsk(int id) {
+    return suspend_change(id, 0);
+}
+
+int rsm_tsk(int id) {
+    return suspend_change(id, 1);
+}
+
+int frsm_tsk(int id) {
+    return suspend_change(id, 2);
 }

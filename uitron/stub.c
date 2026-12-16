@@ -208,7 +208,7 @@ void cpuini(void) {
     tasks[1].entry = monitor;
     tasks[1].initial = 3;
     for (int i = 0; i < 2; i++) {
-        tasks[i].top = stacks[i] + 512;
+        tasks[i].stack_limit = stacks[i];
     }
     kernel_init();
     trace("[kernel] idle + monitor, 2048 bytes per stack\n");

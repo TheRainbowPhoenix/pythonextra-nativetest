@@ -16,6 +16,41 @@ void device_irq(unsigned event) {
 
 static Message key = {.priority = 1};
 
+static volatile int timed_result;
+
+static void wait_short(void) {
+    CHECK(tslp_tsk(100) == E_RLWAI);
+}
+
+static void wait_long(void) {
+    timed_result = tslp_tsk(200);
+}
+
+static void check_hios(void) {
+    CHECK(sysmt.tcb == (uintptr_t)tasks && syscb.current_tcb == (uintptr_t)&tasks[1]);
+    for (int i = 0; i < 15; i++) {
+        CHECK(act_tsk(2) == 0 && wup_tsk(1) == 0 && sus_tsk(2) == 0);
+    }
+    CHECK(act_tsk(2) == E_QOVR && wup_tsk(1) == E_QOVR && sus_tsk(2) == E_QOVR);
+    CHECK(can_act(2) == 15 && rsm_tsk(2) == 0 && tasks[2].state == (UI_ROM_SUSPEND | 0xe0));
+    CHECK(frsm_tsk(2) == 0 && rsm_tsk(2) == E_OBJ);
+    for (int i = 0; i < 15; i++) {
+        CHECK(tslp_tsk(0) == 0);
+    }
+}
+static void check_delta(void) {
+    CHECK(cre_tsk(9, 1, wait_short) == 0 && cre_tsk(10, 1, wait_long) == 0);
+    unsigned start = ticks;
+    CHECK(act_tsk(10) == 0 && act_tsk(9) == 0);
+    CHECK(timer.timeouts.next == &tasks[9].timeout &&
+          tasks[9].timeout.next == &tasks[10].timeout);
+    CHECK(sus_tsk(10) == 0 && rel_wai(9) == 0);
+    CHECK(tasks[10].left > 100 && timer.timeouts.next == &tasks[10].timeout);
+    CHECK(dly_tsk(205) == 0 && ticks - start >= 205);
+    CHECK(tasks[10].state == (UI_ROM_SUSPEND | 16) && timed_result == 0);
+    CHECK(rsm_tsk(10) == 0 && timed_result == E_TMOUT);
+}
+
 static void run_manager(void) {
     unsigned now_bits;
     trace("1 init\n");
@@ -31,6 +66,7 @@ static void run_manager(void) {
     CHECK(tget_mpf(2, &c, 0) == E_TMOUT);
     CHECK(rel_mpf(2, a) == 0 && tget_mpf(2, &c, 0) == 0 && c == a);
     CHECK(rel_mpf(2, b) == 0 && rel_mpf(2, c) == 0);
+    check_hios();
     CHECK(act_tsk(2) == 0 && can_act(2) == 1);
     CHECK(dis_dsp() == 0 && tslp_tsk(1) == E_CTX && ena_dsp() == 0);
     CHECK(tslp_tsk(0) == E_TMOUT && tslp_tsk(-2) == E_PAR);
@@ -40,7 +76,7 @@ static void run_manager(void) {
     CHECK(sig_sem(2) == 0);
     CHECK(tslp_tsk(-1) == 0);
     CHECK(twai_flg(1, 1, 1, &now_bits, -1) == 0);
-    CHECK(cycles && tasks[2].state == TTS_WAI);
+    CHECK(cycles && (tasks[2].state & UI_ROM_WAIT));
     CHECK(iwup_tsk(1) == E_CTX && isig_sem(2) == E_CTX && irel_wai(1) == E_CTX);
     CHECK(rel_wai(1) == E_OBJ);
     CHECK(twai_sem(2, 0) == 0);
@@ -52,6 +88,7 @@ static void run_manager(void) {
     CHECK(twai_sem(2, 100) == E_RLWAI);
     CHECK(sig_sem(2) == 0 && twai_sem(2, 0) == 0);
     trace("ISR semaphore, wake and forced release OK\n");
+    check_delta();
     trace("PASS 7002\n");
     for (;;) {
         CHECK(tslp_tsk(-1) == 0);
@@ -112,7 +149,7 @@ static void ini_tsk_06(void) {
 }
 
 void timer_tick(void) {
-    if (!requested || tasks[1].state != TTS_WAI) {
+    if (!requested || !(tasks[1].state & UI_ROM_WAIT)) {
         return;
     }
     CHECK(sns_ctx() && sig_sem(2) == E_CTX && wup_tsk(1) == E_CTX && rel_wai(1) == E_CTX);

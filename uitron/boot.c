@@ -77,13 +77,13 @@ void cpuini(void) {
     _Static_assert(sizeof(config) == STATIC_TASKS * 28, "7002 static records");
     tasks[0].entry = idle;
     tasks[0].initial = 255;
-    tasks[0].top = stacks[0] + 512;
+    tasks[0].stack_limit = stacks[0];
     for (unsigned i = 0; i < STATIC_TASKS; i++) {
         int id = config[i].id;
         tasks[id].initial = config[i].priority;
         tasks[id].entry = config[i].entry;
         tasks[id].exinf = config[i].exinf;
-        tasks[id].top = stacks[id] + (config[i].bytes ? config[i].bytes / 4 : 512);
+        tasks[id].stack_limit = stacks[id];
     }
     kernel_init();
 #ifndef SELFTEST

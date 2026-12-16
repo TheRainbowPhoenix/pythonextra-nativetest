@@ -42,18 +42,116 @@ int get_tid(int *id);
 unsigned interrupt_count(unsigned event);
 void device_irq(unsigned event);
 
+typedef struct Link {
+    struct Link *next, *prev;
+} Link;
+
 typedef struct {
-    uint32_t next, prev;
+    uint32_t bits[8];
+} ui_rom_ready_priority;
+
+typedef struct {
+    uint32_t next, prev, pattern, status;
+} ui_rom_flag;
+
+typedef struct {
+    uint32_t next;
+
+    union {
+        uint32_t prev, count;
+    } u;
+
+    uint32_t max, status;
+} ui_rom_sem;
+
+typedef struct {
+    Link timeouts;
+    uint32_t cyclic_next, cyclic_prev, alarm_next, alarm_prev, clock_low;
+    uint16_t clock_high, status;
+    uint32_t optimized_initial, optimized_remaining, long_tick, optimized_count, normal_count;
+} ui_rom_timer;
+
+enum {
+    UI_ROM_READY = 0x100,
+    UI_ROM_WAIT = 0x200,
+    UI_ROM_SUSPEND = 0x400,
+    UI_ROM_DORMANT = 0x800,
+    UI_ROM_SLEEP = 0x1000,
+    UI_ROM_DELAY = 0x2000,
+    UI_ROM_SEM = 0x4000,
+    UI_ROM_FLG = 0x8000,
+    UI_ROM_TIMER = 0x08000000,
+    UI_ROM_WAKE_MASK = 0xf,
+    UI_ROM_SUS_MASK = 0xf0
+};
+
+typedef struct {
+    uint32_t current_tcb, quantum;
+    uint8_t dispatch_request, kernel_exec, hook, interrupt_mask;
+    uint32_t next_tcb, max_priority;
+    uint16_t system_status;
+    int16_t coprocessor_id;
+    uint32_t dispatch, dispatch_switch, irq_count, lock_sr;
+} ui_rom_syscb;
+
+/* SYSMT prefix and offsets confirmed against fw3070.bin +0x633b74.
+ * Unsupported sections retain the exact offsets but are not advertised. */
+typedef struct {
+    uint32_t kernel_mask;
+    int16_t timer_interval;
+    uint8_t upper_nest, lower_nest;
+    int16_t max_task, static_task, max_priority, max_flag, max_sem, max_mbx, max_mbf, max_mpl,
+        max_mpf, max_cyc, max_alm, max_svc;
+    uint16_t max_iodev, reserved;
+    uint32_t init_sp, init_blocks, init_end, init_handlers, trace_stack, kernel_stack;
+    uint32_t syscb, ready_priority, ready_queue, tcb;
+    uint32_t unsupported_04c[6];
+    uint32_t flag, flagattr, sem, semattr;
+    uint32_t unsupported_074[10];
+    uint32_t timer;
+    uint32_t unsupported_0a0[72];
+    uint32_t tick_numerator, tick_denominator;
+    int16_t max_message_priority;
+    uint16_t reserved6;
+    uint32_t cache;
+} ui_rom_sysmt;
+
+_Static_assert(sizeof(ui_rom_timer) == 52 && offsetof(ui_rom_timer, status) == 30, "timer");
+_Static_assert(sizeof(ui_rom_syscb) == 40 && offsetof(ui_rom_syscb, next_tcb) == 12 &&
+                   offsetof(ui_rom_syscb, max_priority) == 16,
+               "SYSCB");
+_Static_assert(sizeof(ui_rom_sysmt) == 0x1d0 && offsetof(ui_rom_sysmt, max_task) == 8 &&
+                   offsetof(ui_rom_sysmt, syscb) == 0x3c &&
+                   offsetof(ui_rom_sysmt, tcb) == 0x48 &&
+                   offsetof(ui_rom_sysmt, flag) == 0x64 &&
+                   offsetof(ui_rom_sysmt, sem) == 0x6c &&
+                   offsetof(ui_rom_sysmt, timer) == 0x9c &&
+                   offsetof(ui_rom_sysmt, tick_numerator) == 0x1c0,
+               "SYSMT");
+
+extern ui_rom_syscb syscb;
+extern ui_rom_sysmt sysmt;
+extern ui_rom_timer timer;
+int sus_tsk(int);
+int rsm_tsk(int);
+int frsm_tsk(int);
+
+typedef struct {
+    Link node;
     uint8_t restore, initial;
     uint16_t priority;
-    uint32_t state, ready, queue, bit, *sp, tnext, tprev, left, object;
+    uint32_t state, ready, queue, bit, *sp;
+    Link timeout;
+    uint32_t left, object;
     uint8_t pending, activations, base, pattern;
-    uint32_t *top;
+    uint32_t *stack_limit;
     void (*entry)(void);
     uint32_t exinf;
 } TCB;
 
-_Static_assert(sizeof(TCB) == 64 && offsetof(TCB, sp) == 28 && offsetof(TCB, entry) == 56,
+_Static_assert(sizeof(TCB) == 64 && offsetof(TCB, state) == 12 &&
+                   offsetof(TCB, timeout) == 32 && offsetof(TCB, activations) == 49 &&
+                   offsetof(TCB, sp) == 28 && offsetof(TCB, entry) == 56,
                "7002 TCB");
 extern TCB tasks[NTASK + 1];
 extern volatile unsigned ticks;

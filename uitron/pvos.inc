@@ -482,7 +482,7 @@ static void command(int op, int arg, int slot, int state) {
 
 static void callback(void) {
     TMU1_HANDLER = NULL;
-    CHECK(tasks[5].state == TTS_RUN && TMU1_COUNT > 0);
+    CHECK(syscb.current_tcb == (uintptr_t)&tasks[5] && TMU1_COUNT > 0);
     CHECK(set_flg(5, 1) == 0);
 }
 

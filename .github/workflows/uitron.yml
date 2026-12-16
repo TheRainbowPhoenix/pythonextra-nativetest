@@ -38,5 +38,6 @@ jobs:
             build/uitron*.map
             build/uitron*.serial
             build/uitron*.ppm
+            build/uitron*.bss
             build/uitron*.usb
             build/exqlem-image.txt

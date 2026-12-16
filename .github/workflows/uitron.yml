@@ -14,14 +14,8 @@ jobs:
       - run: |
           sudo apt-get update
           sudo apt-get install -y gcc-sh4-linux-gnu binutils-sh4-linux-gnu clang-format-18
-      - name: Format PEG sources
-        run: |
-          clang-format-18 -i uitron/peg.c uitron/peg.h uitron/pvos.inc
-          for f in uitron/peg.c uitron/peg.h uitron/pvos.inc; do
-            echo "FORMAT_BEGIN $f"
-            base64 -w 0 "$f"; echo
-            echo FORMAT_END
-          done
+      - name: Check clang-format
+        run: clang-format-18 --dry-run --Werror uitron/peg.c uitron/peg.h uitron/pvos.inc
       - run: make -j2 uitron build/uitron-test.elf build/uitron-services.elf uitron-stub
       - uses: ./.github/actions/exqlem
       - name: Boot, exercise keyboard and pen, and capture ClassPad screens
@@ -49,7 +43,6 @@ jobs:
             build/uitron*.map
             build/uitron*.serial
             build/uitron*.ppm
-            build/peg/
             build/uitron*.bss
             build/uitron*.usb
             build/exqlem-image.txt
@@ -88,3 +81,4 @@ jobs:
             build/uitron*.serial
             build/uitron*.bss
             build/uitron*.ppm
+            build/peg/

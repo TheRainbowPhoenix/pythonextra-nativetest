@@ -6,6 +6,9 @@ on:
       - 'uitron/**'
       - 'tools/build_peg_local.sh'
       - 'tools/test_peg_cpp.py'
+      - 'tools/test_peg_communication.py'
+      - 'firmware/serial.c'
+      - 'firmware/serial.h'
       - 'tools/render_peg_wallpaper.py'
       - '.github/workflows/peg-cpp.yml'
   workflow_dispatch:
@@ -44,6 +47,8 @@ jobs:
       - uses: ./.github/actions/exqlem
       - name: Boot the optimized PEG presentation manager
         run: tools/exqlem-ci tools/test_peg_cpp.py /usr/bin/qemu-system-sh4eb build/pegcpp.elf
+      - name: Verify raw SCIF TX and RX from Communication app
+        run: tools/exqlem-ci tools/test_peg_communication.py /usr/bin/qemu-system-sh4eb build/pegcpp.elf
       - name: Convert actual CI screenshots to PNG and verify LCD / VRAM parity
         if: always()
         run: |

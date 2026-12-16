@@ -1,6 +1,6 @@
 #include "kernel.h"
 
-enum wait { NONE, SLEEP, DELAY, SEM, FLAG, MBX, POOL, DTQS, DTQR, MTX, MPL, MBFS, MBFR };
+enum wait { NONE, SLEEP, DELAY, SEM, FLAG, MBX, POOL, DTQS, DTQR, MTX, MPL, MBFS, MBFR, TFL };
 
 typedef struct {
     enum wait why;
@@ -41,6 +41,12 @@ typedef struct {
 
 _Static_assert(sizeof(Cyclic) == 32 && sizeof(Alarm) == 28, "7002 timer objects");
 static Cyclic cycles_table[5];
+CyclicAux cyclic_aux[5];
+uint32_t task_flags[NTASK+1];
+uint8_t task_attrs[NTASK+1];
+OverrunCB overruns[NTASK+1];
+static OverrunHandler overrun_handler;
+static void advance_overrun(void);
 static Alarm alarms[5];
 MailboxCB mailboxes[17];
 FixedCB fixed_pools[17];
@@ -81,7 +87,11 @@ static void unlock(unsigned sr) {
 }
 
 // The SH INTEVT code is the vector number multiplied by 32.
-static InterruptHandler handlers[128];
+VectorEntry interrupt_vectors[128], trap_vectors[128];
+VectorCB vector_cb;
+static void unhandled_irq(unsigned event) { (void)event; panic(); }
+static void timer_irq(unsigned event);
+static uint32_t *bad_trap(uint32_t *frame) { (void)frame; panic(); }
 static volatile unsigned counts[128];
 static volatile int non_task;
 
@@ -109,7 +119,9 @@ int def_inh(unsigned event, InterruptHandler handler) {
         return E_PAR;
     }
     unsigned sr = lock();
-    handlers[event >> 5] = handler;
+    VectorEntry *v = &vector_cb.interrupts[event >> 5];
+    v->address = (uintptr_t)(handler ? handler : unhandled_irq);
+    v->sr = handler ? 0x400010f0 : 0x50001000;
     unlock(sr);
     return E_OK;
 }
@@ -217,6 +229,8 @@ static void ready(int id, int result) {
 static void launch(int id) {
     TCB *t = id ? &tasks[id] : &idle_tcb;
     t->priority = t->base = t->initial;
+    task_flags[id] = 0;
+    overruns[id].status = 0;
     t->state = 0;
     t->restore = 2;
     t->sp = t->stack_limit + 512 - 24;
@@ -235,6 +249,7 @@ void task_start(void) {
     lock();
     disabled = 0;
     release_owned(running);
+    overruns[running].status = 0;
     dequeue(t);
     t->state = UI_ROM_DORMANT;
     // Rebuild a queued activation on the interrupt stack after saving this one.
@@ -244,8 +259,12 @@ void task_start(void) {
 
 uint32_t *dispatch(uint32_t *frame, unsigned event);
 
+static uint32_t *trap_schedule(uint32_t *frame) { return dispatch(frame, 0x160); }
 static uint32_t *dispatch_switch(uint32_t *frame) {
-    return dispatch(frame, 0x160);
+    unsigned number = (*(volatile uint32_t *)0xff000020) >> 2;
+    if (number >= 128) panic();
+    uint32_t *(*handler)(uint32_t *) = (void *)vector_cb.traps[number].address;
+    return handler(frame);
 }
 
 void kernel_init(void) {
@@ -290,7 +309,23 @@ void kernel_init(void) {
     sysmt.trace_mode = sysmt.trace_control = sysmt.debug_memory = UINT32_MAX;
     sysmt.kernel_stack = 0x8cfcfff0;
     sysmt.interrupt_stack = 0x8cfbfff0;
-    sysmt.vector_table = (uintptr_t)handlers;
+    vector_cb.interrupts = interrupt_vectors;
+    vector_cb.traps = trap_vectors;
+    for (unsigned i = 0; i < 128; ++i) {
+        interrupt_vectors[i] = (VectorEntry){(uintptr_t)unhandled_irq, 0x50001000};
+        trap_vectors[i] = (VectorEntry){(uintptr_t)bad_trap, 0x50001000};
+    }
+    interrupt_vectors[0x400 >> 5] = (VectorEntry){(uintptr_t)timer_irq, 0x400010f0};
+    trap_vectors[32] = (VectorEntry){(uintptr_t)trap_schedule, 0x400010f0};
+    sysmt.vector_pool = (uintptr_t)interrupt_vectors;
+    sysmt.trap_pool = (uintptr_t)trap_vectors;
+    sysmt.vector_table = (uintptr_t)&vector_cb;
+    sysmt.task_flags = (uintptr_t)task_flags;
+    sysmt.task_attr = (uintptr_t)task_attrs;
+    sysmt.cyclic_aux = (uintptr_t)cyclic_aux;
+    sysmt.overrun = (uintptr_t)overruns;
+    sysmt.overrun_handler = (uintptr_t)&overrun_handler;
+    overrun_handler = (OverrunHandler)UINT32_MAX;
     sysmt.mailbox = (uintptr_t)mailboxes;
     sysmt.mailbox2 = (uintptr_t)mbxstate;
     sysmt.mailbox_attr = (uintptr_t)mbxattr;
@@ -328,6 +363,7 @@ void kernel_init(void) {
     launch(0);
     for (int i = 1; i <= NTASK; i++) {
         if (tasks[i].entry) {
+            tasks[i].priority = tasks[i].base = tasks[i].initial;
             tasks[i].state = UI_ROM_DORMANT;
         }
     }
@@ -377,12 +413,17 @@ static void advance_time(void) {
     if (end->next != end) {
         Cyclic *c = (Cyclic *)end->next;
         if (!c->left) {
+            unsigned id = c - cycles_table;
+            cyclic_aux[id].queued = 1;
             c->left = c->period;
             c->handler();
+            cyclic_aux[id].queued = 0;
             TIMCB.status |= 1;
         }
         if (c->active) {
-            c->left -= step;
+            unsigned id = c - cycles_table;
+            cyclic_aux[id].carry = c->left < step ? step - c->left : 0;
+            c->left = c->left < step ? 0 : c->left - step;
         }
     }
     end = &TIMCB.timeouts;
@@ -398,6 +439,15 @@ static void advance_time(void) {
         t->left -= dec;
         budget -= dec;
     }
+}
+
+static void timer_irq(unsigned event) {
+    (void)event;
+    *(volatile uint16_t *)0xa4490010 = 0x23;
+    ++ticks;
+    timer_tick();
+    advance_time();
+    advance_overrun();
 }
 
 uint32_t *dispatch(uint32_t *frame, unsigned event) {
@@ -418,17 +468,9 @@ uint32_t *dispatch(uint32_t *frame, unsigned event) {
         CHECK(valid_event(event));
         unsigned index = event >> 5;
         counts[index]++;
-        if (event != 0x400) {
-            InterruptHandler handler = handlers[index];
-            CHECK(handler);
-            handler(event);
-        }
-    }
-    if (event == 0x400) {
-        *(volatile uint16_t *)0xa4490010 = 0x23;
-        ++ticks;
-        timer_tick();
-        advance_time();
+        InterruptHandler handler = (InterruptHandler)vector_cb.interrupts[index].address;
+        CHECK(handler);
+        handler(event);
     }
     if (non_task) {
         syscb.irq_count--;
@@ -467,7 +509,8 @@ int cre_tsk(int id, int priority, void (*entry)(void)) {
         return E_OBJ;
     }
     tasks[id].entry = entry;
-    tasks[id].initial = priority;
+    tasks[id].initial = tasks[id].priority = tasks[id].base = priority;
+    task_attrs[id] = 0; /* no coprocessor requested in this private API */
     tasks[id].stack_limit = stacks[id - STATIC_TASKS - 1];
     tasks[id].state = UI_ROM_DORMANT;
     unlock(sr);
@@ -664,7 +707,7 @@ static int block(unsigned sr, enum wait why, int obj, int timeout) {
     static const unsigned reasons[] = {0,          UI_ROM_SLEEP, UI_ROM_DELAY, UI_ROM_SEM,
                                        UI_ROM_FLG, UI_ROM_MBX, UI_ROM_MPF,
                                        UI_ROM_SDTQ, UI_ROM_RDTQ, UI_ROM_MTX, UI_ROM_MPL,
-                                       UI_ROM_SMBF, UI_ROM_RMBF};
+                                       UI_ROM_SMBF, UI_ROM_RMBF, UI_ROM_TFL};
     t->state |= UI_ROM_WAIT | reasons[why];
     add_object_wait(i, why, obj);
     if (timeout > 0) {
@@ -1786,4 +1829,113 @@ int del_mpf(int id) {
     mpfattr[id] = 255;
     schedule(sr);
     return E_OK;
+}
+
+/* HIOS task-local event flags: OR wait, then return the full pattern and
+ * clear it. Unlike an FLGCB wait, this uses no object wait list. */
+static int task_flag_id(int id) {
+    if (!valid(id)) return E_ID;
+    if (!tasks[id].entry) return E_NOEXS;
+    return tasks[id].state & UI_ROM_DORMANT ? E_OBJ : E_OK;
+}
+static int set_task_flag(int id, unsigned bits) {
+    int e = task_flag_id(id);
+    if (e) return e;
+    task_flags[id] |= bits;
+    if (waits[id].why == TFL && (task_flags[id] & waits[id].mask)) {
+        *waits[id].bits = task_flags[id];
+        task_flags[id] = 0;
+        ready(id, E_OK);
+    }
+    return E_OK;
+}
+int vset_tfl(int id, unsigned bits) {
+    if (non_task) return E_CTX;
+    unsigned sr = lock();
+    int e = set_task_flag(id ? id : running, bits);
+    if (!e) schedule(sr); else unlock(sr);
+    return e;
+}
+int ivset_tfl(int id, unsigned bits) {
+    if (!non_task) return E_CTX;
+    return set_task_flag(id, bits);
+}
+int vclr_tfl(int id, unsigned keep) {
+    if (non_task) return E_CTX;
+    if (!id) id = running;
+    unsigned sr = lock();
+    int e = task_flag_id(id);
+    if (!e) task_flags[id] &= keep;
+    unlock(sr);
+    return e;
+}
+int vtwai_tfl(unsigned mask, unsigned *out, int timeout) {
+    if (!mask || !out) return E_PAR;
+    int e = check_wait(timeout);
+    if (e) return e;
+    unsigned sr = lock();
+    if (task_flags[running] & mask) {
+        *out = task_flags[running];
+        task_flags[running] = 0;
+        unlock(sr);
+        return E_OK;
+    }
+    waits[running].mask = mask;
+    waits[running].bits = out;
+    return block(sr, TFL, 0, timeout);
+}
+int vwai_tfl(unsigned mask, unsigned *out) { return vtwai_tfl(mask, out, TMO_FEVR); }
+int vpol_tfl(unsigned mask, unsigned *out) { return vtwai_tfl(mask, out, TMO_POL); }
+
+/* Budget charged to the interrupted running task at the configured TMU0
+ * granularity. This is not sub-tick cycle accounting. */
+static void advance_overrun(void) {
+    if (!running || !overruns[running].status) return;
+    OverrunCB *o = &overruns[running];
+    if (o->remaining > TICK_UNITS) { o->remaining -= TICK_UNITS; return; }
+    o->remaining = o->status = 0;
+    if ((uintptr_t)overrun_handler != UINT32_MAX)
+        overrun_handler(running, tasks[running].exinf);
+}
+int def_ovr(OverrunHandler handler) {
+    if (non_task) return E_CTX;
+    unsigned sr = lock();
+    overrun_handler = handler ? handler : (OverrunHandler)UINT32_MAX;
+    if (!handler)
+        for (unsigned i=1; i<=NTASK; ++i) overruns[i] = (OverrunCB){0,0,0};
+    unlock(sr);
+    return E_OK;
+}
+static int overrun_id(int id) {
+    if (!valid(id)) return E_ID;
+    if (!tasks[id].entry) return E_NOEXS;
+    return (uintptr_t)overrun_handler == UINT32_MAX ? E_OBJ : E_OK;
+}
+int sta_ovr(int id, unsigned budget) {
+    if (non_task) return E_CTX;
+    if (!id) id = running;
+    unsigned sr = lock();
+    int e = overrun_id(id);
+    if (!e) overruns[id] = (OverrunCB){budget,budget,1};
+    unlock(sr);
+    return e;
+}
+int stp_ovr(int id) {
+    if (non_task) return E_CTX;
+    if (!id) id = running;
+    unsigned sr = lock();
+    int e = overrun_id(id);
+    if (!e) overruns[id].budget = overruns[id].status = 0;
+    unlock(sr);
+    return e;
+}
+int ref_ovr(int id, OverrunCB *out) {
+    if (non_task) return E_CTX;
+    if (!out) return E_PAR;
+    if (!id) id = running;
+    unsigned sr = lock();
+    int e = overrun_id(id);
+    if (!e) *out = overruns[id];
+    unlock(sr);
+    return e;
 }

@@ -76,11 +76,31 @@ def check_tables(data, symbols, rom):
     absent.update(range(0x74, 0x9c, 4))
     absent.update(range(0xb0, 0xc4, 4))
     absent.update(range(0x198, 0x1a8, 4))
+    live_offsets.update({0x50, 0xac, 0xc0, 0x114, 0x160, 0x1b8, 0x1bc})
     absent -= live_offsets
     for offset in live_offsets - {0x38, 0x150, 0xb0}:
         pointer = table[offset // 4]
         if not base <= pointer < base + len(data):
             raise ValueError(f"SYSMT +{offset:#x} outside BSS")
+    irq, traps = words(table[0x118//4], 2)
+    if (irq, traps) != (table[0xc0//4], table[0x114//4]):
+        raise ValueError("VCTCB points to wrong vector tables")
+    for addr in (irq, traps):
+        for i in range(128):
+            pc, sr = words(addr+8*i, 2)
+            if not 0x8cfd0000 <= pc < base or sr not in (0x50001000, 0x400010f0):
+                raise ValueError("invalid vector entry")
+    if words(traps+32*8, 2) == words(traps, 2):
+        raise ValueError("TRAPA 32 not installed")
+    if words(table[0x50//4], 49) != (0,)*49:
+        raise ValueError("unexpected task flags at normal boot")
+    if any(data[table[0x160//4]-base:table[0x160//4]-base+49]):
+        raise ValueError("unexpected coprocessor task attributes")
+    if words(table[0x1b8//4], 49*3) != (0,)*(49*3) or words(table[0x1bc//4],1) != (0xffffffff,):
+        raise ValueError("unexpected overrun handler state")
+    aux = words(table[0xac//4], 10)
+    if any(aux[2*i+1] not in (0,1) for i in range(5)):
+        raise ValueError("cyclic auxiliary flags")
     if (table[0x38 // 4], table[0x150 // 4]) != (0x8cfcfff0, 0x8cfbfff0):
         raise ValueError("invalid kernel or interrupt stack")
     if table[0xb0 // 4] != 0x8ce80000 or table[0xf4 // 4] != 0x100000:

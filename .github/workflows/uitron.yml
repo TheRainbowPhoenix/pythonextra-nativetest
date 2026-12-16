@@ -2,6 +2,7 @@ name: PVOS 7002 SH boot
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
+  packages: read
 env:
   EXQLEM_IMAGE: ${{ vars.EXQLEM_IMAGE }}
 jobs:
@@ -41,3 +42,35 @@ jobs:
             build/uitron*.bss
             build/uitron*.usb
             build/exqlem-image.txt
+  hollyhock:
+    name: HollyHock 3 GCC SH4A boot
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build with HollyHock 3 v2.2.2
+        run: |
+          image=ghcr.io/classpaddev/hollyhock-3:v2.2.2
+          docker pull "$image"
+          docker image inspect "$image" --format '{{json .RepoDigests}}' > hh3-toolchain.txt
+          docker run --rm --entrypoint /bin/bash -v "$PWD:/src" -w /src -u "$(id -u):$(id -g)" "$image" -c '
+            set -eu
+            sh4a_nofpueb-elf-gcc --version
+            make -j2 CROSS=sh4a_nofpueb-elf- CFLAGS="-mb -m4a-nofpu -O2 -ffreestanding -fno-builtin -fno-pic -fno-pie -fno-stack-protector -Wall -Wextra" uitron build/uitron-test.elf build/uitron-services.elf uitron-stub
+          '
+      - uses: ./.github/actions/exqlem
+      - name: Replay on ExQlem
+        run: tools/exqlem-ci tools/test_uitron.py /usr/bin/qemu-system-sh4eb build/uitron{,-test,-services}.elf
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: uitron-7002-hollyhock
+          path: |
+            hh3-toolchain.txt
+            build/uitron*.elf
+            build/uitron*.map
+            build/uitron*.serial
+            build/uitron*.bss
+            build/uitron*.ppm

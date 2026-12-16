@@ -106,6 +106,37 @@ static void wait_on_objects(void) {
     CHECK(loc_mtx(1) == E_OK);
     /* Returning with a mutex must release ownership. */
 }
+static volatile unsigned flag_handoff, overrun_fired;
+static void wait_task_flag(void) {
+    unsigned bits;
+    CHECK(vwai_tfl(2, &bits) == E_OK && bits == 6);
+    CHECK(vpol_tfl(2, &bits) == E_TMOUT);
+    flag_handoff = 1;
+}
+static void on_overrun(int id, unsigned exinf) {
+    CHECK(sns_ctx() && id == 1 && exinf == 0);
+    ++overrun_fired;
+}
+static void check_extensions(void) {
+    unsigned bits;
+    OverrunCB o;
+    CHECK(sysmt.task_flags == (uintptr_t)task_flags && sysmt.vector_table == (uintptr_t)&vector_cb);
+    CHECK(vset_tfl(0, 7) == E_OK && vclr_tfl(0, 6) == E_OK);
+    CHECK(vpol_tfl(2, &bits) == E_OK && bits == 6 && !task_flags[1]);
+    CHECK(vpol_tfl(2, &bits) == E_TMOUT);
+    CHECK(cre_tsk(12, 1, wait_task_flag) == E_OK && act_tsk(12) == E_OK);
+    CHECK(tasks[12].state & UI_ROM_TFL);
+    CHECK(vset_tfl(12, 4) == E_OK && !flag_handoff);
+    CHECK(vset_tfl(12, 2) == E_OK && flag_handoff);
+    CHECK(vset_tfl(12, 1) == E_OBJ);
+    CHECK(vtwai_tfl(1, &bits, 2*TICK_UNITS) == E_TMOUT);
+    CHECK(sta_ovr(0, 1000) == E_OBJ && def_ovr(on_overrun) == E_OK);
+    CHECK(sta_ovr(0, 3*TICK_UNITS) == E_OK);
+    while (!overrun_fired) __asm__ volatile("nop");
+    CHECK(ref_ovr(0, &o) == E_OK && !o.status && !o.remaining);
+    CHECK(sta_ovr(0, 1000) == E_OK && stp_ovr(0) == E_OK);
+    CHECK(def_ovr(NULL) == E_OK && sta_ovr(0, 1000) == E_OBJ);
+}
 static void check_handoff(void) {
     void *p;
     CHECK(cre_mbf(2, 0, 8, 0) == E_OK);
@@ -197,6 +228,7 @@ static void run_manager(void) {
     check_delta();
     check_timer();
     check_handoff();
+    check_extensions();
     trace("PASS 7002\n");
     for (;;) {
         CHECK(tslp_tsk(-1) == 0);

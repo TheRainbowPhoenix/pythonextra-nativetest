@@ -165,6 +165,7 @@ enum {
     UI_ROM_RMBF = 0x00200000,
     UI_ROM_MPF = 0x00400000,
     UI_ROM_MPL = 0x00800000,
+    UI_ROM_TFL = 0x01000000,
     UI_ROM_TIMER = 0x08000000,
     UI_ROM_WAKE_MASK = 0xf,
     UI_ROM_SUS_MASK = 0xf0
@@ -249,6 +250,29 @@ static inline void advance_clock(Timer7002 *clock, unsigned step) {
 
 extern ui_rom_syscb syscb;
 extern ui_rom_sysmt sysmt;
+typedef struct { uint32_t address, sr; } VectorEntry;
+typedef struct { VectorEntry *interrupts, *traps; } VectorCB;
+typedef struct { uint32_t carry, queued; } CyclicAux;
+typedef struct { uint32_t budget, remaining, status; } OverrunCB;
+typedef void (*OverrunHandler)(int id, unsigned exinf);
+_Static_assert(sizeof(VectorEntry) == 8 && sizeof(VectorCB) == 8 &&
+               sizeof(CyclicAux) == 8 && sizeof(OverrunCB) == 12, "HIOS extension ABI");
+extern VectorCB vector_cb;
+extern VectorEntry interrupt_vectors[128], trap_vectors[128];
+extern uint32_t task_flags[NTASK+1];
+extern uint8_t task_attrs[NTASK+1];
+extern CyclicAux cyclic_aux[5];
+extern OverrunCB overruns[NTASK+1];
+int vset_tfl(int id, unsigned pattern);
+int ivset_tfl(int id, unsigned pattern);
+int vclr_tfl(int id, unsigned keep);
+int vtwai_tfl(unsigned mask, unsigned *out, int timeout);
+int vwai_tfl(unsigned mask, unsigned *out);
+int vpol_tfl(unsigned mask, unsigned *out);
+int def_ovr(OverrunHandler handler);
+int sta_ovr(int id, unsigned budget);
+int stp_ovr(int id);
+int ref_ovr(int id, OverrunCB *out);
 typedef void (*AlarmHandler)(unsigned);
 int cre_alm(int id, AlarmHandler handler, unsigned exinf);
 int sta_alm(int id, unsigned delay);

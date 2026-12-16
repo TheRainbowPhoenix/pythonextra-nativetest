@@ -291,7 +291,7 @@ extern "C" void peg_desktop_init() {
     pm->Add(taskwin, FALSE);
     trace("PEG task snapshot ready\n");
 
-    fontwin = new TitleWindow({24, 263, 309, 514}, u"Editor");
+    fontwin = new TitleWindow({24, 263, 309, 468}, u"Editor");
     auto *a = new PegTextBox({32, 294, 301, 354}, 4, FF_RECESSED | TJ_LEFT, samples, 256);
     a->SetFont(&StockFont1);
     fontwin->Add(a, FALSE);
@@ -309,7 +309,8 @@ extern "C" void peg_desktop_init() {
     pm->Add(icon, FALSE);
     auto *label = new PegString({80, 478, 225, 506}, graphics_label, 8, FF_RAISED);
     label->RemoveStatus(PSF_ACCEPTS_FOCUS);
-    fontwin->Add(label, FALSE);
+    label->RemoveStatus(PSF_SELECTABLE);
+    pm->Add(label, FALSE);
     pm->Invalidate(full);
     pm->Draw();
     drain();

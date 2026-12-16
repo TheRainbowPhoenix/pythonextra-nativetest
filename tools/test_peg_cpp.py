@@ -109,12 +109,17 @@ def test(qemu, elf, out, direct=False):
                 dragged = screenshot("03-dragged")
                 assert region(desktop,10,58,300,30) != region(dragged,10,58,300,30), "window did not move"
                 assert region(dragged,12,60,8,28) == region(expected,12,60,8,28), "wallpaper not restored under moved window"
+                assert region(dragged,40,478,32,29) != region(expected,40,478,32,29), "native icon missing"
                 pen(52,490,True)
                 wait_log("8 pen down",4)
                 pen(52,490,False)
                 wait_log("8 pen up",3)
+                wait_log("PEG graphics drawn")
                 graphics = screenshot("04-graphics")
-                assert region(graphics,100,170,150,210) != region(dragged,100,170,150,210), "PEG demo not displayed"
+                sample = region(graphics,30,165,245,220)
+                colors = list(zip(sample[::3], sample[1::3], sample[2::3]))
+                assert colors.count((0,190,0)) > 500, "original polygon fill missing"
+                assert colors.count((0,0,0)) > 500, "original circle fill missing"
                 call("quit")
         finally:
             if proc.poll() is None:

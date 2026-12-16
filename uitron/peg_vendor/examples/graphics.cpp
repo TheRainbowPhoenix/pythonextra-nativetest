@@ -7,6 +7,8 @@
  */
 #include <gui/peg/peg.hpp>
 
+extern "C" void trace(const char *);
+
 class GraphicsWin : public PegDecoratedWindow {
   public:
     explicit GraphicsWin(const PegRect &rect) : PegDecoratedWindow(rect, FF_THICK) {
@@ -75,6 +77,7 @@ class GraphicsWin : public PegDecoratedWindow {
         Screen()->Circle(this, xCenter, yCenter, Radius, PolyColor, 1 + Radius / 8);
         mClip = OldClip;
         EndDraw();
+        trace("PEG graphics drawn\n");
     }
 };
 

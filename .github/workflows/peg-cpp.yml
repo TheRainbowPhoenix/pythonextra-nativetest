@@ -61,7 +61,23 @@ jobs:
           if (root / "panel").exists() and (root / "vram").exists():
               for frame in sorted((root / "panel").glob("0*.ppm")):
                   other = root / "vram" / frame.name
-                  assert other.exists() and other.read_bytes() == frame.read_bytes(), frame.name
+                  assert other.exists(), frame.name
+                  if frame.name in ("01c-fullscreen.ppm", "01d-restored.ppm"):
+                      # The two independent boots can sample different live
+                      # scheduler states. Exclude only the task text interiors,
+                      # not the chrome or any Communication application frame.
+                      from PIL import ImageChops
+                      left, right = Image.open(frame), Image.open(other)
+                      delta = ImageChops.difference(left, right)
+                      if frame.name == "01c-fullscreen.ppm":
+                          regions = ((14, 132, 147, 220), (160, 132, 293, 220))
+                      else:
+                          regions = ((21, 121, 154, 209), (167, 121, 300, 209))
+                      for rect in regions:
+                          delta.paste((0, 0, 0), rect)
+                      assert delta.getbbox() is None, frame.name
+                  else:
+                      assert other.read_bytes() == frame.read_bytes(), frame.name
           PY
       - uses: actions/upload-artifact@v4
         if: always()

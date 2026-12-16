@@ -118,3 +118,13 @@ extra tasks; a full-boot comparison is not yet meaningful). It does not
 compare unused/pending fields or full CPU registers. Snapshot decoder
 unit tests run in CI with synthetic big-endian data. No claim is made
 that a stock ROM behavioral trace has yet been collected.
+
+The native CI test additionally stops the emulated CPU at a stable
+snapshot fixture, captures the actual `ui_hios` RAM using QMP pmemsave,
+decodes it independently of the guest and compares it to
+`uitron/snapshot-expected.json`. This covers a ready FIFO, timed semaphore
+wait combined with suspension, timed event flag wait, queued activations,
+queued wakeup, and delta timer ordering. CI requires BOTH the guest
+serial markers and matching decoded state. Artifacts retain the raw
+RAM, register text, decoded JSON and differences. The expected fixture
+is source-derived, not a captured original ROM execution.

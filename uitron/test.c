@@ -146,6 +146,26 @@ static void layout_suite(void) {
     logline("UITRON: PASS live HIOS queues delta timer suspend delete ABI");
     logline("UITRON: PASS binary-derived SYSMT limits and live SYSCB");
 }
+/* Leave a nontrivial, stable state for QMP memory capture. */
+static void snapshot_sem(EXINF arg) {
+    (void)arg; (void)twai_sem(1,7); fail("UITRON: FAIL snapshot semaphore resumed");
+}
+static void snapshot_flg(EXINF arg) {
+    (void)arg; FLGPTN value=0; (void)twai_flg(1,1,TWF_ORW,&value,11);
+    fail("UITRON: FAIL snapshot flag resumed");
+}
+static void snapshot_fixture(void) {
+    ui_reset();
+    T_CSEM s={TA_TPRI,0,3}; T_CFLG f={TA_WMUL,0x10};
+    CHECK(cre_sem(1,&s)==E_OK && cre_flg(1,&f)==E_OK);
+    create(2,3,TA_ACT,snapshot_sem,0);
+    create(3,4,TA_ACT,snapshot_flg,0);
+    CHECK(ui_run()==E_OK);
+    CHECK(sus_tsk(2)==E_OK && ui_tick(2)==E_OK);
+    create(4,2,TA_ACT,once,4); create(5,2,TA_ACT,once,5);
+    CHECK(act_tsk(4)==E_OK && act_tsk(4)==E_OK && wup_tsk(4)==E_OK);
+    logline("UITRON: SNAPSHOT READY");
+}
 static void suite(void) {
     const T_CSEM empty={TA_TFIFO,0,1};
     const T_CFLG clear={TA_CLR,0};
@@ -205,6 +225,7 @@ static void suite(void) {
     logline("UITRON: PASS priority rotation queue cancellation deadline order");
     layout_suite();
     logline("UITRON: PASS ABI layout assertions");
+    snapshot_fixture();
     logline("UITRON: ALL PASS");
 }
 #ifdef UI_HOST

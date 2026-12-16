@@ -61,3 +61,9 @@ python3 tools/app_run.py --qemu /path/to/qemu-system-sh4eb --kernel build/myaddi
 Omit --root for an empty fixture. The generic runner captures the serial stream, CPU registers, actual framebuffer and QMP input actions. Add --expect-log for required guest output and --expect-return 0 for an app that exits. A rendered screen alone is not proof of functionality; use app-specific assertions. The legacy PE: serial prefix is retained for existing scripts. No raw-flash/Fygue filesystem, writable storage, full OS task scheduler, or proprietary ROM is provided. Applications using direct hardware paths may uncover missing ExQlem peripherals or require additional OS services.
 
 The local reference OS identifies 02.01.7002 at binary offset 0x20020 and HHK guard at 0x14fffe0; the stub supplies synthetic strings and emulator-calibrated touch coefficients, not copied firmware. Do not commit the reference OS or firmware dumps.
+
+### Experimental PVOS 7002 boot
+
+[The µITRON target](uitron/README.md) builds a separate big-endian ClassPad
+kernel with six tasks. Run `make test-uitron QEMU=/path/to/qemu-system-sh4eb`
+with ExQlem. The default HH3 build is unchanged.

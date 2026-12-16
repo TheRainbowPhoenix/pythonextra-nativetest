@@ -1,0 +1,29 @@
+name: PVOS 7002 SH boot
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  classpad:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-sh4-linux-gnu binutils-sh4-linux-gnu libslirp0 libjpeg-turbo8 libgtk-3-0t64 libepoxy0 libpixman-1-0
+      - run: make -j2 uitron build/uitron-test.elf
+      - name: Fetch pinned ExQlem
+        run: |
+          curl -fsSL --retry 3 https://github.com/TheRainbowPhoenix/EXeXS_test/releases/download/Test/ExQlem-linux-x86_64.zip -o em.zip
+          echo '599c48a020fb7c26612f5536fe3dea4666e0259b8dc2426088563b34d4ccaf00  em.zip' | sha256sum -c -
+          mkdir em
+          unzip -p em.zip ExQlem-linux-x86_64.tar.gz | tar xz -C em
+      - run: make test-uitron QEMU=em/bin/qemu-system-sh4eb
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: uitron-7002
+          path: |
+            build/uitron*.elf
+            build/uitron*.map
+            build/uitron*.serial

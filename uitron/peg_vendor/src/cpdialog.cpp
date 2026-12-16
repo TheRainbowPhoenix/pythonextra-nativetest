@@ -140,7 +140,7 @@ PegVertList::PegVertList(const PegRect &rect) : PegWindow(rect, FF_THIN) {
 }
 
 void PegVertList::AddChoices(const TCHAR *const *items, unsigned count, unsigned selected,
-                            WORD firstId) {
+                             WORD firstId) {
     if (!count) {
         return;
     }
@@ -151,8 +151,8 @@ void PegVertList::AddChoices(const TCHAR *const *items, unsigned count, unsigned
     for (unsigned i = 0; i < count; ++i) {
         SIGNED y = mClient.wTop + i * height;
         AddToEnd(new PegRadioButton({SIGNED(mClient.wLeft + 2), y, SIGNED(mClient.wRight - 2),
-                                    SIGNED(y + height - 2)},
-                                   items[i], firstId + i, selected == i),
+                                     SIGNED(y + height - 2)},
+                                    items[i], firstId + i, selected == i),
                  FALSE);
     }
 }
@@ -220,10 +220,10 @@ class SetupDialog : public CPDialog {
         if (stage == 3) {
             const TCHAR *prompt = selection ? u"You selected Ni-MH batteries."
                                             : u"You selected alkaline batteries.";
-            auto *heading = new PegPrompt(
-                {SIGNED(mClient.wLeft + 95), SIGNED(mClient.wTop + 20),
-                 SIGNED(mClient.wRight - 4), SIGNED(mClient.wTop + 50)},
-                u"Warning");
+            auto *heading =
+                new PegPrompt({SIGNED(mClient.wLeft + 95), SIGNED(mClient.wTop + 20),
+                               SIGNED(mClient.wRight - 4), SIGNED(mClient.wTop + 50)},
+                              u"Warning");
             Add(heading, FALSE);
             AddText(prompt, 90, 134);
             AddText(u"Battery capacity detection depends on battery type. OK?", 140, 220);
@@ -250,9 +250,9 @@ class SetupDialog : public CPDialog {
             prompt = u"Select the type of batteries that are loaded.";
         }
         AddText(prompt, 20, stage == 2 ? 90 : 70);
-        choices_ = new PegVertList(
-            {SIGNED(mClient.wLeft + left), SIGNED(mClient.wTop + top),
-             SIGNED(mClient.wRight - 30), SIGNED(mClient.wBottom - bottom)});
+        choices_ =
+            new PegVertList({SIGNED(mClient.wLeft + left), SIGNED(mClient.wTop + top),
+                             SIGNED(mClient.wRight - 30), SIGNED(mClient.wBottom - bottom)});
         choices_->AddChoices(items, count, selection, ChoiceBase);
         Add(choices_, FALSE);
         if (stage == 2) {

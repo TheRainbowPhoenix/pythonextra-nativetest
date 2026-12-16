@@ -9,8 +9,8 @@ PegBitmap closeImages[] = {
     {BMF_HAS_TRANS, 16, 24, 24, 0x410, reinterpret_cast<UCHAR *>(closeOff)},
     {BMF_HAS_TRANS, 16, 24, 24, 0x410, reinterpret_cast<UCHAR *>(closeOn)},
 };
-PegBitmap warningImage = {BMF_HAS_TRANS, 16, 75, 75, 0x410,
-                          reinterpret_cast<UCHAR *>(warningPixels)};
+PegBitmap warningImage = {
+    BMF_HAS_TRANS, 16, 75, 75, 0x410, reinterpret_cast<UCHAR *>(warningPixels)};
 
 // Big-endian RGB565 words from fw3070(1).bin, initialized RAM copy in 7002.
 // See CPPEG-PORT.md for the address mapping and extraction command.
@@ -81,8 +81,7 @@ void CPPEG::DrawButtonPattern(PegThing &thing, const PegRect &rect, bool pressed
         thing.Rectangle(face, PegColor(colors[i], fill, CF_FILL), 1);
         if (i != 0) {
             SIGNED inset = i == 2 ? 2 : 1;
-            line(face.wLeft + inset, face.wTop, face.wRight - inset, face.wTop,
-                 colors[i + 3]);
+            line(face.wLeft + inset, face.wTop, face.wRight - inset, face.wTop, colors[i + 3]);
         }
         face--;
     }
@@ -96,8 +95,7 @@ void CPPEG::DrawDialogPattern(PegThing &thing, const PegRect &rect, SIGNED title
     Fill(thing, rect, WHITE);
     constexpr COLORVAL sides[] = {0x5acb, 0xbdd7, 0xdedb, 0xef5d, 0xf79e};
     constexpr COLORVAL top[] = {0xbdd7, 0xad55, 0xce59, 0xe71c, 0xf79e};
-    constexpr COLORVAL bottom[] = {0xf79e, 0xdedb, 0xbdd7, 0xa514, 0x9492, 0x5acb,
-                                   0xb596};
+    constexpr COLORVAL bottom[] = {0xf79e, 0xdedb, 0xbdd7, 0xa514, 0x9492, 0x5acb, 0xb596};
     SIGNED y = rect.wTop + titleHeight;
     for (SIGNED i = 0; i < 5; ++i) {
         PegColor edge(sides[i], 0, CF_NONE);
@@ -108,8 +106,8 @@ void CPPEG::DrawDialogPattern(PegThing &thing, const PegRect &rect, SIGNED title
     }
     for (SIGNED i = 0; i < 7; ++i) {
         SIGNED inset = i >= 5 ? 1 : 0;
-        thing.Line(rect.wLeft + inset, rect.wBottom - i, rect.wRight - inset,
-                   rect.wBottom - i, PegColor(bottom[i], 0, CF_NONE));
+        thing.Line(rect.wLeft + inset, rect.wBottom - i, rect.wRight - inset, rect.wBottom - i,
+                   PegColor(bottom[i], 0, CF_NONE));
     }
 }
 

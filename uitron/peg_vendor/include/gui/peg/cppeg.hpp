@@ -91,11 +91,13 @@ class PegMenuBar : public PegThing {
 class PegTitle : public PegThing {
   public:
     PegTitle(const PegRect &rect, const TCHAR *text);
+    void SetCloseButton(bool enabled);
     void Draw() override;
     SIGNED Message(const PegMessage &message) override;
 
   private:
     const TCHAR *text_;
+    bool closeEnabled_ = true;
 };
 
 class PegStatusBar : public PegThing {
@@ -149,6 +151,7 @@ class CPMainFrame : public PegDecoratedWindow {
     SIGNED Message(const PegMessage &message) override;
     static PegRect FullAppRectangle(const PegRect &screen);
     bool AttachModule(CPModuleWindow *module);
+    void SetCloseButton(bool enabled);
     PegThing *Remove(PegThing *who, BOOL draw = TRUE) override;
 
   protected:

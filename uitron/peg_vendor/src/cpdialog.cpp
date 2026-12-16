@@ -165,14 +165,14 @@ void CPDialog::AddActions(const TCHAR *accept, const TCHAR *cancel) {
 }
 
 namespace {
-const TCHAR *const languages[] = {u"Deutsch", u"English", u"Español", u"Français", u"Suomi"};
+const TCHAR *const languages[] = {u"Deutsch", u"English", u"Espa\ued12ol", u"Fran\ued08ais", u"Suomi"};
 const TCHAR *const keyboards[] = {u"QWERTY", u"AZERTY", u"QWERTZ", u"ABC"};
 const TCHAR *const batteries[] = {u"Alkaline batteries", u"Ni-MH batteries"};
 
 class SetupDialog : public CPDialog {
   public:
     SetupDialog(unsigned stage, unsigned selection)
-        : CPDialog({10, 0, 308, SIGNED(stage == 0 ? 358 : 258)}, Title(stage)), stage_(stage),
+        : CPDialog({10, 0, 308, SIGNED(stage == 0 || stage == 3 ? 358 : 258)}, Title(stage)), stage_(stage),
           selection_(selection) {
         const TCHAR *const *items = keyboards;
         unsigned count = 4;
@@ -187,14 +187,20 @@ class SetupDialog : public CPDialog {
             items = batteries;
             count = 2;
             prompt = u"Select the type of batteries that are loaded.";
-            top = mClient.wTop + 78;
+            top = mClient.wTop + 100;
+            SetCloseButton(false);
         } else if (stage == 3) {
             prompt = selection ? u"You selected Ni-MH batteries."
                                : u"You selected alkaline batteries.";
         }
-        AddText(prompt, 20, stage == 1 ? 54 : 67);
         if (stage < 3) {
-            SIGNED left = mClient.wLeft + (stage == 0 ? 30 : 20);
+            AddText(prompt, 20, stage == 1 ? 54 : stage == 2 ? 90 : 67);
+        } else {
+            AddText(u"Warning", 20, 50);
+            AddText(prompt, 90, 134);
+        }
+        if (stage < 3) {
+            SIGNED left = mClient.wLeft + (stage == 1 ? 20 : 30);
             SIGNED right = mClient.wRight - 30;
             SIGNED row = stage == 0 ? 34 : 26;
             for (unsigned i = 0; i < count; ++i) {
@@ -203,9 +209,17 @@ class SetupDialog : public CPDialog {
                                        ChoiceBase + i, i == selection),
                     FALSE);
             }
-            AddActions();
+            if (stage == 2) {
+                SIGNED x = (mClient.wLeft + mClient.wRight) / 2 - 48;
+                SIGNED y = mClient.wBottom - 40;
+                Add(new PegTextButton({x, y, SIGNED(x + 97), SIGNED(y + 34)}, u"Set",
+                                      DialogAccept),
+                    FALSE);
+            } else {
+                AddActions();
+            }
         } else {
-            AddText(u"Battery capacity detection depends on battery type. OK?", 67, 126);
+            AddText(u"Battery capacity detection depends on battery type. OK?", 140, 220);
             AddActions(u"OK", u"Cancel");
         }
     }
@@ -252,7 +266,7 @@ class SetupDialog : public CPDialog {
         if (stage == 1) {
             return u"Keyboard";
         }
-        return stage == 2 ? u"Battery Settings" : u"Confirmation";
+        return stage == 2 ? u"Battery Settings" : u"Warning";
     }
 };
 
@@ -279,7 +293,7 @@ class SetupHost : public PegWindow {
                 selections_[stage_] = message.lData;
             }
             ++stage_;
-        } else if (stage_ == 3) {
+        } else if (stage_ >= 2) {
             stage_ = 2;
         } else {
             ++stage_;

@@ -495,25 +495,31 @@ PegTitle::PegTitle(const PegRect &rect, const TCHAR *text)
     RemoveStatus(PSF_ACCEPTS_FOCUS);
 }
 
+void PegTitle::SetCloseButton(bool enabled) {
+    closeEnabled_ = enabled;
+}
+
 void PegTitle::Draw() {
     BeginDraw();
     CPPEG::DrawTitlePattern(*this, mReal);
     PegColor white(0xffff, 0, CF_NONE), shadow(0, 0, CF_NONE);
     SIGNED y = mReal.wTop + (CPPEG::TitleHeight - TextHeight(text_, &StockFont1)) / 2 + 1;
     PegRect saved = mClip;
-    if (mClip.wRight > mReal.wRight - 25) {
+    if (closeEnabled_ && mClip.wRight > mReal.wRight - 25) {
         mClip.wRight = mReal.wRight - 25;
     }
     DrawText({SIGNED(mReal.wLeft + 14), SIGNED(y + 1)}, text_, shadow, &StockFont1);
     DrawText({SIGNED(mReal.wLeft + 13), y}, text_, white, &StockFont1);
     mClip = saved;
-    DrawText({SIGNED(mReal.wRight - 19), y}, u"X", white, &StockFont1);
+    if (closeEnabled_) {
+        DrawText({SIGNED(mReal.wRight - 19), y}, u"X", white, &StockFont1);
+    }
     EndDraw();
 }
 
 SIGNED PegTitle::Message(const PegMessage &message) {
     if (message.wType == PM_LBUTTONDOWN && Parent()) {
-        if (message.Point.x > mReal.wRight - 24) {
+        if (closeEnabled_ && message.Point.x > mReal.wRight - 24) {
             PegMessage close(Parent(), PM_CLOSE);
             MessageQueue()->Push(close);
         } else {
@@ -613,6 +619,12 @@ CPMainFrame::CPMainFrame(const PegRect &rect, const TCHAR *title,
         Add(status_, FALSE);
     }
     LayoutChrome();
+}
+
+void CPMainFrame::SetCloseButton(bool enabled) {
+    if (title_) {
+        title_->SetCloseButton(enabled);
+    }
 }
 
 void CPMainFrame::InitClient() {

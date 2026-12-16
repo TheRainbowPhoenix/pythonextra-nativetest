@@ -127,15 +127,23 @@ def test(qemu, elf, out, direct=False):
                 verify_text(language, 20, 55, 230, 25)
                 verify_text(language, 75, 120, 160, 23)
                 verify_text(language, 45, 319, 50, 20)
-                taps = 0
+                def event_count(event):
+                    return serial.read_text(errors="replace").count(event)
+
+                def down_at(x, y, button=True):
+                    n = event_count("8 pen down")
+                    pen(x, y, True, button)
+                    wait_log("8 pen down", n + 1)
+
+                def up_at(x, y):
+                    n = event_count("8 pen up")
+                    pen(x, y, False)
+                    wait_log("8 pen up", n + 1)
+                    time.sleep(.035)
 
                 def tap(x, y):
-                    nonlocal taps
-                    taps += 1
-                    pen(x, y, True)
-                    wait_log("8 pen down", taps)
-                    pen(x, y, False)
-                    wait_log("8 pen up", taps)
+                    down_at(x, y)
+                    up_at(x, y)
 
                 tap(65, 132)
                 language_selected = screenshot("00b-language-selected")
@@ -163,40 +171,27 @@ def test(qemu, elf, out, direct=False):
                 assert region(desktop,0,0,W,54) == region(expected,0,0,W,54), "wallpaper header mismatch"
                 # CPPEG RGB565 title fill and interactive View menu.
                 assert region(desktop,240,80,1,1) == bytes((107,105,107)), "CPPEG title palette missing"
-                pen(38,104,True)
-                wait_log("8 pen down",8)
-                pen(38,104,False)
-                wait_log("8 pen up",8)
+                down_at(38, 104)
+                up_at(38, 104)
                 menu = screenshot("01a-menu")
                 assert region(menu,18,114,80,26) != region(desktop,18,114,80,26), "menu did not open"
-                pen(42,125,True)
-                wait_log("8 pen down",9)
-                pen(42,125,False)
-                wait_log("8 pen up",9)
+                down_at(42, 125)
+                up_at(42, 125)
                 wait_log("PEG menu refresh")
                 screenshot("01b-menu-closed")
-                pen(38,104,True)
-                wait_log("8 pen down",10)
-                pen(38,104,False)
-                wait_log("8 pen up",10)
-                pen(42,148,True)
-                wait_log("8 pen down",11)
-                pen(42,148,False)
-                wait_log("8 pen up",11)
+                down_at(38, 104)
+                up_at(38, 104)
+                down_at(42, 148)
+                up_at(42, 148)
                 wait_log("PEG full screen")
                 fullscreen = screenshot("01c-fullscreen")
                 assert region(fullscreen,3,69,314,420) != region(desktop,3,69,314,420)
-                pen(30,115,True)
-                wait_log("8 pen down",12)
-                pen(30,115,False)
-                wait_log("8 pen up",12)
-                pen(42,159,True)
-                wait_log("8 pen down",13)
-                pen(42,159,False)
-                wait_log("8 pen up",13)
+                down_at(30, 115)
+                up_at(30, 115)
+                down_at(42, 159)
+                up_at(42, 159)
                 wait_log("PEG restored screen")
                 screenshot("01d-restored")
-                taps = 13
                 tap(38, 104)
                 tap(55, 169)
                 wait_log("PEG communication open")
@@ -337,12 +332,10 @@ def test(qemu, elf, out, direct=False):
                 wait_log("PEG scroll changed", 2)
                 screenshot("01zca-task-page-scroll")
                 # The thumb starts near y=157 after paging; move it farther down.
-                pen(304, 171, True)
-                taps += 1
-                wait_log("8 pen down", taps)
-                pen(304, 211, True, False)
-                pen(304, 211, False)
-                wait_log("8 pen up", taps)
+                down_at(304, 171)
+                down_at(304, 211, False)
+                up_at(304, 211)
+                wait_log("PEG scroll changed", 3)
                 screenshot("01zcb-task-thumb-scroll")
                 tap(294, 514)
                 wait_log("PEG split swapped", 2)
@@ -402,28 +395,21 @@ def test(qemu, elf, out, direct=False):
                 tap(30, 193)
                 wait_log("PEG spreadsheet closed")
                 screenshot("01zk-apps-closed")
-                pen(45,440,True)
-                wait_log("8 pen down",89)
-                pen(45,221,False)
-                wait_log("8 pen up",89)
+                down_at(45, 440)
+                up_at(45, 221)
                 call("send-key",{"keys":[{"type":"qcode","data":"1"}],"hold-time":100})
                 wait_log("8 key up 0031")
                 edited = screenshot("02-edit")
                 assert region(desktop,33,427,90,25) != region(edited,33,427,90,25), "edit field did not change"
-                pen(70,70,True)
-                wait_log("8 pen down",90)
-                pen(84,104,True,False)
-                wait_log("8 pen down",91)
-                pen(84,104,False)
-                wait_log("8 pen up",90)
+                down_at(70, 70)
+                down_at(84, 104, False)
+                up_at(84, 104)
                 dragged = screenshot("03-dragged")
                 assert region(desktop,10,58,300,30) != region(dragged,10,58,300,30), "window did not move"
                 assert region(dragged,12,60,8,28) == region(expected,12,60,8,28), "wallpaper not restored under moved window"
                 assert region(dragged,40,478,32,29) != region(expected,40,478,32,29), "native icon missing"
-                pen(52,490,True)
-                wait_log("8 pen down",92)
-                pen(52,490,False)
-                wait_log("8 pen up",91)
+                down_at(52, 490)
+                up_at(52, 490)
                 wait_log("PEG graphics drawn")
                 graphics = screenshot("04-graphics")
                 sample = region(graphics,30,165,245,220)
@@ -431,10 +417,8 @@ def test(qemu, elf, out, direct=False):
                 assert colors.count((0,190,0)) > 500, "original green polygon fill missing"
                 assert colors.count((189,0,0)) > 500, "original red polygon fill missing"
                 assert colors.count((0,0,0)) > 500, "original circle fill missing"
-                pen(208,490,True)
-                wait_log("8 pen down",93)
-                pen(208,490,False)
-                wait_log("8 pen up",92)
+                down_at(208, 490)
+                up_at(208, 490)
                 wait_log("PEG timer red")
                 red = screenshot("05-timer-red")
                 assert region(red,100,220,1,1) == bytes((189,0,0)), "timer did not paint red"

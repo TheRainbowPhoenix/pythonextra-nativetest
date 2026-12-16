@@ -282,10 +282,12 @@ extern "C" void peg_desktop_init() {
     taskwin = new TitleWindow({10, 58, 309, 246}, u"Tasks");
     refresh_tasks(true);
     task_left = new PegTextBox({18, 88, 158, 194}, 1, FF_RECESSED | TJ_LEFT, task_text[0], 128);
-    task_right = new PegTextBox({164, 88, 301, 194}, 2, FF_RECESSED | TJ_LEFT, task_text[1], 128);
+    task_right =
+        new PegTextBox({164, 88, 301, 194}, 2, FF_RECESSED | TJ_LEFT, task_text[1], 128);
     taskwin->Add(task_left, FALSE);
     taskwin->Add(task_right, FALSE);
-    taskwin->Add(new PegString({18, 206, 301, 234}, u"Live HIOS task state", 3, FF_NONE), FALSE);
+    taskwin->Add(new PegString({18, 206, 301, 234}, u"Live HIOS task state", 3, FF_NONE),
+                 FALSE);
     pm->Add(taskwin, FALSE);
     trace("PEG task snapshot ready\n");
 

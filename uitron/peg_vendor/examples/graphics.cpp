@@ -9,7 +9,8 @@
 
 class GraphicsWin : public PegDecoratedWindow {
   public:
-    explicit GraphicsWin(const PegRect &rect) : PegDecoratedWindow(rect, FF_THICK) {}
+    explicit GraphicsWin(const PegRect &rect) : PegDecoratedWindow(rect, FF_THICK) {
+    }
 
     void Draw() override {
         BeginDraw();

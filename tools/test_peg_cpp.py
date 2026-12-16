@@ -120,7 +120,8 @@ def test(qemu, elf, out, direct=False):
                 graphics = screenshot("04-graphics")
                 sample = region(graphics,30,165,245,220)
                 colors = list(zip(sample[::3], sample[1::3], sample[2::3]))
-                assert colors.count((0,190,0)) > 500, "original polygon fill missing"
+                assert colors.count((0,190,0)) > 500, "original green polygon fill missing"
+                assert colors.count((189,0,0)) > 500, "original red polygon fill missing"
                 assert colors.count((0,0,0)) > 500, "original circle fill missing"
                 pen(208,490,True)
                 wait_log("8 pen down",5)

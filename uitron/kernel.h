@@ -65,6 +65,22 @@ typedef struct {
     uint32_t max, status;
 } ui_rom_sem;
 
+/* Layouts independently recovered from HI7700 offsets and 7002 tables. */
+typedef struct {
+    union { Link wait; struct { Message *first, *last; }; };
+    uint16_t max_priority, reserved;
+    uint32_t status;
+} MailboxCB;
+typedef struct {
+    Link wait;
+    uint8_t *top, *end, *free_head, *free_tail;
+    uint32_t free_count, block_size, exinf, status;
+} FixedCB;
+_Static_assert(sizeof(MailboxCB) == 16 && offsetof(MailboxCB, status) == 12, "MBXCB1");
+_Static_assert(sizeof(FixedCB) == 40 && offsetof(FixedCB, free_count) == 24, "MPFCB");
+extern MailboxCB mailboxes[17];
+extern FixedCB fixed_pools[17];
+
 typedef struct {
     Link timeouts;
     Link cyclics, alarms;
@@ -86,6 +102,8 @@ enum {
     UI_ROM_DELAY = 0x2000,
     UI_ROM_SEM = 0x4000,
     UI_ROM_FLG = 0x8000,
+    UI_ROM_MBX = 0x00040000,
+    UI_ROM_MPF = 0x00400000,
     UI_ROM_TIMER = 0x08000000,
     UI_ROM_WAKE_MASK = 0xf,
     UI_ROM_SUS_MASK = 0xf0

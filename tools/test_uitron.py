@@ -70,18 +70,48 @@ def check_tables(data, symbols, rom):
             raise ValueError(f"invalid SYSMT pointer at {offset:#x}")
     # fw3070 +0x633b74. Keep absent pointers distinct from relocated ones.
     live_offsets = {0x38, 0x3c, 0x40, 0x44, 0x48, 0x64, 0x68, 0x6c, 0x70,
-                    0x9c, 0xa0, 0xa4, 0x118, 0x150}
+                    0x74, 0x78, 0x7c, 0x94, 0x98, 0x9c, 0xa0, 0xa4, 0xb0, 0xbc, 0x118, 0x150}
     absent = {0x24, 0x28, 0x30, 0x50, 0xac, 0xec, 0x114, 0x160, 0x16c, 0x170,
               0x174, 0x18c, 0x190, 0x1ac, 0x1b0, 0x1b4, 0x1b8, 0x1bc}
     absent.update(range(0x74, 0x9c, 4))
     absent.update(range(0xb0, 0xc4, 4))
     absent.update(range(0x198, 0x1a8, 4))
-    for offset in live_offsets - {0x38, 0x150}:
+    absent -= live_offsets
+    for offset in live_offsets - {0x38, 0x150, 0xb0}:
         pointer = table[offset // 4]
         if not base <= pointer < base + len(data):
             raise ValueError(f"SYSMT +{offset:#x} outside BSS")
     if (table[0x38 // 4], table[0x150 // 4]) != (0x8cfcfff0, 0x8cfbfff0):
         raise ValueError("invalid kernel or interrupt stack")
+    if table[0xb0 // 4] != 0x8ce80000 or table[0xf4 // 4] != 0x100000:
+        raise ValueError("invalid stack arena")
+    mbx, mstate, mattr = (table[o // 4] for o in (0x74, 0x78, 0x7c))
+    mpf, pattr = (table[o // 4] for o in (0x94, 0x98))
+    for ident in range(1, 17):
+        m = words(mbx + ident * 16, 4)
+        p = words(mpf + ident * 40, 10)
+        ma = data[mattr - base + ident]
+        pa = data[pattr - base + ident]
+        if (ma != 255) != (ident <= 6):
+            raise ValueError("mailbox attributes")
+        if ma != 255 and data[mstate - base + ident]:
+            q = mbx + ident * 16
+            if words(m[0], 2)[1] != q or words(m[1], 2)[0] != q:
+                raise ValueError("mailbox wait links")
+        if (pa != 255) != (ident <= 6 and ident != 4):
+            raise ValueError("pool attributes")
+        if pa != 255:
+            if p[7] != 96 or p[3] - p[2] not in (192, 1536):
+                raise ValueError("pool dimensions")
+            seen = set()
+            node = p[4]
+            while node:
+                if node in seen or not p[2] <= node < p[3] or (node-p[2]) % 96:
+                    raise ValueError("pool free list")
+                seen.add(node)
+                node, = words(node, 1)
+            if len(seen) != p[6] or (seen and p[5] not in seen):
+                raise ValueError("pool free count")
     if rom:
         reference = struct.unpack_from(">116I", rom, 0x633b74)
         if reference[0x9c // 4] - reference[0x48 // 4] != 32:

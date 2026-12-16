@@ -101,6 +101,8 @@ static void run_manager(void) {
     CHECK(tget_mpf(2, &c, 0) == E_TMOUT);
     CHECK(rel_mpf(2, a) == 0 && tget_mpf(2, &c, 0) == 0 && c == a);
     CHECK(rel_mpf(2, b) == 0 && rel_mpf(2, c) == 0);
+    CHECK(rel_mpf(2, c) == E_PAR && fixed_pools[2].free_count == 2);
+    CHECK(sysmt.mailbox == (uintptr_t)mailboxes && sysmt.fixed_pool == (uintptr_t)fixed_pools);
     check_hios();
     CHECK(act_tsk(2) == 0 && can_act(2) == 1);
     CHECK(dis_dsp() == 0 && tslp_tsk(1) == E_CTX && ena_dsp() == 0);

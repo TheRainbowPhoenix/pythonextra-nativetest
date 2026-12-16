@@ -4,7 +4,7 @@ enum wait { NONE, SLEEP, DELAY, SEM, FLAG, MBX, POOL };
 
 typedef struct {
     enum wait why;
-    unsigned order, mask, *bits;
+    unsigned order, mask, *bits, object_id;
     int any, result;
     Message **mail;
     void **block_out;
@@ -39,7 +39,14 @@ typedef struct {
 _Static_assert(sizeof(Cyclic) == 32 && sizeof(Alarm) == 28, "7002 timer objects");
 static Cyclic cycles_table[5];
 static Alarm alarms[5];
-static Message *head[7];
+MailboxCB mailboxes[17];
+FixedCB fixed_pools[17];
+static uint8_t mbxattr[17], mbxstate[17], mpfattr[17];
+static uint8_t fixed_area[8192] __attribute__((aligned(8)));
+static const unsigned start[] = {0, 0, 16, 18, 34, 34, 50, 66};
+static void init_pools(void);
+static Link *object_queue(enum wait why, unsigned id);
+static void remove_object_wait(int id);
 volatile unsigned ticks;
 
 static unsigned lock(void) {
@@ -175,6 +182,9 @@ static void ready(int id, int result) {
         }
         unlink_node(&t->timeout);
     }
+    if (waits[id].why != NONE) {
+        remove_object_wait(id);
+    }
     t->state &= UI_ROM_WAKE_MASK | UI_ROM_SUSPEND | UI_ROM_SUS_MASK;
     if (!(t->state & UI_ROM_SUSPEND)) {
         enqueue(t);
@@ -261,6 +271,16 @@ void kernel_init(void) {
     sysmt.kernel_stack = 0x8cfcfff0;
     sysmt.interrupt_stack = 0x8cfbfff0;
     sysmt.vector_table = (uintptr_t)handlers;
+    sysmt.mailbox = (uintptr_t)mailboxes;
+    sysmt.mailbox2 = (uintptr_t)mbxstate;
+    sysmt.mailbox_attr = (uintptr_t)mbxattr;
+    sysmt.fixed_pool = (uintptr_t)fixed_pools;
+    sysmt.fixed_attr = (uintptr_t)mpfattr;
+    sysmt.fixed_area = (uintptr_t)fixed_area;
+    sysmt.fixed_size = sizeof(fixed_area);
+    sysmt.stack_pool = 0x8ce80000;
+    sysmt.stack_size = 0x100000;
+    init_pools();
     sysmt.flag = (uintptr_t)flags;
     sysmt.sem = (uintptr_t)sem;
     sysmt.flagattr = (uintptr_t)flagattr;
@@ -269,6 +289,7 @@ void kernel_init(void) {
         semattr[i] = flagattr[i] = 255;
         if (i <= 11 && capacity[i]) {
             semattr[i] = (i == 2 || i == 5);
+            sem[i].next = (uintptr_t)&sem[i];
             sem[i].u.count = sem[i].max = capacity[i];
         }
         if (i <= 5) {
@@ -411,7 +432,7 @@ int cre_tsk(int id, int priority, void (*entry)(void)) {
         return E_CTX;
     }
 
-    static uint32_t stacks[NTASK - STATIC_TASKS][512] __attribute__((aligned(8)));
+    uint32_t (*stacks)[512] = (void *)0x8ce80000;
     if (!valid(id)) {
         return E_ID;
     }
@@ -513,6 +534,67 @@ int rot_rdq(int pri) {
     return 0;
 }
 
+/* One intrusive TCB node is shared by the ready and object wait queues.
+ * A semaphore's second word is a count only while no waiters exist. */
+static Link *object_queue(enum wait why, unsigned id) {
+    switch (why) {
+    case SEM: return (Link *)&sem[id];
+    case FLAG: return (Link *)&flags[id];
+    case MBX: return &mailboxes[id].wait;
+    case POOL: return &fixed_pools[id].wait;
+    default: return NULL;
+    }
+}
+
+static void add_object_wait(int id, enum wait why, unsigned obj) {
+    Link *q = object_queue(why, obj);
+    TCB *t = &tasks[id];
+    if (!q) return;
+    if (why == SEM && sem[obj].next == (uintptr_t)q) {
+        q->prev = q;
+    }
+    if (why == MBX && !mbxstate[obj]) {
+        CHECK(!mailboxes[obj].first);
+        q->next = q->prev = q;
+        mbxstate[obj] = 1;
+    }
+    Link *pos = q;
+    if (why == SEM && (semattr[obj] & 1)) {
+        for (Link *n = q->next; n != q; n = n->next) {
+            if (((TCB *)n)->priority > t->priority) {
+                pos = n;
+                break;
+            }
+        }
+    }
+    insert_before(pos, &t->node);
+    if (why == SEM) sem[obj].status = 1;
+    if (why == FLAG) flags[obj].status = 1;
+    if (why == MBX) mailboxes[obj].status = 1;
+    if (why == POOL) fixed_pools[obj].status = 1;
+}
+
+static void remove_object_wait(int id) {
+    TCB *t = &tasks[id];
+    enum wait why = waits[id].why;
+    /* object is a real control-block pointer, with ID kept in sidecar. */
+    unsigned obj = waits[id].object_id;
+    Link *q = object_queue(why, obj);
+    if (!q) return;
+    unlink_node(&t->node);
+    if (q->next != q) return;
+    if (why == SEM) {
+        sem[obj].u.count = 0;
+        sem[obj].status = 0;
+    }
+    if (why == FLAG) flags[obj].status = 0;
+    if (why == MBX) {
+        mailboxes[obj].first = mailboxes[obj].last = NULL;
+        mailboxes[obj].status = mbxstate[obj] = 0;
+    }
+    if (why == POOL) fixed_pools[obj].status = 0;
+}
+
 static int block(unsigned sr, enum wait why, int obj, int timeout) {
     if (!timeout) {
         unlock(sr);
@@ -521,12 +603,14 @@ static int block(unsigned sr, enum wait why, int obj, int timeout) {
     int i = running;
     waits[i].why = why;
     waits[i].order = ++sequence;
-    tasks[i].object = obj;
+    waits[i].object_id = obj;
+    tasks[i].object = (uintptr_t)object_queue(why, obj);
     TCB *t = &tasks[i];
     dequeue(t);
     static const unsigned reasons[] = {0,          UI_ROM_SLEEP, UI_ROM_DELAY, UI_ROM_SEM,
-                                       UI_ROM_FLG, 0x10000,      0x80000};
+                                       UI_ROM_FLG, UI_ROM_MBX, UI_ROM_MPF};
     t->state |= UI_ROM_WAIT | reasons[why];
+    add_object_wait(i, why, obj);
     if (timeout > 0) {
         arm(t, timeout);
     }
@@ -537,7 +621,7 @@ static int block(unsigned sr, enum wait why, int obj, int timeout) {
 static int waiter(enum wait why, int id, int priority) {
     int w = 0;
     for (int i = 1; i <= NTASK; i++) {
-        if (waits[i].why == why && tasks[i].object == (unsigned)id &&
+        if (waits[i].why == why && waits[i].object_id == (unsigned)id &&
             (!w || (priority && tasks[i].priority != tasks[w].priority
                         ? tasks[i].priority < tasks[w].priority
                         : older(i, w)))) {
@@ -735,7 +819,7 @@ int twai_sem(int id, int timeout) {
         return check_wait(timeout);
     }
     unsigned sr = lock();
-    if (sem[id].u.count) {
+    if (sem[id].next == (uintptr_t)&sem[id] && sem[id].u.count) {
         sem[id].u.count--;
         unlock(sr);
         return 0;
@@ -750,7 +834,8 @@ static int signal_sem(int id) {
     if (semattr[id] == 255) {
         return E_NOEXS;
     }
-    int w = waiter(SEM, id, semattr[id] & 1), r = 0;
+    int w = sem[id].next == (uintptr_t)&sem[id] ? 0 : (TCB *)sem[id].next - tasks;
+    int r = 0;
     if (w) {
         ready(w, 0);
     } else if (sem[id].u.count == sem[id].max) {
@@ -830,7 +915,7 @@ int iset_flg(int id, unsigned bits) {
     int winner = 0;
     for (int i = 1; i <= NTASK; i++) {
         Wait *w = &waits[i];
-        if (w->why == FLAG && tasks[i].object == (unsigned)id &&
+        if (w->why == FLAG && waits[i].object_id == (unsigned)id &&
             (w->any ? (flags[id].pattern & w->mask) != 0
                     : (flags[id].pattern & w->mask) == w->mask) &&
             (!winner || older(i, winner))) {
@@ -885,9 +970,10 @@ int trcv_mbx(int id, Message **msg, int timeout) {
         return check_wait(timeout);
     }
     unsigned sr = lock();
-    if (head[id]) {
-        *msg = head[id];
-        head[id] = (*msg)->next;
+    if (!mbxstate[id] && mailboxes[id].first) {
+        *msg = mailboxes[id].first;
+        mailboxes[id].first = (*msg)->next;
+        if (!mailboxes[id].first) mailboxes[id].last = NULL;
         unlock(sr);
         return 0;
     }
@@ -906,17 +992,18 @@ int isnd_mbx(int id, Message *msg) {
         return E_PAR;
     }
 
-    int w = waiter(MBX, id, 0);
+    int w = mbxstate[id] ? (TCB *)mailboxes[id].wait.next - tasks : 0;
     if (w) {
         *waits[w].mail = msg;
         ready(w, 0);
     } else {
-        Message **p = &head[id];
+        Message **p = &mailboxes[id].first;
         while (*p && (*p)->priority <= msg->priority) {
             p = &(*p)->next;
         }
         msg->next = *p;
         *p = msg;
+        if (!msg->next) mailboxes[id].last = msg;
     }
 
     return 0;
@@ -932,40 +1019,43 @@ int snd_mbx(int id, Message *msg) {
     return r;
 }
 
-// Static 96-byte fixed pools, in ROM descriptor order.
-static unsigned char blocks[66][96] __attribute__((aligned(8)));
-static const unsigned start[] = {0, 0, 16, 18, 34, 34, 50, 66};
-static unsigned char used[66];
+/* Free-list links live inside unallocated blocks, never in an independent bitmap. */
+static void init_pools(void) {
+    for (unsigned id = 1; id <= 16; ++id) {
+        mbxattr[id] = mpfattr[id] = 255;
+        if (id <= 6) {
+            mbxattr[id] = 2;
+            mailboxes[id].max_priority = 8; /* boot descriptors */
+        }
+        FixedCB *p = &fixed_pools[id];
+        p->wait.next = p->wait.prev = &p->wait;
+        if (id > 6 || id == 4) continue;
+        mpfattr[id] = 0;
+        p->block_size = 96;
+        p->top = p->free_head = fixed_area + start[id] * 96;
+        p->end = fixed_area + start[id + 1] * 96;
+        p->free_count = start[id + 1] - start[id];
+        p->free_tail = p->end - 96;
+        for (uint8_t *b = p->top; b < p->end; b += 96)
+            *(uint8_t **)b = b + 96 < p->end ? b + 96 : NULL;
+    }
+}
 
 int ipget_mpf(int id, void **out) {
-    if (id < 1 || id > 16) {
-        return E_ID;
-    }
-    if (id > 6) {
-        return E_NOEXS;
-    }
-    if (id == 4) {
-        return E_NOEXS;
-    }
-    if (!out) {
-        return E_PAR;
-    }
-
-    for (unsigned i = start[id]; i < start[id + 1]; i++) {
-        if (!used[i]) {
-            used[i] = 1;
-            *out = blocks[i];
-
-            return 0;
-        }
-    }
-    return E_TMOUT;
+    if (id < 1 || id > 16) return E_ID;
+    if (mpfattr[id] == 255) return E_NOEXS;
+    if (!out) return E_PAR;
+    FixedCB *p = &fixed_pools[id];
+    if (!p->free_count) return E_TMOUT;
+    *out = p->free_head;
+    p->free_head = *(uint8_t **)p->free_head;
+    if (!--p->free_count) p->free_tail = NULL;
+    return E_OK;
 }
 
 int tget_mpf(int id, void **out, int timeout) {
-    if (check_wait(timeout)) {
-        return check_wait(timeout);
-    }
+    int check = check_wait(timeout);
+    if (check) return check;
     unsigned sr = lock();
     int result = ipget_mpf(id, out);
     if (result != E_TMOUT) {
@@ -977,34 +1067,35 @@ int tget_mpf(int id, void **out, int timeout) {
 }
 
 int rel_mpf(int id, void *ptr) {
-    if (non_task) {
-        return E_CTX;
-    }
-    if (id < 1 || id > 16) {
-        return E_ID;
-    }
-    if (id > 6) {
-        return E_NOEXS;
-    }
-    if (id == 4) {
-        return E_NOEXS;
-    }
+    if (non_task) return E_CTX;
+    if (id < 1 || id > 16) return E_ID;
+    if (mpfattr[id] == 255) return E_NOEXS;
+    FixedCB *p = &fixed_pools[id];
     unsigned sr = lock();
-    for (unsigned i = start[id]; i < start[id + 1]; i++) {
-        if (ptr == blocks[i] && used[i]) {
-            int w = waiter(POOL, id, 0);
-            if (w) {
-                *waits[w].block_out = ptr;
-                ready(w, 0);
-            } else {
-                used[i] = 0;
-            }
-            schedule(sr);
-            return 0;
+    uintptr_t a = (uintptr_t)ptr;
+    if (a < (uintptr_t)p->top || a >= (uintptr_t)p->end ||
+        (a - (uintptr_t)p->top) % 96) {
+        unlock(sr);
+        return E_PAR;
+    }
+    for (uint8_t *b = p->free_head; b; b = *(uint8_t **)b) {
+        if (b == ptr) {
+            unlock(sr);
+            return E_PAR;
         }
     }
-    unlock(sr);
-    return E_PAR;
+    if (p->wait.next != &p->wait) {
+        int w = (TCB *)p->wait.next - tasks;
+        *waits[w].block_out = ptr;
+        ready(w, 0);
+    } else {
+        /* Reuse the most recently released block, preserving existing behavior. */
+        *(uint8_t **)ptr = p->free_head;
+        p->free_head = ptr;
+        if (!p->free_count++) p->free_tail = ptr;
+    }
+    schedule(sr);
+    return E_OK;
 }
 
 static int release_wait(int id) {

@@ -26,8 +26,8 @@ expected fields and a pinned emulator. All three boots leave serial logs in buil
 * TRAPA 32 and TMU0 INTEVT 0x400 share a dispatcher. Bank 1 saves the
   interrupted integer state, including bank 0, on the task stack. The first
   21 words follow the recovered frame order. RTE resumes the selected task.
-  The scheduler scans fixed slots by priority and FIFO sequence. Side tables
-  replace linked queues. TCB stride is 64 bytes, with context at +28 and
+  The scheduler uses live intrusive ready and object wait queues, a priority bitmap,
+  delta timers, and live mailbox and fixed-pool control blocks. TCB stride is 64 bytes, with context at +28 and
   entry at +56. Reserved fields, absolute RAM placement and internal state
   values are not a binary ABI.
 * Task 1 activates 2–6 and waits on mailbox 1. Task 2 receives cyclic
@@ -50,3 +50,5 @@ No complete µITRON conformance or ROM execution is implied. Flash reset,
 SDRAM setup, the original trap ABI, dynamic objects, alarms, full exception
 handling, touch calibration/LCD/storage and the Casio application layer remain open.
 Do not flash the ELF to a device.
+
+Rush phase 1: mailbox and fixed-pool tables use live queues, including intrusive free links in unused fixed blocks. The dynamic task stack arena is at 0x8ce80000 (1 MiB); only fixed 2 KiB slots are allocated. Variable pools, message buffers, data queues and mutexes remain separate work. The queue status encoding and remaining absolute addresses require differential verification.

@@ -99,6 +99,7 @@ class PegTitle : public PegThing {
   public:
     PegTitle(const PegRect &rect, const TCHAR *text);
     void SetCloseButton(bool enabled);
+    void SetStatusText(const TCHAR *text);
     void Draw() override;
     SIGNED Message(const PegMessage &message) override;
 
@@ -111,6 +112,7 @@ class PegTitle : public PegThing {
 class PegStatusBar : public PegThing {
   public:
     PegStatusBar(const PegRect &rect, const TCHAR *text);
+    void SetText(const TCHAR *text);
     void Draw() override;
 
   private:

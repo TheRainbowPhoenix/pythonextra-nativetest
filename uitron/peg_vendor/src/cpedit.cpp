@@ -916,6 +916,7 @@ class ProgramFrame : public CPMainFrame {
         AttachToolBar(editorBar_);
         AttachModule(editor_);
         editing_ = true;
+        SetStatusText(u"Program Editor");
         Redraw(*this);
         trace("PEG program source open\n");
     }
@@ -933,6 +934,7 @@ class ProgramFrame : public CPMainFrame {
         AttachToolBar(loaderBar_);
         AttachModule(loader_);
         editing_ = false;
+        SetStatusText(u"Program Loader");
         loader_->Refresh(loader_->Folder(), loader_->Selected());
         Redraw(*this);
         trace("PEG program loader shown\n");

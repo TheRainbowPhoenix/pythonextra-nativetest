@@ -683,6 +683,20 @@ PegStatusBar::PegStatusBar(const PegRect &rect, const TCHAR *text)
     RemoveStatus(PSF_ACCEPTS_FOCUS | PSF_SELECTABLE);
 }
 
+void PegStatusBar::SetText(const TCHAR *text) {
+    text_ = text;
+    if (StatusIs(PSF_VISIBLE)) {
+        Invalidate(mReal);
+        Draw();
+    }
+}
+
+void CPMainFrame::SetStatusText(const TCHAR *text) {
+    if (status_) {
+        status_->SetText(text);
+    }
+}
+
 void PegStatusBar::Draw() {
     BeginDraw();
     CPPEG::DrawStatusPattern(*this, mReal);

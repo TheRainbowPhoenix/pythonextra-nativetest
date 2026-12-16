@@ -17,7 +17,6 @@ class Bridge:
     def send(self, kind, data=b""):
         frame = struct.pack(">BH", kind, len(data)) + data
         print("host", frame.hex(), file=self.trace, flush=True)
-        print(frame.hex(), flush=True)
         self.sock.sendall(frame)
 
     def read_exact(self, size):
@@ -65,6 +64,7 @@ def boot(mode, tmp):
 
     try:
         wait(b"cITRON " + mode.upper().encode())
+        wait(b"ROTATE OK")
         wait(b"DISPATCH OK")
         wait(b"PREEMPT OK")
         wait(b"\nREADY\n")
@@ -118,11 +118,23 @@ def boot(mode, tmp):
             setup(0xc0,2,0,2,b"\x02Q")
             setup(0x40,1,ord("@"))
             wait(b"@")
+            time.sleep(.25)
+            monitor("sendkey 2 80")
+            wait(b"KEY 2")
+            bridge.send(4,struct.pack(">BH",1,64))
+            bridge.expect(0x81,b"2",1)
             for msg in (b"BULK-OUT",b"0123456789ABCDEF"*4,b"END-OF-TEST"):
                 bridge.send(3,b"\x02"+msg)
                 wait(msg)
                 bridge.send(4,struct.pack(">BH",1,64))
                 bridge.expect(0x81,msg,1)
+            setup(0,9,0)
+            setup(0x80,8,0,1,b"\x00")
+            setup(0,9,1)
+            bridge.send(3,b"\x02REOPEN")
+            wait(b"REOPEN")
+            bridge.send(4,struct.pack(">BH",1,64))
+            bridge.expect(0x81,b"REOPEN",1)
         header, pixels = image.with_suffix(".ppm").read_bytes().split(b"255\n", 1)
         assert header.split() == [b"P6", b"320", b"528"]
         assert len(pixels) == 320 * 528 * 3

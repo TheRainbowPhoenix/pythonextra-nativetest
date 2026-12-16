@@ -7,6 +7,7 @@ typedef struct task {
   uintptr_t *sp;
   void (*entry)(void);
   int name, state, rank, next;
+  unsigned slice;
   uintptr_t stack[512] __attribute__((aligned(8)));
 } Task;
 static Task tasks[N + 1];
@@ -85,6 +86,7 @@ int STA_TSK(int id) {
   Task *t = &tasks[id];
   if (t->state != DORMANT)
     return 31;
+  t->slice = 0;
   t->sp = t->stack + 488;
   for (int i = 0; i < 24; i++)
     t->sp[i] = 0;
@@ -129,7 +131,12 @@ uintptr_t *schedule(uintptr_t *frame, unsigned event) {
   else {
     Task *t = &tasks[current];
     t->sp = frame;
-    if (t->state == RUNNING) {
+    // Level 1 shares CPU among peers. Level 0 keeps FIFO precedence.
+    if (t->state == RUNNING && event == 0x400 && t->rank >= 2 &&
+        ++t->slice == 4) {
+      t->slice = 0;
+      enqueue(current);
+    } else if (t->state == RUNNING) {
       // Preserve the interrupted task's position among peers.
       int q = t->rank;
       t->state = READY;

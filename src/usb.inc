@@ -10,7 +10,25 @@ static const uint8_t config_desc[] = {
     9, 2, 32, 0, 1,    1, 0,  0x80, 50, 9, 4, 0,    0, 2,  0xff, 0,
     0, 0, 7,  5, 0x81, 2, 64, 0,    0,  7, 5, 0x02, 2, 64, 0,    0};
 static uint8_t configured, busy;
+// Single producer and consumer in the device task. Keep the oldest keys
+// while an IN transaction is outstanding.
+static uint8_t keys_in[64];
+static unsigned first_key, queued;
+static void usb_key(uint8_t c) {
+  if (!configured || queued == 64)
+    return;
+  keys_in[(first_key + queued) & 63] = c;
+  queued++;
+}
+static void commit_in(unsigned n) {
+  busy = 1;
+  // Full banks commit automatically. BVAL is only for short packets.
+  if (n < 64)
+    U(0x2a) = 0x8000;
+  IN_CTL = 1;
+}
 static void configure(unsigned on) {
+  queued = first_key = 0;
   IN_CTL = OUT_CTL = 0;
   U(0x28) = U(0x2c) = 0;
   configured = on;
@@ -85,8 +103,19 @@ static void usb(void) {
     BEMP = 0xfffd;
     busy = 0;
   }
-  if(busy && (BRDY&4)){static int logged;if(!logged){trace("[IN pending]");logged=1;}}
-  if (busy || !(BRDY & 4))
+  if (busy)
+    return;
+  if (queued) {
+    unsigned n = queued;
+    while (queued) {
+      R8(0xa4d80018) = keys_in[first_key];
+      first_key = (first_key + 1) & 63;
+      queued--;
+    }
+    commit_in(n);
+    return;
+  }
+  if (!(BRDY & 4))
     return;
   unsigned n = U(0x2e) & 0xfff;
   BRDY = 0xfffb;
@@ -103,9 +132,6 @@ static void usb(void) {
     send_char(packet[i]);
     R8(0xa4d80018) = packet[i];
   }
-  busy = 1;
-  // A full bank commits automatically. BVAL would queue a second empty packet.
-  if(n<64) U(0x2a) = 0x8000;
-  IN_CTL = 1;
+  commit_in(n);
   OUT_CTL = 1;
 }

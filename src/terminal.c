@@ -66,7 +66,9 @@ static void keypad(void) {
   x = y = 0;
 }
 static void send_char(unsigned char c) { SND_MSG(input, 1, &c); }
+static void usb_key(uint8_t c);
 static void local_char(unsigned char c) {
+  usb_key(c);
   last_local = c;
   sequence++;
   send_char(c);
@@ -74,14 +76,16 @@ static void local_char(unsigned char c) {
 // Exercise actual task transitions on the SH4 before enabling terminal input.
 static volatile int stage;
 static int check_box;
-static void check_waiter(void){
- unsigned char byte;
- int n;
- stage=1;
- if(REM_MSG(check_box,1,&byte,NOLIMIT,&n)!=50)return;
- stage=2;
- if(REM_MSG(check_box,1,&byte,NOLIMIT,&n)!=5)return;
- stage=3;
+static void check_waiter(void) {
+  unsigned char byte;
+  int n;
+  stage = 1;
+  if (REM_MSG(check_box, 1, &byte, NOLIMIT, &n) != 50)
+    return;
+  stage = 2;
+  if (REM_MSG(check_box, 1, &byte, NOLIMIT, &n) != 5)
+    return;
+  stage = 3;
 }
 static void console(void) {
   unsigned char c;
@@ -114,11 +118,32 @@ static void console(void) {
   }
 }
 #include "usb.inc"
+static volatile unsigned peer;
+static void timeshare(void) {
+  peer = 1;
+  while (peer == 1)
+    __asm__ volatile("nop");
+  peer = 3;
+}
 static void poll_devices(void) {
   int id;
-  if(CRE_MBX(4,1,1,MOVE,&check_box)||CRE_TSK(3,check_waiter,0,1,&id)||
-    STA_TSK(id)||stage!=1||WUP_TSK(id)||stage!=2||DEL_MBX(check_box)||
-    stage!=3||DEL_TSK(id)){trace("DISPATCH FAIL\n");return;}
+  if (CRE_MBX(4, 1, 1, MOVE, &check_box) ||
+      CRE_TSK(3, check_waiter, 0, 1, &id) || STA_TSK(id) || stage != 1 ||
+      WUP_TSK(id) || stage != 2 || DEL_MBX(check_box) || stage != 3 ||
+      DEL_TSK(id)) {
+    trace("DISPATCH FAIL\n");
+    return;
+  }
+  if (CRE_TSK(3, timeshare, 1, 0, &id) || STA_TSK(id))
+    return;
+  while (!peer)
+    __asm__ volatile("nop");
+  peer = 2;
+  while (peer != 3)
+    __asm__ volatile("nop");
+  while (DEL_TSK(id) == 31)
+    yield_task();
+  trace("ROTATE OK\n");
   trace("DISPATCH OK\n");
   unsigned before;
   SET_EVF(online, OR_SET, 1, &before);

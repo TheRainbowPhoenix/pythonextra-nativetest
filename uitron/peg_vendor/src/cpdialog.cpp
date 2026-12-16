@@ -1,6 +1,6 @@
 #include <gui/peg/cpdialog.hpp>
 
-extern PegFont StockFont1;
+extern PegFont StockFont3;
 extern "C" void trace(const char *);
 
 namespace {
@@ -45,7 +45,7 @@ PegPrompt::PegPrompt(const PegRect &rect, const TCHAR *text, WORD id)
 
 void PegPrompt::Draw() {
     BeginDraw();
-    Label(*this, text_, &StockFont1, mReal.wLeft, true);
+    Label(*this, text_, &StockFont3, mReal.wLeft, true);
     EndDraw();
 }
 
@@ -132,9 +132,51 @@ SIGNED PegCheckBox::Message(const PegMessage &message) {
     return PegButton::Message(message);
 }
 
-CPDialog::CPDialog(const PegRect &rect, const TCHAR *title) : CPMainFrame(rect, title) {
+PegVertList::PegVertList(const PegRect &rect) : PegWindow(rect, FF_THIN) {
+    Type(TYPE_VLIST);
+    SetColor(PCI_NORMAL, WHITE);
+    AddStatus(PSF_KEEPS_CHILD_FOCUS);
+    RemoveStatus(PSF_MOVEABLE | PSF_SIZEABLE);
+}
+
+void PegVertList::AddChoices(const TCHAR *const *items, unsigned count, unsigned selected,
+                            WORD firstId) {
+    if (!count) {
+        return;
+    }
+    SIGNED height = mClient.Height() / count;
+    if (height > 30) {
+        height = 30;
+    }
+    for (unsigned i = 0; i < count; ++i) {
+        SIGNED y = mClient.wTop + i * height;
+        AddToEnd(new PegRadioButton({SIGNED(mClient.wLeft + 2), y, SIGNED(mClient.wRight - 2),
+                                    SIGNED(y + height - 2)},
+                                   items[i], firstId + i, selected == i),
+                 FALSE);
+    }
+}
+
+WORD PegVertList::SelectedId() {
+    for (auto *child = First(); child; child = child->Next()) {
+        if (child->Type() == TYPE_RADIOBUTTON &&
+            static_cast<PegRadioButton *>(child)->IsSelected()) {
+            return child->Id();
+        }
+    }
+    return 0;
+}
+
+CPDialog::CPDialog(const PegRect &rect, const TCHAR *title)
+    : CPMainFrame(rect, title, nullptr, nullptr, true) {
     RemoveStatus(PSF_SIZEABLE | PSF_MOVEABLE);
     SetColor(PCI_NORMAL, WHITE);
+}
+
+void CPDialog::DrawFrame(BOOL fill) {
+    if (fill) {
+        CPPEG::DrawDialogPattern(*this, mReal, CPPEG::TitleHeight);
+    }
 }
 
 SIGNED CPDialog::Message(const PegMessage &message) {
@@ -165,63 +207,72 @@ void CPDialog::AddActions(const TCHAR *accept, const TCHAR *cancel) {
 }
 
 namespace {
-const TCHAR *const languages[] = {u"Deutsch", u"English", u"Espa\ued12ol", u"Fran\ued08ais", u"Suomi"};
+const TCHAR *const languages[] = {u"Deutsch", u"English", u"Espa\ued12ol", u"Fran\ued08ais",
+                                  u"Suomi"};
 const TCHAR *const keyboards[] = {u"QWERTY", u"AZERTY", u"QWERTZ", u"ABC"};
 const TCHAR *const batteries[] = {u"Alkaline batteries", u"Ni-MH batteries"};
 
 class SetupDialog : public CPDialog {
   public:
     SetupDialog(unsigned stage, unsigned selection)
-        : CPDialog({10, 0, 308, SIGNED(stage == 0 || stage == 3 ? 358 : 258)}, Title(stage)), stage_(stage),
-          selection_(selection) {
+        : CPDialog({10, 0, 308, SIGNED(stage == 0 || stage == 3 ? 358 : 258)}, Title(stage)),
+          stage_(stage), selection_(selection) {
+        if (stage == 3) {
+            const TCHAR *prompt = selection ? u"You selected Ni-MH batteries."
+                                            : u"You selected alkaline batteries.";
+            auto *heading = new PegPrompt(
+                {SIGNED(mClient.wLeft + 95), SIGNED(mClient.wTop + 20),
+                 SIGNED(mClient.wRight - 4), SIGNED(mClient.wTop + 50)},
+                u"Warning");
+            Add(heading, FALSE);
+            AddText(prompt, 90, 134);
+            AddText(u"Battery capacity detection depends on battery type. OK?", 140, 220);
+            AddActions(u"OK", u"Cancel");
+            return;
+        }
+
         const TCHAR *const *items = keyboards;
         unsigned count = 4;
-        SIGNED top = mClient.wTop + 58;
+        SIGNED top = 58, bottom = 50, left = 20;
         const TCHAR *prompt = u"Select the keyboard format.";
         if (stage == 0) {
             items = languages;
             count = 5;
-            top = mClient.wTop + 80;
+            top = 80;
+            left = 30;
             prompt = u"Set the system language.";
         } else if (stage == 2) {
             items = batteries;
             count = 2;
+            top = 100;
+            bottom = 60;
+            left = 30;
             prompt = u"Select the type of batteries that are loaded.";
-            top = mClient.wTop + 100;
-            SetCloseButton(false);
-        } else if (stage == 3) {
-            prompt = selection ? u"You selected Ni-MH batteries."
-                               : u"You selected alkaline batteries.";
         }
-        if (stage < 3) {
-            AddText(prompt, 20, stage == 1 ? 54 : stage == 2 ? 90 : 67);
+        AddText(prompt, 20, stage == 2 ? 90 : 70);
+        choices_ = new PegVertList(
+            {SIGNED(mClient.wLeft + left), SIGNED(mClient.wTop + top),
+             SIGNED(mClient.wRight - 30), SIGNED(mClient.wBottom - bottom)});
+        choices_->AddChoices(items, count, selection, ChoiceBase);
+        Add(choices_, FALSE);
+        if (stage == 2) {
+            SIGNED x = (mClient.wLeft + mClient.wRight) / 2 - 48;
+            SIGNED y = mClient.wBottom - 40;
+            Add(new PegTextButton({x, y, SIGNED(x + 97), SIGNED(y + 34)}, u"Set", DialogAccept),
+                FALSE);
         } else {
-            AddText(u"Warning", 20, 50);
-            AddText(prompt, 90, 134);
+            AddActions();
         }
-        if (stage < 3) {
-            SIGNED left = mClient.wLeft + (stage == 1 ? 20 : 30);
-            SIGNED right = mClient.wRight - 30;
-            SIGNED row = stage == 0 ? 34 : 26;
-            for (unsigned i = 0; i < count; ++i) {
-                SIGNED y = top + i * row;
-                Add(new PegRadioButton({left, y, right, SIGNED(y + row - 1)}, items[i],
-                                       ChoiceBase + i, i == selection),
-                    FALSE);
-            }
-            if (stage == 2) {
-                SIGNED x = (mClient.wLeft + mClient.wRight) / 2 - 48;
-                SIGNED y = mClient.wBottom - 40;
-                Add(new PegTextButton({x, y, SIGNED(x + 97), SIGNED(y + 34)}, u"Set",
-                                      DialogAccept),
-                    FALSE);
-            } else {
-                AddActions();
-            }
-        } else {
-            AddText(u"Battery capacity detection depends on battery type. OK?", 140, 220);
-            AddActions(u"OK", u"Cancel");
+    }
+
+    void Draw() override {
+        BeginDraw();
+        CPDialog::Draw();
+        if (stage_ == 3) {
+            Bitmap({SIGNED(mClient.wLeft + 12), SIGNED(mClient.wTop + 5)},
+                   CPPEG::WarningBitmap());
         }
+        EndDraw();
     }
 
   protected:
@@ -230,13 +281,10 @@ class SetupDialog : public CPDialog {
             return;
         }
         completed_ = true;
-        if (accepted && stage_ < 3) {
-            for (auto *child = First(); child; child = child->Next()) {
-                if (child->Type() == TYPE_RADIOBUTTON &&
-                    static_cast<PegRadioButton *>(child)->IsSelected()) {
-                    selection_ = child->Id() - ChoiceBase;
-                    break;
-                }
+        if (accepted && choices_) {
+            WORD id = choices_->SelectedId();
+            if (id >= ChoiceBase) {
+                selection_ = id - ChoiceBase;
             }
         }
         PegMessage next(Parent(), SetupNext);
@@ -248,13 +296,14 @@ class SetupDialog : public CPDialog {
   private:
     unsigned stage_, selection_;
     bool completed_ = false;
+    PegVertList *choices_ = nullptr;
 
     void AddText(const TCHAR *text, SIGNED top, SIGNED bottom) {
         auto *box =
             new PegTextBox({SIGNED(mClient.wLeft + 4), SIGNED(mClient.wTop + top),
                             SIGNED(mClient.wRight - 4), SIGNED(mClient.wTop + bottom)},
                            0, FF_NONE | TJ_LEFT | EF_WRAP, const_cast<TCHAR *>(text), 160);
-        box->SetFont(&StockFont1);
+        box->SetFont(&StockFont3);
         box->RemoveStatus(PSF_SELECTABLE | PSF_ACCEPTS_FOCUS | PSF_TAB_STOP);
         Add(box, FALSE);
     }

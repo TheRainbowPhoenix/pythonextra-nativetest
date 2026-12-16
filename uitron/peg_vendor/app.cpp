@@ -220,10 +220,11 @@ static void refresh_tasks(bool force) {
     }
 }
 
-enum : WORD { CMD_REFRESH_TASKS = 100, CMD_RESET_EDITOR = 101 };
+enum : WORD { CMD_REFRESH_TASKS = 100, CMD_RESET_EDITOR = 101, CMD_FULL_SCREEN = 102 };
 
 static const PegMenuDescription task_menu_entries[] = {
     {u"Refresh", CMD_REFRESH_TASKS, AF_ENABLED, nullptr},
+    {u"Full / Restore", CMD_FULL_SCREEN, AF_ENABLED, nullptr},
     {nullptr, 0, 0, nullptr},
 };
 static const PegMenuDescription task_menu[] = {
@@ -241,6 +242,10 @@ class DesktopFrame : public CPMainFrame {
         case CMD_REFRESH_TASKS:
             refresh_tasks(true);
             trace("PEG menu refresh\n");
+            return true;
+        case CMD_FULL_SCREEN:
+            SetFullScreen(!IsFullScreen());
+            trace(IsFullScreen() ? "PEG full screen\n" : "PEG restored screen\n");
             return true;
         case CMD_RESET_EDITOR:
             if (entry) {
@@ -296,6 +301,7 @@ extern "C" void peg_desktop_init() {
     editor->Add(b, FALSE);
     entry = new PegString({32, 426, 212, 456}, u"Edit me", 6,
                           FF_RECESSED | AF_ENABLED | EF_EDIT, 80);
+    entry->SetFont(&StockFont1);
     editor->Add(entry, FALSE);
     editor->Add(new PegTextButton({220, 426, 301, 456}, u"Reset", CMD_RESET_EDITOR), FALSE);
     pm->Add(fontwin, FALSE);

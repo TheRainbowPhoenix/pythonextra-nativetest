@@ -81,3 +81,21 @@ are at 0x8c1a74fc, 0x8c1a74ec, 0x8c1a751c and 0x8c1a750c. Transparent color
 is 0x0410. The host adapts the flags to the existing native screen driver.
 CI records real LCD frames for each stage and tests exclusive selection and
 completion before continuing the original desktop interaction tests.
+
+## CPPEG fidelity pass
+
+UI chrome and setup labels now use the extracted sans-serif StockFont3, while the
+editable entry explicitly uses StockFont1. The default CPPEG button face is a
+source port of FUN_800f9e5a, with exact normal and pressed RGB565 palettes
+from 0x8c1a4004 and 0x8c1a4028. Dialog borders follow FUN_800fef34
+(0x8c1a40d0). The close controls use firmware native 24x24 images
+at ROM offsets 0xa2d086 and 0xa2d506. The battery warning uses the 75x75
+native bitmap at 0x9ea158 (descriptor 0x8c1a3c98), plus the original strings
+and separate OK/Cancel actions in FUN_8013768c. Setup lists use a boxed
+PegVertList with exclusive radio selection, matching the constructor structure;
+row heights are fitted to the available client area rather than implementing
+the entire original scrolling list subsystem. The battery selection keeps its
+single centered Set button, but all setup titles expose a close control.
+The Tasks View menu has a Full / Restore action using FullAppRectangle's
+firmware margins (3,69)-(316,495). This is a full-size application frame,
+not an implementation of the original MMENU application manager.

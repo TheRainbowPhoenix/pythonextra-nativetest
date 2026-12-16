@@ -9,6 +9,9 @@ constexpr SIGNED TitleHeight = 31;
 constexpr SIGNED MenuHeight = 20;
 constexpr SIGNED StatusHeight = 24;
 void DrawTitlePattern(PegThing &thing, const PegRect &rect);
+void DrawButtonPattern(PegThing &thing, const PegRect &rect, bool pressed);
+void DrawDialogPattern(PegThing &thing, const PegRect &rect, SIGNED titleHeight);
+PegBitmap *WarningBitmap();
 void DrawMenuPattern(PegThing &thing, const PegRect &rect);
 void DrawStatusPattern(PegThing &thing, const PegRect &rect);
 } // namespace CPPEG
@@ -98,6 +101,7 @@ class PegTitle : public PegThing {
   private:
     const TCHAR *text_;
     bool closeEnabled_ = true;
+    bool closePressed_ = false;
 };
 
 class PegStatusBar : public PegThing {
@@ -145,12 +149,15 @@ class CPMainFrame : public PegDecoratedWindow {
   public:
     static constexpr UCHAR TypeId = 200;
     CPMainFrame(const PegRect &rect, const TCHAR *title,
-                const PegMenuDescription *menu = nullptr, const TCHAR *status = nullptr);
+                const PegMenuDescription *menu = nullptr, const TCHAR *status = nullptr,
+                bool dialogChrome = false);
     void InitClient() override;
     void Resize(PegRect rect) override;
     SIGNED Message(const PegMessage &message) override;
     static PegRect FullAppRectangle(const PegRect &screen);
     bool AttachModule(CPModuleWindow *module);
+    void SetFullScreen(bool enabled);
+    bool IsFullScreen() const;
     void SetCloseButton(bool enabled);
     PegThing *Remove(PegThing *who, BOOL draw = TRUE) override;
 
@@ -162,6 +169,9 @@ class CPMainFrame : public PegDecoratedWindow {
     PegTitle *title_ = nullptr;
     PegMenuBar *menu_ = nullptr;
     PegStatusBar *status_ = nullptr;
+    bool dialogChrome_ = false;
+    bool fullScreen_ = false;
+    PegRect restoreRect_;
     void LayoutChrome();
 };
 

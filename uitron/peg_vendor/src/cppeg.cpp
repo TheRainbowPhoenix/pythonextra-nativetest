@@ -1,8 +1,17 @@
 #include <gui/peg/cppeg.hpp>
 
-extern PegFont StockFont1;
+extern PegFont StockFont3;
 
 namespace {
+#include "cppeg_chrome.inc"
+
+PegBitmap closeImages[] = {
+    {BMF_HAS_TRANS, 16, 24, 24, 0x410, reinterpret_cast<UCHAR *>(closeOff)},
+    {BMF_HAS_TRANS, 16, 24, 24, 0x410, reinterpret_cast<UCHAR *>(closeOn)},
+};
+PegBitmap warningImage = {BMF_HAS_TRANS, 16, 75, 75, 0x410,
+                          reinterpret_cast<UCHAR *>(warningPixels)};
+
 // Big-endian RGB565 words from fw3070(1).bin, initialized RAM copy in 7002.
 // See CPPEG-PORT.md for the address mapping and extraction command.
 constexpr COLORVAL menuPalette[] = {0xdedb, 0xef3d, 0xffff, 0xf7be, 0xef7d,
@@ -43,6 +52,70 @@ bool Click(const PegMessage &message) {
            message.wType == SIGNAL(message.iData, PSF_CLICKED);
 }
 } // namespace
+
+// FUN_800f9e5a: white CPPEG text-button face, raised and selected palettes.
+void CPPEG::DrawButtonPattern(PegThing &thing, const PegRect &rect, bool pressed) {
+    constexpr COLORVAL normal[] = {0x738e, 0xad75, 0xdefb, 0xef7d, 0xad75, 0xffdf,
+                                   0xef3d, 0xef5d, 0xef7d, 0xf79e, 0xf7be};
+    constexpr COLORVAL selected[] = {0x738e, 0x5cb5, 0x5dda, 0x5e5d, 0x84f5, 0xb77f,
+                                     0x8ebd, 0x4e7e, 0x56bf, 0x56bf, 0x5ebf};
+    const COLORVAL *colors = pressed ? selected : normal;
+    Fill(thing, rect, WHITE);
+    if (rect.Width() < 15 || rect.Height() < 17) {
+        return;
+    }
+    auto line = [&](SIGNED x1, SIGNED y1, SIGNED x2, SIGNED y2, COLORVAL color) {
+        thing.Line(x1, y1, x2, y2, PegColor(color, 0, CF_NONE));
+    };
+    SIGNED l = rect.wLeft, t = rect.wTop, r = rect.wRight, b = rect.wBottom;
+    line(r - 1, t + 1, r - 1, b - (pressed ? 2 : 1), 0xef5d);
+    line(r, t + 2, r, b - (pressed ? 3 : 2), 0xf7be);
+    line(l + 1, b - 2, r - 2, b - 2, pressed ? 0xd69a : 0xc618);
+    line(l + 2, b - 1, r - 2, b - 1, pressed ? 0xef5d : 0xd69a);
+    line(l + 3, b, r - 2, b, pressed ? 0xf7be : 0xef5d);
+    PegRect face = {l, t, SIGNED(r - 2), SIGNED(b - 3)};
+    COLORVAL fill = pressed ? 0x5edf : WHITE;
+    thing.Rectangle(face, PegColor(0xb596, fill, CF_FILL), 1);
+    face--;
+    for (unsigned i = 0; i < 4; ++i) {
+        thing.Rectangle(face, PegColor(colors[i], fill, CF_FILL), 1);
+        if (i != 0) {
+            SIGNED inset = i == 2 ? 2 : 1;
+            line(face.wLeft + inset, face.wTop, face.wRight - inset, face.wTop,
+                 colors[i + 3]);
+        }
+        face--;
+    }
+    for (SIGNED i = 0; i < 4; ++i) {
+        Row(thing, face, face.wTop + i, colors[i + 7]);
+    }
+}
+
+// FUN_800fef34: symmetric shaded popup border beneath the title.
+void CPPEG::DrawDialogPattern(PegThing &thing, const PegRect &rect, SIGNED titleHeight) {
+    Fill(thing, rect, WHITE);
+    constexpr COLORVAL sides[] = {0x5acb, 0xbdd7, 0xdedb, 0xef5d, 0xf79e};
+    constexpr COLORVAL top[] = {0xbdd7, 0xad55, 0xce59, 0xe71c, 0xf79e};
+    constexpr COLORVAL bottom[] = {0xf79e, 0xdedb, 0xbdd7, 0xa514, 0x9492, 0x5acb,
+                                   0xb596};
+    SIGNED y = rect.wTop + titleHeight;
+    for (SIGNED i = 0; i < 5; ++i) {
+        PegColor edge(sides[i], 0, CF_NONE);
+        thing.Line(rect.wLeft + i, y, rect.wLeft + i, rect.wBottom, edge);
+        thing.Line(rect.wRight - i, y, rect.wRight - i, rect.wBottom, edge);
+        thing.Line(rect.wLeft + i + 1, y + i, rect.wRight - i - 1, y + i,
+                   PegColor(top[i], 0, CF_NONE));
+    }
+    for (SIGNED i = 0; i < 7; ++i) {
+        SIGNED inset = i >= 5 ? 1 : 0;
+        thing.Line(rect.wLeft + inset, rect.wBottom - i, rect.wRight - inset,
+                   rect.wBottom - i, PegColor(bottom[i], 0, CF_NONE));
+    }
+}
+
+PegBitmap *CPPEG::WarningBitmap() {
+    return &warningImage;
+}
 
 void CPPEG::DrawMenuPattern(PegThing &thing, const PegRect &rect) {
     Fill(thing, rect, menuPalette[6]);
@@ -231,12 +304,12 @@ SIGNED PegButton::Message(const PegMessage &message) {
 }
 
 PegTextButton::PegTextButton(const PegRect &rect, const TCHAR *text, WORD id, WORD style)
-    : PegButton(rect, id, style), text_(text), font_(&StockFont1) {
+    : PegButton(rect, id, style), text_(text), font_(&StockFont3) {
     Type(TYPE_TEXTBUTTON);
 }
 
 void PegTextButton::SetFont(PegFont *font) {
-    font_ = font ? font : &StockFont1;
+    font_ = font ? font : &StockFont3;
     Redraw(*this);
 }
 
@@ -250,8 +323,11 @@ void PegTextButton::DrawLabel(bool leftAligned) {
         x = mReal.wLeft + 2;
     }
     SIGNED y = mReal.wTop + (mReal.Height() - TextHeight(text_, font_)) / 2;
+    if (Type() == TYPE_TEXTBUTTON) {
+        --x;
+        y -= 2;
+    }
     if (Pressed()) {
-        ++x;
         ++y;
     }
     PegColor color(Enabled() ? (Pressed() ? muColors[PCI_STEXT] : muColors[PCI_NTEXT]) : 0x8410,
@@ -261,7 +337,11 @@ void PegTextButton::DrawLabel(bool leftAligned) {
 
 void PegTextButton::Draw() {
     BeginDraw();
-    DrawFace();
+    if (mwStyle & (AF_TRANSPARENT | FF_NONE)) {
+        DrawFace();
+    } else {
+        CPPEG::DrawButtonPattern(*this, mReal, Pressed());
+    }
     DrawLabel(false);
     DrawChildren();
     EndDraw();
@@ -373,7 +453,7 @@ void PegMenuBar::LayoutButtons() {
     PegRect bar = mReal;
     SIGNED x = bar.wLeft;
     for (PegThing *child = First(); child; child = child->Next()) {
-        SIGNED width = TextWidth(desc_[child->Id() - 1].pText, &StockFont1) + 18;
+        SIGNED width = TextWidth(desc_[child->Id() - 1].pText, &StockFont3) + 18;
         SIGNED right = x + width - 1;
         if (right > bar.wRight) {
             right = bar.wRight;
@@ -403,7 +483,7 @@ void PegMenuBar::OpenMenu(const PegMenuDescription *desc, SIGNED left) {
     PegRect bar = mReal;
     SIGNED width = 80, height = 6;
     for (auto *item = desc; item->pText; ++item) {
-        SIGNED need = TextWidth(item->pText, &StockFont1) + 20;
+        SIGNED need = TextWidth(item->pText, &StockFont3) + 20;
         if (need > width) {
             width = need;
         }
@@ -503,25 +583,29 @@ void PegTitle::Draw() {
     BeginDraw();
     CPPEG::DrawTitlePattern(*this, mReal);
     PegColor white(0xffff, 0, CF_NONE), shadow(0, 0, CF_NONE);
-    SIGNED y = mReal.wTop + (CPPEG::TitleHeight - TextHeight(text_, &StockFont1)) / 2 + 1;
+    SIGNED y = mReal.wTop + (CPPEG::TitleHeight - TextHeight(text_, &StockFont3)) / 2 + 1;
     PegRect saved = mClip;
     if (closeEnabled_ && mClip.wRight > mReal.wRight - 25) {
         mClip.wRight = mReal.wRight - 25;
     }
-    DrawText({SIGNED(mReal.wLeft + 14), SIGNED(y + 1)}, text_, shadow, &StockFont1);
-    DrawText({SIGNED(mReal.wLeft + 13), y}, text_, white, &StockFont1);
+    DrawText({SIGNED(mReal.wLeft + 14), SIGNED(y + 1)}, text_, shadow, &StockFont3);
+    DrawText({SIGNED(mReal.wLeft + 13), y}, text_, white, &StockFont3);
     mClip = saved;
     if (closeEnabled_) {
-        DrawText({SIGNED(mReal.wRight - 19), y}, u"X", white, &StockFont1);
+        Bitmap({SIGNED(mReal.wRight - 27), SIGNED(mReal.wTop + 4)},
+               &closeImages[closePressed_ ? 1 : 0]);
     }
     EndDraw();
 }
 
 SIGNED PegTitle::Message(const PegMessage &message) {
+    PegRect closeRect = {SIGNED(mReal.wRight - 27), SIGNED(mReal.wTop + 4),
+                         SIGNED(mReal.wRight - 4), SIGNED(mReal.wTop + 27)};
     if (message.wType == PM_LBUTTONDOWN && Parent()) {
-        if (closeEnabled_ && message.Point.x > mReal.wRight - 24) {
-            PegMessage close(Parent(), PM_CLOSE);
-            MessageQueue()->Push(close);
+        if (closeEnabled_ && closeRect.Contains(message.Point)) {
+            CapturePointer();
+            closePressed_ = true;
+            Redraw(*this);
         } else {
             PegMessage move(Parent(), PM_BEGIN_MOVE);
             move.Point = message.Point;
@@ -529,6 +613,28 @@ SIGNED PegTitle::Message(const PegMessage &message) {
             Parent()->Message(move);
         }
         return 0;
+    }
+    if (message.wType == PM_POINTER_MOVE && StatusIs(PSF_OWNS_POINTER)) {
+        bool pressed = closeRect.Contains(message.Point);
+        if (pressed != closePressed_) {
+            closePressed_ = pressed;
+            Redraw(*this);
+        }
+        return 0;
+    }
+    if (message.wType == PM_LBUTTONUP && StatusIs(PSF_OWNS_POINTER)) {
+        ReleasePointer();
+        closePressed_ = false;
+        Redraw(*this);
+        if (closeRect.Contains(message.Point) && Parent()) {
+            PegMessage close(Parent(), PM_CLOSE);
+            MessageQueue()->Push(close);
+        }
+        return 0;
+    }
+    if (message.wType == PM_HIDE && StatusIs(PSF_OWNS_POINTER)) {
+        ReleasePointer();
+        closePressed_ = false;
     }
     return PegThing::Message(message);
 }
@@ -545,8 +651,8 @@ void PegStatusBar::Draw() {
     CPPEG::DrawStatusPattern(*this, mReal);
     PegColor ink(0x5acb, 0, CF_NONE);
     DrawText({SIGNED(mReal.wLeft + 5),
-              SIGNED(mReal.wTop + (mReal.Height() - TextHeight(text_, &StockFont1)) / 2)},
-             text_, ink, &StockFont1);
+              SIGNED(mReal.wTop + (mReal.Height() - TextHeight(text_, &StockFont3)) / 2)},
+             text_, ink, &StockFont3);
     EndDraw();
 }
 
@@ -603,8 +709,8 @@ SIGNED CPModuleWindow::Message(const PegMessage &message) {
 }
 
 CPMainFrame::CPMainFrame(const PegRect &rect, const TCHAR *title,
-                         const PegMenuDescription *menu, const TCHAR *status)
-    : PegDecoratedWindow(rect, FF_THICK) {
+                         const PegMenuDescription *menu, const TCHAR *status, bool dialogChrome)
+    : PegDecoratedWindow(rect, FF_THICK), dialogChrome_(dialogChrome) {
     Type(TypeId);
     title_ = new PegTitle(rect, title);
     Add(title_, FALSE);
@@ -643,8 +749,9 @@ void CPMainFrame::InitClient() {
 void CPMainFrame::LayoutChrome() {
     PegDecoratedWindow::InitClient();
     PegRect inner = mClient;
-    title_->Resize(
-        {inner.wLeft, inner.wTop, inner.wRight, SIGNED(inner.wTop + CPPEG::TitleHeight - 1)});
+    PegRect titleRect = dialogChrome_ ? mReal : inner;
+    titleRect.wBottom = titleRect.wTop + CPPEG::TitleHeight - 1;
+    title_->Resize(titleRect);
     if (menu_) {
         SIGNED top = inner.wTop + CPPEG::TitleHeight;
         menu_->Resize({inner.wLeft, top, inner.wRight, SIGNED(top + CPPEG::MenuHeight - 1)});
@@ -682,7 +789,34 @@ void CPMainFrame::Resize(PegRect rect) {
     }
 }
 
+void CPMainFrame::SetFullScreen(bool enabled) {
+    if (dialogChrome_ || enabled == fullScreen_ || !Parent()) {
+        return;
+    }
+    if (enabled) {
+        restoreRect_ = mReal;
+        fullScreen_ = true;
+        Resize(FullAppRectangle(Presentation()->mClient));
+    } else {
+        fullScreen_ = false;
+        Resize(restoreRect_);
+    }
+    Presentation()->Invalidate(Presentation()->mReal);
+    Presentation()->Draw();
+}
+
+bool CPMainFrame::IsFullScreen() const {
+    return fullScreen_;
+}
+
 SIGNED CPMainFrame::Message(const PegMessage &message) {
+    if (message.wType == PM_MAXIMIZE || message.wType == PM_RESTORE) {
+        SetFullScreen(message.wType == PM_MAXIMIZE);
+        return 0;
+    }
+    if (fullScreen_ && message.wType == PM_BEGIN_MOVE) {
+        return 0;
+    }
     if (message.wType == PM_CLOSE) {
         // Desktop owns its persistent task/editor windows even when hidden.
         if (Parent()) {

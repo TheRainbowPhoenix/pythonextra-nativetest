@@ -34,10 +34,19 @@ class PegCheckBox : public PegTextButton {
     bool checked_;
 };
 
+// Boxed vertical radio list used by the firmware setup dialogs.
+class PegVertList : public PegWindow {
+  public:
+    explicit PegVertList(const PegRect &rect);
+    void AddChoices(const TCHAR *const *items, unsigned count, unsigned selected, WORD firstId);
+    WORD SelectedId();
+};
+
 // Completion is queued to the owner, so the dialog is not deleted in a callback.
 class CPDialog : public CPMainFrame {
   public:
     CPDialog(const PegRect &rect, const TCHAR *title);
+    void DrawFrame(BOOL fill = TRUE) override;
     SIGNED Message(const PegMessage &message) override;
 
   protected:

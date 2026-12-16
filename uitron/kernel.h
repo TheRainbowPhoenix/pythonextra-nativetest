@@ -10,6 +10,8 @@ enum {
     E_CTX = -25,
     E_ILUSE = -28,
     E_NOEXS = -42,
+    E_NOMEM = -33,
+    E_DLT = -51,
     E_OBJ = -41,
     E_QOVR = -43,
     E_RLWAI = -49,
@@ -80,6 +82,10 @@ _Static_assert(sizeof(MailboxCB) == 16 && offsetof(MailboxCB, status) == 12, "MB
 _Static_assert(sizeof(FixedCB) == 40 && offsetof(FixedCB, free_count) == 24, "MPFCB");
 extern MailboxCB mailboxes[17];
 extern FixedCB fixed_pools[17];
+int cre_mbx(int id, unsigned attr, unsigned max_priority);
+int del_mbx(int id);
+int cre_mpf(int id, unsigned attr, unsigned count, unsigned bytes);
+int del_mpf(int id);
 typedef struct {
     Link wait;
     uint32_t *top, *end, *write, *read;

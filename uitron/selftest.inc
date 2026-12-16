@@ -86,6 +86,43 @@ static void check_delta(void) {
     CHECK(rsm_tsk(10) == 0 && timed_result == E_TMOUT);
 }
 
+static volatile unsigned handoff_stage;
+static void wait_on_objects(void) {
+    uint32_t data;
+    void *p;
+    char msg[8];
+    CHECK(trcv_dtq(2, &data, TMO_FEVR) == E_OK && data == 0x12345678);
+    handoff_stage = 1;
+    CHECK(loc_mtx(1) == E_OK && mutexes[1].owner == 11);
+    handoff_stage = 2;
+    CHECK(unl_mtx(1) == E_OK);
+    CHECK(tget_mpl(1, 240, &p, TMO_FEVR) == E_OK);
+    handoff_stage = 3;
+    CHECK(rel_mpl(1, p) == E_OK);
+    CHECK(trcv_mbf(2, msg, TMO_FEVR) == 3 && msg[0] == 's' && msg[2] == '4');
+    handoff_stage = 4;
+    CHECK(trcv_dtq(2, &data, 2 * TICK_UNITS) == E_TMOUT);
+    handoff_stage = 5;
+    CHECK(loc_mtx(1) == E_OK);
+    /* Returning with a mutex must release ownership. */
+}
+static void check_handoff(void) {
+    void *p;
+    CHECK(cre_mbf(2, 0, 8, 0) == E_OK);
+    CHECK(loc_mtx(1) == E_OK && pget_mpl(1, 240, &p) == E_OK);
+    CHECK(cre_tsk(11, 1, wait_on_objects) == E_OK && act_tsk(11) == E_OK);
+    CHECK(tasks[11].state & UI_ROM_RDTQ);
+    CHECK(psnd_dtq(2, 0x12345678) == E_OK && handoff_stage == 1);
+    CHECK(tasks[11].state & UI_ROM_MTX);
+    CHECK(unl_mtx(1) == E_OK && handoff_stage == 2);
+    CHECK(tasks[11].state & UI_ROM_MPL);
+    CHECK(rel_mpl(1, p) == E_OK && handoff_stage == 3);
+    CHECK(tasks[11].state & UI_ROM_RMBF);
+    CHECK(psnd_mbf(2, "sh4", 3) == E_OK); /* exact length, final byte checked below */
+    CHECK(handoff_stage == 4);
+    CHECK(dly_tsk(5 * TICK_UNITS) == E_OK && handoff_stage == 5);
+    CHECK(tasks[11].state == UI_ROM_DORMANT && !mutexes[1].owner);
+}
 static void run_manager(void) {
     unsigned now_bits;
     trace("1 init\n");
@@ -126,6 +163,16 @@ static void run_manager(void) {
     CHECK(prcv_mbf(1, msg) == 3 && msg[0] == 'a' && msg[2] == 'c');
     CHECK(psnd_mbf(1, "h", 1) == 0 && prcv_mbf(1, msg) == 4 && msg[3] == 'g');
     CHECK(prcv_mbf(1, msg) == 1 && msg[0] == 'h' && prcv_mbf(1, msg) == E_TMOUT);
+    CHECK(cre_mbx(16, 0, 0) == E_OK);
+    CHECK(snd_mbx(16, &low) == E_OK && snd_mbx(16, &high) == E_OK);
+    CHECK(snd_mbx(16, &low) == E_OBJ);
+    CHECK(trcv_mbx(16, &out, 0) == E_OK && out == &low && !out->next);
+    CHECK(del_mbx(16) == E_OK && !high.next && trcv_mbx(16, &out, 0) == E_NOEXS);
+    CHECK(cre_mpf(16, 0, 2, 32) == E_OK && tget_mpf(16, &a, 0) == E_OK);
+    CHECK(rel_mpf(16, a) == E_OK && del_mpf(16) == E_OK);
+    CHECK(cre_mpf(16, 0, 2, 32) == E_OK && tget_mpf(16, &b, 0) == E_OK && b == a);
+    CHECK(rel_mpf(16, b) == E_OK && del_mpf(16) == E_OK);
+    check_handoff();
     check_hios();
     CHECK(act_tsk(2) == 0 && can_act(2) == 1);
     CHECK(dis_dsp() == 0 && tslp_tsk(1) == E_CTX && ena_dsp() == 0);

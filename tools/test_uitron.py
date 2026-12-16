@@ -130,28 +130,35 @@ def check_tables(data, symbols, rom):
             q = table[off//4] + ident*stride
             if words(q, 2) != (q, q) or data[table[attrs//4]-base+ident] != 255:
                 raise ValueError("uncreated memory object")
-    if rom:
-        reference = struct.unpack_from(">116I", rom, 0x633b74)
-        if reference[0x9c // 4] - reference[0x48 // 4] != 32:
-            raise ValueError("unexpected fw3070 timer offset")
-        for i, (original, live) in enumerate(zip(reference, table)):
-            offset = 4 * i
-            if offset in live_offsets | absent:
-                if original >> 24 not in (0x80, 0x8c):
-                    raise ValueError(f"unexpected fw3070 pointer at {offset:#x}")
-                if offset in absent and live:
-                    raise ValueError(f"unverified live SYSMT pointer at {offset:#x}")
-                continue
-            if original != live:
-                # Static storage replaces arenas. DTQs and mutexes are still absent.
-                if offset in (0xf4, 0xf8, 0xfc, 0x100, 0x194, 0x1a8) and not live:
-                    print(f"SYSMT +{offset:#x} unsupported, fw3070={original:#x}")
-                    continue
-                raise ValueError(f"SYSMT +{offset:#x}: fw3070={original:#x}, live={live:#x}")
-        scalar_matches = sum(original == live for i, (original, live) in enumerate(zip(reference, table))
-                             if 4*i not in live_offsets | absent)
-        print(f"SYSMT: {scalar_matches}/{116-len(live_offsets)-len(absent)} non-pointer words match; "
-              f"{len(live_offsets)} relocated pointers, {len(absent)} absent")
+    # Numeric profile from fw3070.bin +0x633b74. No ROM bytes needed in CI.
+    pointers = live_offsets | absent
+    if len(pointers) != 51:
+        raise ValueError("SYSMT pointer classification")
+    nonzero = {0x0: 0x400010d0, 0x8: 0x300001, 0xc: 0x100020,
+               0x10: 0x200010, 0x14: 0x100010, 0x18: 0x100004, 0x1c: 0x40000,
+               0xf4: 0x100000, 0xf8: 0x1000, 0xfc: 0x2000, 0x100: 0x2000,
+               0x194: 0x200008, 0x1a8: 0x500, 0x1c0: 500, 0x1c4: 1, 0x1c8: 0x100000}
+    for off in (0x34, 0x54, 0x58, 0xa8, *range(0xc4, 0xec, 4),
+                *range(0x128, 0x14c, 4), 0x154, 0x158, 0x164, 0x168, 0x178, 0x17c, 0x184):
+        nonzero[off] = 0xffffffff
+    reference = struct.unpack_from(">116I", rom, 0x633b74) if rom else None
+    for i, live in enumerate(table):
+        off = 4*i
+        if off in pointers:
+            if reference and reference[i] >> 24 not in (0x80, 0x8c):
+                raise ValueError(f"unexpected fw3070 pointer at {off:#x}")
+            if off in absent and live:
+                raise ValueError(f"unverified live SYSMT pointer at {off:#x}")
+        else:
+            expected = nonzero.get(off, 0)
+            if reference and reference[i] != expected:
+                raise ValueError(f"numeric profile mismatch at {off:#x}")
+            if expected != live:
+                raise ValueError(f"SYSMT +{off:#x}: fw3070={expected:#x}, live={live:#x}")
+    if reference and reference[0x9c//4] - reference[0x48//4] != 32:
+        raise ValueError("unexpected fw3070 timer offset")
+    print(f"SYSMT: {116-len(pointers)}/{116-len(pointers)} non-pointer words match; "
+          f"{len(live_offsets)} relocated pointers, {len(absent)} absent")
     current, _, _, following, priority, _, dispatch, switch, depth, _ = words(symbols["syscb"], 10)
     if dispatch == switch or not all(0x8cfd0000 <= pc < base for pc in (dispatch, switch)):
         raise ValueError("invalid dispatch handlers")

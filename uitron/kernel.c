@@ -580,12 +580,14 @@ static void add_object_wait(int id, enum wait why, unsigned obj) {
         q->prev = q;
     }
     if (why == MBX && !mbxstate[obj]) {
-        CHECK(!mailboxes[obj].first);
+        CHECK(mailboxes[obj].first == (Message *)q);
         q->next = q->prev = q;
         mbxstate[obj] = 1;
     }
     Link *pos = q;
     if ((why == SEM && (semattr[obj] & 1)) ||
+        (why == MBX && (mbxattr[obj] & 1)) ||
+        (why == POOL && (mpfattr[obj] & 1)) ||
         (why == DTQS && (dtqattr[obj] & 1)) ||
         (why == MTX && (mtxattr[obj] & 1)) ||
         (why == MPL && (mplattr[obj] & 1)) ||
@@ -600,7 +602,7 @@ static void add_object_wait(int id, enum wait why, unsigned obj) {
     insert_before(pos, &t->node);
     if (why == SEM) sem[obj].status = 1;
     if (why == FLAG) flags[obj].status = 1;
-    if (why == MBX) mailboxes[obj].status = 1;
+    if (why == MBX) mailboxes[obj].status = 0;
     if (why == POOL) fixed_pools[obj].status = 1;
     if (why == DTQS || why == DTQR) {
         data_queues[obj].status = 1;
@@ -622,6 +624,7 @@ static void remove_object_wait(int id) {
     Link *q = object_queue(why, obj);
     if (!q) return;
     unlink_node(&t->node);
+    if (why == MBX) mailboxes[obj].status |= 1;
     if (q->next != q) return;
     if (why == SEM) {
         sem[obj].u.count = 0;
@@ -629,8 +632,9 @@ static void remove_object_wait(int id) {
     }
     if (why == FLAG) flags[obj].status = 0;
     if (why == MBX) {
-        mailboxes[obj].first = mailboxes[obj].last = NULL;
-        mailboxes[obj].status = mbxstate[obj] = 0;
+        mailboxes[obj].first = mailboxes[obj].last = (Message *)q;
+        mbxstate[obj] = 0;
+        mailboxes[obj].status |= 1;
     }
     if (why == POOL) fixed_pools[obj].status = 0;
     if (why == DTQS || why == DTQR) {
@@ -1012,7 +1016,7 @@ int trcv_mbx(int id, Message **msg, int timeout) {
     if (id < 1 || id > 16) {
         return E_ID;
     }
-    if (id > 6) {
+    if (mbxattr[id] == 255) {
         return E_NOEXS;
     }
     if (!msg) {
@@ -1022,10 +1026,13 @@ int trcv_mbx(int id, Message **msg, int timeout) {
         return check_wait(timeout);
     }
     unsigned sr = lock();
-    if (!mbxstate[id] && mailboxes[id].first) {
+    Message *end = (Message *)&mailboxes[id];
+    if (!mbxstate[id] && mailboxes[id].first != end) {
         *msg = mailboxes[id].first;
         mailboxes[id].first = (*msg)->next;
-        if (!mailboxes[id].first) mailboxes[id].last = NULL;
+        if (mailboxes[id].first == end) mailboxes[id].last = end;
+        (*msg)->next = NULL;
+        mailboxes[id].status |= 1;
         unlock(sr);
         return 0;
     }
@@ -1037,25 +1044,30 @@ int isnd_mbx(int id, Message *msg) {
     if (id < 1 || id > 16) {
         return E_ID;
     }
-    if (id > 6) {
+    if (mbxattr[id] == 255) {
         return E_NOEXS;
     }
-    if (!msg || msg->priority < 1 || msg->priority > 16) {
+    if (!msg || ((mbxattr[id] & 2) &&
+                 (msg->priority < 1 || msg->priority > mailboxes[id].max_priority))) {
         return E_PAR;
     }
 
     int w = mbxstate[id] ? (TCB *)mailboxes[id].wait.next - tasks : 0;
     if (w) {
+        msg->next = NULL;
         *waits[w].mail = msg;
         ready(w, 0);
     } else {
+        Message *end = (Message *)&mailboxes[id];
+        for (Message *m = mailboxes[id].first; m != end; m = m->next)
+            if (m == msg) return E_OBJ;
         Message **p = &mailboxes[id].first;
-        while (*p && (*p)->priority <= msg->priority) {
+        while (*p != end && (!(mbxattr[id] & 2) || (*p)->priority <= msg->priority))
             p = &(*p)->next;
-        }
         msg->next = *p;
         *p = msg;
-        if (!msg->next) mailboxes[id].last = msg;
+        if (msg->next == end) mailboxes[id].last = msg;
+        mailboxes[id].status |= 1;
     }
 
     return 0;
@@ -1075,6 +1087,7 @@ int snd_mbx(int id, Message *msg) {
 static void init_pools(void) {
     for (unsigned id = 1; id <= 16; ++id) {
         mbxattr[id] = mpfattr[id] = 255;
+        mailboxes[id].first = mailboxes[id].last = (Message *)&mailboxes[id];
         if (id <= 6) {
             mbxattr[id] = 2;
             mailboxes[id].max_priority = 8; /* boot descriptors */
@@ -1126,7 +1139,7 @@ int rel_mpf(int id, void *ptr) {
     unsigned sr = lock();
     uintptr_t a = (uintptr_t)ptr;
     if (a < (uintptr_t)p->top || a >= (uintptr_t)p->end ||
-        (a - (uintptr_t)p->top) % 96) {
+        (a - (uintptr_t)p->top) % p->block_size) {
         unlock(sr);
         return E_PAR;
     }
@@ -1276,7 +1289,7 @@ int cre_dtq(int id, unsigned attr, unsigned capacity) {
     unsigned sr = lock();
     if (dtqattr[id] != 255) { unlock(sr); return E_OBJ; }
     if (capacity > sizeof(dtq_storage)/sizeof(*dtq_storage) - dtq_used) {
-        unlock(sr); return -33; /* E_NOMEM */
+        unlock(sr); return E_NOMEM; /* E_NOMEM */
     }
     DataQueueCB *q = &data_queues[id];
     q->top = q->write = q->read = dtq_storage + dtq_used;
@@ -1492,7 +1505,7 @@ int cre_mpl(int id, unsigned attr, unsigned bytes) {
     bytes = (bytes + 7) & ~7u;
     unsigned sr = lock();
     if (mplattr[id] != 255) { unlock(sr); return E_OBJ; }
-    if (bytes > sizeof(variable_area) - variable_used) { unlock(sr); return -33; }
+    if (bytes > sizeof(variable_area) - variable_used) { unlock(sr); return E_NOMEM; }
     VariableCB *p = &variable_pools[id];
     variable_top[id] = variable_area + variable_used;
     variable_used += bytes;
@@ -1583,7 +1596,7 @@ int cre_mbf(int id, unsigned attr, unsigned max_message, unsigned bytes) {
         bytes > sizeof(message_area) || (bytes & 3)) return E_PAR;
     unsigned sr = lock();
     if (mbfattr[id] != 255) { unlock(sr); return E_OBJ; }
-    if (bytes > sizeof(message_area) - message_used) { unlock(sr); return -33; }
+    if (bytes > sizeof(message_area) - message_used) { unlock(sr); return E_NOMEM; }
     MessageBufferCB *b = &message_buffers[id];
     b->top = b->read = b->write = message_area + message_used;
     b->end = b->top + bytes;
@@ -1683,3 +1696,91 @@ int trcv_mbf(int id, void *message, int timeout) {
 }
 int psnd_mbf(int id, const void *message, unsigned bytes) { return tsnd_mbf(id, message, bytes, 0); }
 int prcv_mbf(int id, void *message) { return trcv_mbf(id, message, 0); }
+
+/* Mailbox empty and message-chain terminal pointers are the CB itself,
+ * as observed in the original trcv_msg path at 0x80027fxx. */
+int cre_mbx(int id, unsigned attr, unsigned max_priority) {
+    if (non_task) return E_CTX;
+    if (id < 1 || id > 16) return E_ID;
+    if (attr > 3 || ((attr & 2) && (!max_priority || max_priority > 16))) return E_PAR;
+    unsigned sr = lock();
+    if (mbxattr[id] != 255) { unlock(sr); return E_OBJ; }
+    MailboxCB *m = &mailboxes[id];
+    m->first = m->last = (Message *)m;
+    m->max_priority = max_priority;
+    m->status = mbxstate[id] = 0;
+    mbxattr[id] = attr;
+    unlock(sr);
+    return E_OK;
+}
+int del_mbx(int id) {
+    if (non_task) return E_CTX;
+    if (id < 1 || id > 16) return E_ID;
+    unsigned sr = lock();
+    if (mbxattr[id] == 255) { unlock(sr); return E_NOEXS; }
+    MailboxCB *m = &mailboxes[id];
+    while (mbxstate[id]) ready((TCB *)m->wait.next - tasks, E_DLT);
+    for (Message *p = m->first; p != (Message *)m;) {
+        Message *next = p->next;
+        p->next = NULL;
+        p = next;
+    }
+    m->first = m->last = (Message *)m;
+    m->status = m->max_priority = 0;
+    mbxattr[id] = 255;
+    schedule(sr);
+    return E_OK;
+}
+
+/* First-fit arena allocation among existing fixed pools. Deletion returns
+ * the arena range for reuse; callers must stop using deleted pool blocks. */
+int cre_mpf(int id, unsigned attr, unsigned count, unsigned bytes) {
+    if (non_task) return E_CTX;
+    if (id < 1 || id > 16) return E_ID;
+    if (attr > 1 || !count || !bytes || bytes > sizeof(fixed_area)) return E_PAR;
+    bytes = (bytes + 7) & ~7u;
+    if (count > sizeof(fixed_area) / bytes) return E_NOMEM;
+    unsigned need = count * bytes;
+    unsigned sr = lock();
+    if (mpfattr[id] != 255) { unlock(sr); return E_OBJ; }
+    uint8_t *top = fixed_area;
+    while ((unsigned)(top - fixed_area) <= sizeof(fixed_area) - need) {
+        uint8_t *skip = top;
+        for (int i = 1; i <= 16; ++i) {
+            FixedCB *p = &fixed_pools[i];
+            if (mpfattr[i] != 255 && top < p->end && top + need > p->top && p->end > skip)
+                skip = p->end;
+        }
+        if (skip == top) break;
+        top = skip;
+    }
+    if ((unsigned)(top - fixed_area) > sizeof(fixed_area) - need) {
+        unlock(sr);
+        return E_NOMEM;
+    }
+    FixedCB *p = &fixed_pools[id];
+    p->top = p->free_head = top;
+    p->end = top + need;
+    p->free_tail = p->end - bytes;
+    p->free_count = count;
+    p->block_size = bytes;
+    p->status = p->exinf = 0;
+    for (uint8_t *b = top; b < p->end; b += bytes)
+        *(uint8_t **)b = b + bytes < p->end ? b + bytes : NULL;
+    mpfattr[id] = attr;
+    unlock(sr);
+    return E_OK;
+}
+int del_mpf(int id) {
+    if (non_task) return E_CTX;
+    if (id < 1 || id > 16) return E_ID;
+    unsigned sr = lock();
+    if (mpfattr[id] == 255) { unlock(sr); return E_NOEXS; }
+    FixedCB *p = &fixed_pools[id];
+    while (p->wait.next != &p->wait) ready((TCB *)p->wait.next - tasks, E_DLT);
+    p->top = p->end = p->free_head = p->free_tail = NULL;
+    p->free_count = p->block_size = p->exinf = p->status = 0;
+    mpfattr[id] = 255;
+    schedule(sr);
+    return E_OK;
+}

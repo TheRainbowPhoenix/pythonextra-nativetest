@@ -1,0 +1,53 @@
+name: PEG 1.0 C++ checkpoint
+on:
+  push:
+    branches: [rush-7002]
+    paths:
+      - 'uitron/peg_vendor/**'
+      - 'tools/peg-cpp-checkpoint.zip'
+      - 'tools/build_peg_local.sh'
+      - '.github/workflows/peg-cpp.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  checkpoint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: rush-7002
+      - name: Verify and expand exact source checkpoint
+        run: |
+          echo '50c0c572ba0fd4cf35fa4e2435fb2203d3171f0f1103c0699cfc12cf30fe5e6f  tools/peg-cpp-checkpoint.zip' | sha256sum -c
+          unzip -o tools/peg-cpp-checkpoint.zip
+          git add uitron/peg_vendor tools/import_peg.py tools/build_peg_local.sh tools/run_peg_local.py
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Expand exact PEG 1.0 C++ port checkpoint into reviewable source'
+            git push origin HEAD:rush-7002
+          fi
+      - name: Compile PEG C++ checkpoint
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-sh4-linux-gnu g++-sh4-linux-gnu binutils-sh4-linux-gnu
+          mkdir -p build/pegcpp
+          v=uitron/peg_vendor
+          flags=(-mb -m4-nofpu -O2 -ffreestanding -fno-builtin -fno-pic -fno-pie -fno-stack-protector -ffunction-sections -fdata-sections)
+          cpp=(-std=gnu++17 -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-use-cxa-atexit -I$v/include -I$v/include/gui/peg -fpermissive -Wno-write-strings)
+          for f in "$v"/src/*.cpp "$v"/stock_fonts.cpp "$v"/l16screen.cpp "$v"/app.cpp; do
+            sh4-linux-gnu-g++ "${flags[@]}" "${cpp[@]}" -c "$f" -o "build/pegcpp/$(basename "$f" .cpp).o"
+          done
+          for f in uitron/start.S uitron/kernel.c uitron/boot.c; do
+            sh4-linux-gnu-gcc "${flags[@]}" -c "$f" -o "build/pegcpp/$(basename "$f" | cut -d. -f1).o"
+          done
+          sh4-linux-gnu-ld -EB --gc-sections -T "$v/link.ld" -Map build/pegcpp.map -o build/pegcpp.elf build/pegcpp/*.o
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: peg-cpp-checkpoint
+          path: |
+            build/pegcpp.elf
+            build/pegcpp.map

@@ -95,6 +95,29 @@ _Static_assert(sizeof(DataQueueCB) == 36 && offsetof(DataQueueCB, count) == 24, 
 _Static_assert(sizeof(MutexCB) == 24 && offsetof(MutexCB, held) == 12, "MTXCB");
 extern DataQueueCB data_queues[33];
 extern MutexCB mutexes[9];
+typedef struct {
+    Link wait;
+    uint8_t *free_head, *free_tail;
+    uint32_t size, exinf, status;
+} VariableCB;
+typedef struct {
+    Link wait;
+    uint8_t *top, *end, *read, *write;
+    uint32_t max_message, size, count, status;
+} MessageBufferCB;
+_Static_assert(sizeof(VariableCB) == 28 && offsetof(VariableCB, status) == 24, "MPLCB");
+_Static_assert(sizeof(MessageBufferCB) == 40 && offsetof(MessageBufferCB, count) == 32, "MBFCB1");
+extern VariableCB variable_pools[17];
+extern MessageBufferCB message_buffers[17];
+int cre_mpl(int id, unsigned attr, unsigned bytes);
+int tget_mpl(int id, unsigned bytes, void **out, int timeout);
+int pget_mpl(int id, unsigned bytes, void **out);
+int rel_mpl(int id, void *ptr);
+int cre_mbf(int id, unsigned attr, unsigned max_message, unsigned bytes);
+int tsnd_mbf(int id, const void *message, unsigned bytes, int timeout);
+int trcv_mbf(int id, void *message, int timeout);
+int psnd_mbf(int id, const void *message, unsigned bytes);
+int prcv_mbf(int id, void *message);
 int cre_dtq(int id, unsigned attr, unsigned capacity);
 int tsnd_dtq(int id, uint32_t data, int timeout);
 int trcv_dtq(int id, uint32_t *data, int timeout);
@@ -132,7 +155,10 @@ enum {
     UI_ROM_RDTQ = 0x00020000,
     UI_ROM_MBX = 0x00040000,
     UI_ROM_MTX = 0x00080000,
+    UI_ROM_SMBF = 0x00100000,
+    UI_ROM_RMBF = 0x00200000,
     UI_ROM_MPF = 0x00400000,
+    UI_ROM_MPL = 0x00800000,
     UI_ROM_TIMER = 0x08000000,
     UI_ROM_WAKE_MASK = 0xf,
     UI_ROM_SUS_MASK = 0xf0

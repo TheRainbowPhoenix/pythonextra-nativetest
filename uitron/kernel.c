@@ -1,6 +1,6 @@
 #include "kernel.h"
 
-enum wait { NONE, SLEEP, DELAY, SEM, FLAG, MBX, POOL, DTQS, DTQR, MTX };
+enum wait { NONE, SLEEP, DELAY, SEM, FLAG, MBX, POOL, DTQS, DTQR, MTX, MPL, MBFS, MBFR };
 
 typedef struct {
     enum wait why;
@@ -9,6 +9,8 @@ typedef struct {
     Message **mail;
     void **block_out;
     uint32_t data, *data_out;
+    const void *msg_in;
+    void *msg_out;
 } Wait;
 
 TCB tasks[NTASK + 1];
@@ -51,6 +53,14 @@ static uint8_t dtqattr[33], dtqstate[33], mtxattr[9];
 static Link held_mutexes[NTASK + 1];
 static uint32_t dtq_storage[0x500 / 4];
 static unsigned dtq_used;
+VariableCB variable_pools[17];
+MessageBufferCB message_buffers[17];
+static uint8_t mplattr[17], mbfattr[17], mbfstate[17];
+static uint8_t variable_area[8192] __attribute__((aligned(8)));
+static uint8_t message_area[4096] __attribute__((aligned(8)));
+static uint8_t *variable_top[17];
+static unsigned variable_used, message_used, message_fill[17];
+static void init_memory(void);
 static void init_sync(void);
 static void release_owned(int id);
 static void init_pools(void);
@@ -292,6 +302,7 @@ void kernel_init(void) {
     sysmt.stack_size = 0x100000;
     init_pools();
     init_sync();
+    init_memory();
     sysmt.flag = (uintptr_t)flags;
     sysmt.sem = (uintptr_t)sem;
     sysmt.flagattr = (uintptr_t)flagattr;
@@ -555,6 +566,8 @@ static Link *object_queue(enum wait why, unsigned id) {
     case POOL: return &fixed_pools[id].wait;
     case DTQS: case DTQR: return &data_queues[id].wait;
     case MTX: return &mutexes[id].wait;
+    case MPL: return &variable_pools[id].wait;
+    case MBFS: case MBFR: return &message_buffers[id].wait;
     default: return NULL;
     }
 }
@@ -574,7 +587,9 @@ static void add_object_wait(int id, enum wait why, unsigned obj) {
     Link *pos = q;
     if ((why == SEM && (semattr[obj] & 1)) ||
         (why == DTQS && (dtqattr[obj] & 1)) ||
-        (why == MTX && (mtxattr[obj] & 1))) {
+        (why == MTX && (mtxattr[obj] & 1)) ||
+        (why == MPL && (mplattr[obj] & 1)) ||
+        (why == MBFS && (mbfattr[obj] & 1))) {
         for (Link *n = q->next; n != q; n = n->next) {
             if (((TCB *)n)->priority > t->priority) {
                 pos = n;
@@ -592,6 +607,11 @@ static void add_object_wait(int id, enum wait why, unsigned obj) {
         dtqstate[obj] |= why == DTQS ? 2 : 4;
     }
     if (why == MTX) mutexes[obj].status = 1;
+    if (why == MPL) variable_pools[obj].status = 1;
+    if (why == MBFS || why == MBFR) {
+        message_buffers[obj].status = 1;
+        mbfstate[obj] |= why == MBFS ? 2 : 4;
+    }
 }
 
 static void remove_object_wait(int id) {
@@ -618,6 +638,11 @@ static void remove_object_wait(int id) {
         dtqstate[obj] &= 1;
     }
     if (why == MTX) mutexes[obj].status = 0;
+    if (why == MPL) variable_pools[obj].status = 0;
+    if (why == MBFS || why == MBFR) {
+        message_buffers[obj].status = 0;
+        mbfstate[obj] &= 1;
+    }
 }
 
 static int block(unsigned sr, enum wait why, int obj, int timeout) {
@@ -634,7 +659,8 @@ static int block(unsigned sr, enum wait why, int obj, int timeout) {
     dequeue(t);
     static const unsigned reasons[] = {0,          UI_ROM_SLEEP, UI_ROM_DELAY, UI_ROM_SEM,
                                        UI_ROM_FLG, UI_ROM_MBX, UI_ROM_MPF,
-                                       UI_ROM_SDTQ, UI_ROM_RDTQ, UI_ROM_MTX};
+                                       UI_ROM_SDTQ, UI_ROM_RDTQ, UI_ROM_MTX, UI_ROM_MPL,
+                                       UI_ROM_SMBF, UI_ROM_RMBF};
     t->state |= UI_ROM_WAIT | reasons[why];
     add_object_wait(i, why, obj);
     if (timeout > 0) {
@@ -1407,3 +1433,253 @@ int unl_mtx(int id) {
     schedule(sr);
     return E_OK;
 }
+
+/* Bounded variable pool arena; in-band MBLKCB records have the vendor's
+ * next/prev/used/free word order. Span includes the 16-byte header. */
+typedef struct Block {
+    struct Block *next, *prev;
+    uint32_t used, free;
+} Block;
+_Static_assert(sizeof(Block) == 16, "MBLKCB");
+static void init_memory(void) {
+    sysmt.variable_pool = (uintptr_t)variable_pools;
+    sysmt.variable_attr = (uintptr_t)mplattr;
+    sysmt.variable_area = (uintptr_t)variable_area;
+    sysmt.variable_size = sizeof(variable_area);
+    sysmt.message_buffer = (uintptr_t)message_buffers;
+    sysmt.message_buffer2 = (uintptr_t)mbfstate;
+    sysmt.message_attr = (uintptr_t)mbfattr;
+    sysmt.message_pool = (uintptr_t)message_area;
+    sysmt.message_size = sizeof(message_area);
+    for (unsigned i = 1; i <= 16; ++i) {
+        mplattr[i] = mbfattr[i] = 255;
+        variable_pools[i].wait.next = variable_pools[i].wait.prev = &variable_pools[i].wait;
+        message_buffers[i].wait.next = message_buffers[i].wait.prev = &message_buffers[i].wait;
+    }
+}
+
+static void rebuild_free(int id) {
+    VariableCB *p = &variable_pools[id];
+    uint8_t *end = variable_top[id] + p->size;
+    Block *tail = NULL;
+    p->free_head = p->free_tail = NULL;
+    for (uint8_t *n = variable_top[id]; n < end;) {
+        Block *b = (Block *)n;
+        CHECK(b->used || b->free);
+        if (!b->used) {
+            /* Coalesce physically adjacent free spans. */
+            while (n + b->free < end) {
+                Block *next = (Block *)(n + b->free);
+                if (next->used) break;
+                CHECK(next->free);
+                b->free += next->free;
+            }
+            b->prev = tail;
+            b->next = NULL;
+            if (tail) tail->next = b;
+            else p->free_head = n;
+            tail = b;
+        }
+        n += b->used ? b->used : b->free;
+    }
+    p->free_tail = (uint8_t *)tail;
+}
+
+int cre_mpl(int id, unsigned attr, unsigned bytes) {
+    if (non_task) return E_CTX;
+    if (id < 1 || id > 16) return E_ID;
+    if (attr > 1 || bytes < 24 || bytes > sizeof(variable_area)) return E_PAR;
+    bytes = (bytes + 7) & ~7u;
+    unsigned sr = lock();
+    if (mplattr[id] != 255) { unlock(sr); return E_OBJ; }
+    if (bytes > sizeof(variable_area) - variable_used) { unlock(sr); return -33; }
+    VariableCB *p = &variable_pools[id];
+    variable_top[id] = variable_area + variable_used;
+    variable_used += bytes;
+    p->size = bytes;
+    Block *b = (Block *)variable_top[id];
+    b->used = 0;
+    b->free = bytes;
+    mplattr[id] = attr;
+    rebuild_free(id);
+    unlock(sr);
+    return E_OK;
+}
+
+static void *alloc_mpl(int id, unsigned bytes) {
+    VariableCB *p = &variable_pools[id];
+    unsigned span = ((bytes + 7) & ~7u) + sizeof(Block);
+    for (Block *b = (Block *)p->free_head; b; b = b->next) {
+        if (b->free < span) continue;
+        unsigned rest = b->free - span;
+        if (rest >= 24) {
+            Block *next = (Block *)((uint8_t *)b + span);
+            next->used = 0;
+            next->free = rest;
+        } else span = b->free;
+        b->used = span;
+        b->free = 0;
+        b->next = b->prev = NULL;
+        rebuild_free(id);
+        return b + 1;
+    }
+    return NULL;
+}
+
+int tget_mpl(int id, unsigned bytes, void **out, int timeout) {
+    if (id < 1 || id > 16) return E_ID;
+    if (mplattr[id] == 255) return E_NOEXS;
+    if (!out || !bytes || bytes > variable_pools[id].size - sizeof(Block)) return E_PAR;
+    int e = check_wait(timeout);
+    if (e) return e;
+    unsigned sr = lock();
+    void *p = alloc_mpl(id, bytes);
+    if (p) { *out = p; unlock(sr); return E_OK; }
+    waits[running].data = bytes;
+    waits[running].block_out = out;
+    return block(sr, MPL, id, timeout);
+}
+int pget_mpl(int id, unsigned bytes, void **out) { return tget_mpl(id, bytes, out, 0); }
+
+int rel_mpl(int id, void *ptr) {
+    if (non_task) return E_CTX;
+    if (id < 1 || id > 16) return E_ID;
+    if (mplattr[id] == 255) return E_NOEXS;
+    unsigned sr = lock();
+    VariableCB *p = &variable_pools[id];
+    uint8_t *end = variable_top[id] + p->size;
+    Block *found = NULL;
+    for (uint8_t *n = variable_top[id]; n < end;) {
+        Block *b = (Block *)n;
+        if (b->used && b + 1 == ptr) { found = b; break; }
+        n += b->used ? b->used : b->free;
+    }
+    if (!found) { unlock(sr); return E_PAR; }
+    found->free = found->used;
+    found->used = 0;
+    rebuild_free(id);
+    while (p->wait.next != &p->wait) {
+        int w = (TCB *)p->wait.next - tasks;
+        void *block = alloc_mpl(id, waits[w].data);
+        if (!block) break;
+        *waits[w].block_out = block;
+        ready(w, E_OK);
+    }
+    schedule(sr);
+    return E_OK;
+}
+
+/* Message buffers store a big-endian size followed by bytes, rounded to four.
+ * A zero-byte arena implements synchronous sender/receiver rendezvous. */
+static void copy_bytes(void *to, const void *from, unsigned n) {
+    uint8_t *d = to;
+    const uint8_t *s = from;
+    while (n--) *d++ = *s++;
+}
+int cre_mbf(int id, unsigned attr, unsigned max_message, unsigned bytes) {
+    if (non_task) return E_CTX;
+    if (id < 1 || id > 16) return E_ID;
+    if (attr > 1 || !max_message || max_message > 4092 ||
+        bytes > sizeof(message_area) || (bytes & 3)) return E_PAR;
+    unsigned sr = lock();
+    if (mbfattr[id] != 255) { unlock(sr); return E_OBJ; }
+    if (bytes > sizeof(message_area) - message_used) { unlock(sr); return -33; }
+    MessageBufferCB *b = &message_buffers[id];
+    b->top = b->read = b->write = message_area + message_used;
+    b->end = b->top + bytes;
+    b->size = bytes;
+    b->max_message = max_message;
+    message_used += bytes;
+    mbfattr[id] = attr;
+    unlock(sr);
+    return E_OK;
+}
+static void put_byte(MessageBufferCB *b, uint8_t x) {
+    *b->write++ = x;
+    if (b->write == b->end) b->write = b->top;
+}
+static uint8_t get_byte(MessageBufferCB *b) {
+    uint8_t x = *b->read++;
+    if (b->read == b->end) b->read = b->top;
+    return x;
+}
+static unsigned message_span(unsigned size) { return 4 + ((size + 3) & ~3u); }
+static void push_message(int id, const void *msg, unsigned size) {
+    MessageBufferCB *b = &message_buffers[id];
+    for (int shift = 24; shift >= 0; shift -= 8) put_byte(b, size >> shift);
+    const uint8_t *p = msg;
+    for (unsigned i = 0; i < size; ++i) put_byte(b, p[i]);
+    for (unsigned i = size; i & 3; ++i) put_byte(b, 0);
+    message_fill[id] += message_span(size);
+    ++b->count;
+    mbfstate[id] |= 1;
+}
+static unsigned pop_message(int id, void *msg) {
+    MessageBufferCB *b = &message_buffers[id];
+    unsigned size = 0;
+    for (unsigned i = 0; i < 4; ++i) size = (size << 8) | get_byte(b);
+    uint8_t *p = msg;
+    for (unsigned i = 0; i < size; ++i) p[i] = get_byte(b);
+    for (unsigned i = size; i & 3; ++i) (void)get_byte(b);
+    message_fill[id] -= message_span(size);
+    if (!--b->count) mbfstate[id] &= ~1;
+    return size;
+}
+static void fill_waiting_messages(int id) {
+    MessageBufferCB *b = &message_buffers[id];
+    while (mbfstate[id] & 2) {
+        int w = (TCB *)b->wait.next - tasks;
+        if (message_span(waits[w].data) > b->size - message_fill[id]) break;
+        push_message(id, waits[w].msg_in, waits[w].data);
+        ready(w, E_OK);
+    }
+}
+int tsnd_mbf(int id, const void *message, unsigned bytes, int timeout) {
+    if (id < 1 || id > 16) return E_ID;
+    if (mbfattr[id] == 255) return E_NOEXS;
+    MessageBufferCB *b = &message_buffers[id];
+    if (!message || !bytes || bytes > b->max_message) return E_PAR;
+    int e = check_wait(timeout);
+    if (e) return e;
+    unsigned sr = lock();
+    if (mbfstate[id] & 4) {
+        int w = (TCB *)b->wait.next - tasks;
+        copy_bytes(waits[w].msg_out, message, bytes);
+        ready(w, bytes);
+    } else if (!(mbfstate[id] & 2) && message_span(bytes) <= b->size - message_fill[id]) {
+        push_message(id, message, bytes);
+    } else {
+        waits[running].msg_in = message;
+        waits[running].data = bytes;
+        return block(sr, MBFS, id, timeout);
+    }
+    schedule(sr);
+    return E_OK;
+}
+int trcv_mbf(int id, void *message, int timeout) {
+    if (id < 1 || id > 16) return E_ID;
+    if (mbfattr[id] == 255) return E_NOEXS;
+    if (!message) return E_PAR;
+    int e = check_wait(timeout);
+    if (e) return e;
+    unsigned sr = lock();
+    MessageBufferCB *b = &message_buffers[id];
+    unsigned size;
+    if (b->count) {
+        size = pop_message(id, message);
+        fill_waiting_messages(id);
+    } else if (mbfstate[id] & 2) {
+        int w = (TCB *)b->wait.next - tasks;
+        size = waits[w].data;
+        copy_bytes(message, waits[w].msg_in, size);
+        ready(w, E_OK);
+        fill_waiting_messages(id);
+    } else {
+        waits[running].msg_out = message;
+        return block(sr, MBFR, id, timeout);
+    }
+    schedule(sr);
+    return size;
+}
+int psnd_mbf(int id, const void *message, unsigned bytes) { return tsnd_mbf(id, message, bytes, 0); }
+int prcv_mbf(int id, void *message) { return trcv_mbf(id, message, 0); }

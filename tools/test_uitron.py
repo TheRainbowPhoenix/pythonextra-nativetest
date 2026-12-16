@@ -70,7 +70,7 @@ def check_tables(data, symbols, rom):
             raise ValueError(f"invalid SYSMT pointer at {offset:#x}")
     # fw3070 +0x633b74. Keep absent pointers distinct from relocated ones.
     live_offsets = {0x38, 0x3c, 0x40, 0x44, 0x48, 0x64, 0x68, 0x6c, 0x70,
-                    0x74, 0x78, 0x7c, 0x94, 0x98, 0x9c, 0xa0, 0xa4, 0xb0, 0xbc, 0x118, 0x150, 0x198, 0x19c, 0x1a0, 0x1a4, 0x1ac, 0x1b0, 0x1b4}
+                    0x74, 0x78, 0x7c, 0x94, 0x98, 0x9c, 0xa0, 0xa4, 0xb0, 0xbc, 0x118, 0x150, 0x198, 0x19c, 0x1a0, 0x1a4, 0x1ac, 0x1b0, 0x1b4, 0x80, 0x84, 0x88, 0x8c, 0x90, 0xb4, 0xb8}
     absent = {0x24, 0x28, 0x30, 0x50, 0xac, 0xec, 0x114, 0x160, 0x16c, 0x170,
               0x174, 0x18c, 0x190, 0x1ac, 0x1b0, 0x1b4, 0x1b8, 0x1bc}
     absent.update(range(0x74, 0x9c, 4))
@@ -123,6 +123,13 @@ def check_tables(data, symbols, rom):
                 raise ValueError("DTQ/MTX wait links")
             if data[table[attrs//4]-base+ident] != 255:
                 raise ValueError("unexpected boot DTQ/MTX")
+    if (table[0xf8//4], table[0xfc//4], table[0x100//4]) != (4096, 8192, 8192):
+        raise ValueError("memory arena sizes")
+    for off, attrs, stride in [(0x80, 0x88, 40), (0x8c, 0x90, 28)]:
+        for ident in range(1, 17):
+            q = table[off//4] + ident*stride
+            if words(q, 2) != (q, q) or data[table[attrs//4]-base+ident] != 255:
+                raise ValueError("uncreated memory object")
     if rom:
         reference = struct.unpack_from(">116I", rom, 0x633b74)
         if reference[0x9c // 4] - reference[0x48 // 4] != 32:
@@ -141,7 +148,10 @@ def check_tables(data, symbols, rom):
                     print(f"SYSMT +{offset:#x} unsupported, fw3070={original:#x}")
                     continue
                 raise ValueError(f"SYSMT +{offset:#x}: fw3070={original:#x}, live={live:#x}")
-        print(f"SYSMT: {len(live_offsets)} relocated pointers, {len(absent)} absent")
+        scalar_matches = sum(original == live for i, (original, live) in enumerate(zip(reference, table))
+                             if 4*i not in live_offsets | absent)
+        print(f"SYSMT: {scalar_matches}/{116-len(live_offsets)-len(absent)} non-pointer words match; "
+              f"{len(live_offsets)} relocated pointers, {len(absent)} absent")
     current, _, _, following, priority, _, dispatch, switch, depth, _ = words(symbols["syscb"], 10)
     if dispatch == switch or not all(0x8cfd0000 <= pc < base for pc in (dispatch, switch)):
         raise ValueError("invalid dispatch handlers")

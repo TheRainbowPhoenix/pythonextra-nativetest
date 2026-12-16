@@ -7,10 +7,12 @@ import time
 
 NORMAL = """cpuini
 objects ready
-1 PVOS services
-5 service
-2 input sample
-2 input sample
+1 mailbox 1
+5 mailbox 3
+2 mailbox 2
+3 pen wait
+4 key wait
+6 standby
 """
 TEST = """cpuini
 objects ready
@@ -47,14 +49,31 @@ def boot(qemu, elf, expected, config):
     log = elf.with_suffix(".serial")
     log.write_bytes(b"")
     cmd = [qemu, "-M", "classpad", "-kernel", str(elf), "-display", "none",
-           "-monitor", "none", "-serial", "file:" + str(log)]
-    proc = subprocess.Popen(cmd)
+           "-monitor", "stdio", "-serial", "file:" + str(log)]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
+    actions = iter([
+        ("6 standby", "sendkey 1 200"),
+        ("2 key up 0031", "mouse_button 1"),
+        ("2 pen down", "mouse_button 0"),
+    ])
+    pending = next(actions)
     try:
         until = time.monotonic() + 15
         while time.monotonic() < until:
             trace = log.read_text(errors="replace")
-            if proc.poll() is not None or not (expected.startswith(trace) or trace.startswith(expected)):
+            if proc.poll() is not None or "FAIL" in trace or "!" in trace or "error" in trace:
                 break
+            if not (expected.startswith(trace) or trace.startswith(expected)):
+                break
+            if trace.startswith(expected) and expected != TEST:
+                if pending and pending[0] in trace:
+                    proc.stdin.write((pending[1] + "\n").encode())
+                    proc.stdin.flush()
+                    pending = next(actions, None)
+                if (pending or "2 pen up" not in trace or "2 key down 0031" not in trace
+                        or trace.count("2 cyclic") < 2):
+                    time.sleep(0.01)
+                    continue
             if trace.startswith(expected):
                 print(elf, trace, sep="\n")
                 return
@@ -74,6 +93,7 @@ if __name__ == "__main__":
     parser.add_argument("qemu")
     parser.add_argument("normal", type=Path)
     parser.add_argument("test", type=Path)
+    parser.add_argument("services", type=Path)
     parser.add_argument("--rom", type=Path)
     args = parser.parse_args()
     reference = [(-29, 1, 2, 0, 3 << 16, 0, 0)]
@@ -83,3 +103,4 @@ if __name__ == "__main__":
         raise ValueError("unexpected fw3070 configuration")
     boot(args.qemu, args.normal, NORMAL, reference)
     boot(args.qemu, args.test, TEST, reference)
+    boot(args.qemu, args.services, NORMAL.replace("6 standby", "5 commands passed\n6 standby"), reference)

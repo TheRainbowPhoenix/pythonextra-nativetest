@@ -3,40 +3,51 @@
 #include <stdint.h>
 
 enum {
-  E_OK = 0,
-  E_ID = -18,
-  E_PAR = -17,
-  E_CTX = -25,
-  E_ILUSE = -28,
-  E_NOEXS = -42,
-  E_OBJ = -41,
-  E_QOVR = -43,
-  E_TMOUT = -50,
-  TMO_FEVR = -1,
-  TMO_POL = 0,
-  TTS_RUN = 1,
-  TTS_RDY = 2,
-  TTS_WAI = 4,
-  TTS_DMT = 16
+    E_OK = 0,
+    E_ID = -18,
+    E_PAR = -17,
+    E_CTX = -25,
+    E_ILUSE = -28,
+    E_NOEXS = -42,
+    E_OBJ = -41,
+    E_QOVR = -43,
+    E_TMOUT = -50,
+    TMO_FEVR = -1,
+    TMO_POL = 0,
+    TTS_RUN = 1,
+    TTS_RDY = 2,
+    TTS_WAI = 4,
+    TTS_DMT = 16
 };
+
 enum { NTASK = 6 };
+
 typedef struct message {
-  struct message *next;
-  int priority;
-  unsigned data;
+    struct message *next;
+    int16_t priority;
+    uint16_t reserved;
+    int source, destination, type, pool;
+    uint32_t payload[13];
 } Message;
+
+_Static_assert(sizeof(Message) == 0x4c && offsetof(Message, type) == 16, "PVOS envelope");
+int isnd_mbx(int, Message *);
+int ipget_mpf(int, void **);
+void timer_tick(void);
+void device_irq(unsigned event);
+
 typedef struct {
-  uint32_t next, prev;
-  uint8_t restore, initial;
-  uint16_t priority;
-  uint32_t state, ready, queue, bit, *sp, tnext, tprev, left, object;
-  uint8_t pending, activations, base, pattern;
-  uint32_t *top;
-  void (*entry)(void);
-  uint32_t exinf;
+    uint32_t next, prev;
+    uint8_t restore, initial;
+    uint16_t priority;
+    uint32_t state, ready, queue, bit, *sp, tnext, tprev, left, object;
+    uint8_t pending, activations, base, pattern;
+    uint32_t *top;
+    void (*entry)(void);
+    uint32_t exinf;
 } TCB;
-_Static_assert(sizeof(TCB) == 64 && offsetof(TCB, sp) == 28 &&
-                   offsetof(TCB, entry) == 56,
+
+_Static_assert(sizeof(TCB) == 64 && offsetof(TCB, sp) == 28 && offsetof(TCB, entry) == 56,
                "7002 TCB");
 extern TCB tasks[NTASK + 1];
 extern volatile unsigned ticks;
@@ -44,11 +55,11 @@ void kernel_init(void);
 void cpuini(void);
 void trace(const char *);
 void panic(void) __attribute__((noreturn));
-#define CHECK(x)                                                               \
-  do {                                                                         \
-    if (!(x))                                                                  \
-      panic();                                                                 \
-  } while (0)
+#define CHECK(x)                                                                               \
+    do {                                                                                       \
+        if (!(x))                                                                              \
+            panic();                                                                           \
+    } while (0)
 int act_tsk(int);
 int can_act(int);
 int tslp_tsk(int);

@@ -1,13 +1,15 @@
 #include "kernel.h"
 
 enum wait { NONE, SLEEP, DELAY, SEM, FLAG, MBX, POOL };
+
 typedef struct {
-  enum wait why;
-  unsigned order, mask, *bits;
-  int any, result, wakeup;
-  Message **mail;
-  void **block_out;
+    enum wait why;
+    unsigned order, mask, *bits;
+    int any, result, wakeup;
+    Message **mail;
+    void **block_out;
 } Wait;
+
 TCB tasks[NTASK + 1];
 static Wait waits[NTASK + 1];
 static int running, disabled;
@@ -19,366 +21,459 @@ static Message *head[5];
 volatile unsigned ticks;
 
 static unsigned lock(void) {
-  unsigned sr, masked;
-  __asm__ volatile("stc sr,%0" : "=r"(sr)::"memory");
-  masked = sr | 0xf0;
-  __asm__ volatile("ldc %0,sr" ::"r"(masked) : "memory");
-  return sr;
+    unsigned sr, masked;
+    __asm__ volatile("stc sr,%0" : "=r"(sr)::"memory");
+    masked = sr | 0xf0;
+    __asm__ volatile("ldc %0,sr" ::"r"(masked) : "memory");
+    return sr;
 }
+
 static void unlock(unsigned sr) {
-  __asm__ volatile("ldc %0,sr" ::"r"(sr) : "memory");
+    __asm__ volatile("ldc %0,sr" ::"r"(sr) : "memory");
 }
+
 static void schedule(unsigned sr) {
-  if (!disabled)
-    __asm__ volatile("trapa #32" ::: "memory");
-  unlock(sr);
+    if (!disabled) {
+        __asm__ volatile("trapa #32" ::: "memory");
+    }
+    unlock(sr);
 }
+
 static int older(int a, int b) {
-  return (int)(waits[a].order - waits[b].order) < 0;
+    return (int)(waits[a].order - waits[b].order) < 0;
 }
+
 static void ready(int id, int result) {
-  TCB *t = &tasks[id];
-  t->state = TTS_RDY;
-  t->left = t->object = 0;
-  waits[id].why = NONE;
-  waits[id].order = ++sequence;
-  waits[id].result = result;
+    TCB *t = &tasks[id];
+    t->state = TTS_RDY;
+    t->left = t->object = 0;
+    waits[id].why = NONE;
+    waits[id].order = ++sequence;
+    waits[id].result = result;
 }
+
 static void launch(int id) {
-  TCB *t = &tasks[id];
-  t->priority = t->base = t->initial;
-  waits[id].wakeup = 0;
-  t->sp = t->top - 24;
-  for (int i = 0; i < 24; i++)
-    t->sp[i] = 0;
-  extern void task_start(void);
-  t->sp[19] = (uintptr_t)task_start;
-  t->sp[20] = 0x40000000;
-  ready(id, 0);
-}
-void task_start(void) {
-  TCB *t = &tasks[running];
-  t->entry();
-  lock();
-  disabled = 0;
-  t->state = TTS_DMT;
-  // Rebuild a queued activation on the interrupt stack after saving this one.
-  __asm__ volatile("trapa #32" ::: "memory");
-  panic();
-}
-void kernel_init(void) {
-  for (int i = 1; i <= 11; i++)
-    sem[i] = capacity[i];
-  launch(0);
-  for (int i = 1; i <= NTASK; i++)
-    tasks[i].state = TTS_DMT;
-  launch(1);
-}
-uint32_t *dispatch(uint32_t *frame, unsigned event) {
-  TCB *old = &tasks[running];
-  if (old->state == TTS_RUN || old->state == TTS_WAI)
-    old->sp = frame;
-  if (old->state == TTS_DMT && old->activations) {
-    old->activations--;
-    launch(running);
-  }
-  if (event == 0x400) {
-    *(volatile uint16_t *)0xa4490010 = 0x23;
-    ++ticks;
-    for (int i = 1; i <= NTASK; i++) {
-      TCB *t = &tasks[i];
-      if (t->state == TTS_WAI && t->left != UINT32_MAX && --t->left == 0)
-        ready(i, waits[i].why == DELAY ? 0 : E_TMOUT);
+    TCB *t = &tasks[id];
+    t->priority = t->base = t->initial;
+    waits[id].wakeup = 0;
+    t->sp = t->top - 24;
+    for (int i = 0; i < 24; i++) {
+        t->sp[i] = 0;
     }
-    if (period && --period == 0) {
-      period = 500;
-      cyclic();
-    }
-  }
-  if (disabled)
-    return frame;
-  if (old->state == TTS_RUN)
-    old->state = TTS_RDY;
-  int best = 0;
-  for (int i = 1; i <= NTASK; i++) {
-    TCB *t = &tasks[i];
-    if (t->state != TTS_RDY)
-      continue;
-    if (t->priority < tasks[best].priority ||
-        (t->priority == tasks[best].priority && older(i, best)))
-      best = i;
-  }
-  running = best;
-  tasks[best].state = TTS_RUN;
-  return tasks[best].sp;
-}
-static int valid(int id) { return id >= 1 && id <= NTASK; }
-int act_tsk(int id) {
-  if (!valid(id))
-    return E_ID;
-  unsigned sr = lock();
-  int r = 0;
-  if (tasks[id].state == TTS_DMT)
-    launch(id);
-  else if (tasks[id].activations == 255)
-    r = E_QOVR;
-  else
-    tasks[id].activations++;
-  schedule(sr);
-  return r;
-}
-int can_act(int id) {
-  if (!id)
-    id = running;
-  if (!valid(id))
-    return E_ID;
-  unsigned sr = lock();
-  int n = tasks[id].activations;
-  tasks[id].activations = 0;
-  unlock(sr);
-  return n;
-}
-int dis_dsp(void) {
-  disabled = 1;
-  return 0;
-}
-int ena_dsp(void) {
-  unsigned sr = lock();
-  disabled = 0;
-  schedule(sr);
-  return 0;
-}
-int rot_rdq(int pri) {
-  if (!pri)
-    pri = tasks[running].priority;
-  if (pri < 1 || pri > 15)
-    return E_PAR;
-  unsigned sr = lock();
-  int first = 0;
-  for (int i = 1; i <= NTASK; i++)
-    if (tasks[i].priority == pri && (tasks[i].state & (TTS_RDY | TTS_RUN)) &&
-        (!first || older(i, first)))
-      first = i;
-  if (first)
-    waits[first].order = ++sequence;
-  schedule(sr);
-  return 0;
-}
-static int block(unsigned sr, enum wait why, int obj, int timeout) {
-  if (!timeout) {
-    unlock(sr);
-    return E_TMOUT;
-  }
-  int i = running;
-  waits[i].why = why;
-  waits[i].order = ++sequence;
-  tasks[i].object = obj;
-  tasks[i].state = TTS_WAI;
-  tasks[i].left = timeout;
-  schedule(sr);
-  return waits[i].result;
-}
-static int waiter(enum wait why, int id, int priority) {
-  int w = 0;
-  for (int i = 1; i <= NTASK; i++)
-    if (waits[i].why == why && tasks[i].object == (unsigned)id &&
-        (!w || (priority && tasks[i].priority != tasks[w].priority
-                    ? tasks[i].priority < tasks[w].priority
-                    : older(i, w))))
-      w = i;
-  return w;
-}
-static int check_wait(int timeout) {
-  if (timeout < TMO_FEVR)
-    return E_PAR;
-  return disabled && timeout != 0 ? E_CTX : 0;
-}
-int tslp_tsk(int timeout) {
-  if (check_wait(timeout))
-    return check_wait(timeout);
-  unsigned sr = lock();
-  if (waits[running].wakeup) {
-    waits[running].wakeup--;
-    unlock(sr);
-    return 0;
-  }
-  return block(sr, SLEEP, 0, timeout);
-}
-int dly_tsk(unsigned delay) {
-  if (disabled)
-    return E_CTX;
-  if (delay > INT32_MAX)
-    return E_PAR;
-  return block(lock(), DELAY, 0, delay ? delay : 1);
-}
-int wup_tsk(int id) {
-  if (!id)
-    id = running;
-  if (!valid(id))
-    return E_ID;
-  unsigned sr = lock();
-  int r = 0;
-  if (tasks[id].state == TTS_DMT)
-    r = E_OBJ;
-  else if (waits[id].why == SLEEP)
+    extern void task_start(void);
+    t->sp[19] = (uintptr_t)task_start;
+    t->sp[20] = 0x40000000;
     ready(id, 0);
-  else if (waits[id].wakeup == 255)
-    r = E_QOVR;
-  else
-    waits[id].wakeup++;
-  schedule(sr);
-  return r;
+}
+
+void task_start(void) {
+    TCB *t = &tasks[running];
+    t->entry();
+    lock();
+    disabled = 0;
+    t->state = TTS_DMT;
+    // Rebuild a queued activation on the interrupt stack after saving this one.
+    __asm__ volatile("trapa #32" ::: "memory");
+    panic();
+}
+
+void kernel_init(void) {
+    for (int i = 1; i <= 11; i++) {
+        sem[i] = capacity[i];
+    }
+    launch(0);
+    for (int i = 1; i <= NTASK; i++) {
+        tasks[i].state = TTS_DMT;
+    }
+    launch(1);
+}
+
+uint32_t *dispatch(uint32_t *frame, unsigned event) {
+    TCB *old = &tasks[running];
+    if (old->state == TTS_RUN || old->state == TTS_WAI) {
+        old->sp = frame;
+    }
+    if (old->state == TTS_DMT && old->activations) {
+        old->activations--;
+        launch(running);
+    }
+    if (event != 0x160 && event != 0x400) {
+        device_irq(event);
+    }
+    if (event == 0x400) {
+        *(volatile uint16_t *)0xa4490010 = 0x23;
+        ++ticks;
+        timer_tick();
+        for (int i = 1; i <= NTASK; i++) {
+            TCB *t = &tasks[i];
+            if (t->state == TTS_WAI && t->left != UINT32_MAX && --t->left == 0) {
+                ready(i, waits[i].why == DELAY ? 0 : E_TMOUT);
+            }
+        }
+        if (period && --period == 0) {
+            period = 500;
+            cyclic();
+        }
+    }
+    if (disabled) {
+        return frame;
+    }
+    if (old->state == TTS_RUN) {
+        old->state = TTS_RDY;
+    }
+    int best = 0;
+    for (int i = 1; i <= NTASK; i++) {
+        TCB *t = &tasks[i];
+        if (t->state != TTS_RDY) {
+            continue;
+        }
+        if (t->priority < tasks[best].priority ||
+            (t->priority == tasks[best].priority && older(i, best))) {
+            best = i;
+        }
+    }
+    running = best;
+    tasks[best].state = TTS_RUN;
+    return tasks[best].sp;
+}
+
+static int valid(int id) {
+    return id >= 1 && id <= NTASK;
+}
+
+int act_tsk(int id) {
+    if (!valid(id)) {
+        return E_ID;
+    }
+    unsigned sr = lock();
+    int r = 0;
+    if (tasks[id].state == TTS_DMT) {
+        launch(id);
+    } else if (tasks[id].activations == 255) {
+        r = E_QOVR;
+    } else {
+        tasks[id].activations++;
+    }
+    schedule(sr);
+    return r;
+}
+
+int can_act(int id) {
+    if (!id) {
+        id = running;
+    }
+    if (!valid(id)) {
+        return E_ID;
+    }
+    unsigned sr = lock();
+    int n = tasks[id].activations;
+    tasks[id].activations = 0;
+    unlock(sr);
+    return n;
+}
+
+int dis_dsp(void) {
+    disabled = 1;
+    return 0;
+}
+
+int ena_dsp(void) {
+    unsigned sr = lock();
+    disabled = 0;
+    schedule(sr);
+    return 0;
+}
+
+int rot_rdq(int pri) {
+    if (!pri) {
+        pri = tasks[running].priority;
+    }
+    if (pri < 1 || pri > 15) {
+        return E_PAR;
+    }
+    unsigned sr = lock();
+    int first = 0;
+    for (int i = 1; i <= NTASK; i++) {
+        if (tasks[i].priority == pri && (tasks[i].state & (TTS_RDY | TTS_RUN)) &&
+            (!first || older(i, first))) {
+            first = i;
+        }
+    }
+    if (first) {
+        waits[first].order = ++sequence;
+    }
+    schedule(sr);
+    return 0;
+}
+
+static int block(unsigned sr, enum wait why, int obj, int timeout) {
+    if (!timeout) {
+        unlock(sr);
+        return E_TMOUT;
+    }
+    int i = running;
+    waits[i].why = why;
+    waits[i].order = ++sequence;
+    tasks[i].object = obj;
+    tasks[i].state = TTS_WAI;
+    tasks[i].left = timeout;
+    schedule(sr);
+    return waits[i].result;
+}
+
+static int waiter(enum wait why, int id, int priority) {
+    int w = 0;
+    for (int i = 1; i <= NTASK; i++) {
+        if (waits[i].why == why && tasks[i].object == (unsigned)id &&
+            (!w || (priority && tasks[i].priority != tasks[w].priority
+                        ? tasks[i].priority < tasks[w].priority
+                        : older(i, w)))) {
+            w = i;
+        }
+    }
+    return w;
+}
+
+static int check_wait(int timeout) {
+    if (timeout < TMO_FEVR) {
+        return E_PAR;
+    }
+    return disabled && timeout != 0 ? E_CTX : 0;
+}
+
+int tslp_tsk(int timeout) {
+    if (check_wait(timeout)) {
+        return check_wait(timeout);
+    }
+    unsigned sr = lock();
+    if (waits[running].wakeup) {
+        waits[running].wakeup--;
+        unlock(sr);
+        return 0;
+    }
+    return block(sr, SLEEP, 0, timeout);
+}
+
+int dly_tsk(unsigned delay) {
+    if (disabled) {
+        return E_CTX;
+    }
+    if (delay > INT32_MAX) {
+        return E_PAR;
+    }
+    return block(lock(), DELAY, 0, delay ? delay : 1);
+}
+
+int wup_tsk(int id) {
+    if (!id) {
+        id = running;
+    }
+    if (!valid(id)) {
+        return E_ID;
+    }
+    unsigned sr = lock();
+    int r = 0;
+    if (tasks[id].state == TTS_DMT) {
+        r = E_OBJ;
+    } else if (waits[id].why == SLEEP) {
+        ready(id, 0);
+    } else if (waits[id].wakeup == 255) {
+        r = E_QOVR;
+    } else {
+        waits[id].wakeup++;
+    }
+    schedule(sr);
+    return r;
 }
 
 int sta_cyc(int id) {
-  if (id != 1)
-    return E_ID;
-  unsigned sr = lock();
-  if (!period)
-    period = 500;
-  unlock(sr);
-  return 0;
+    if (id != 1) {
+        return E_ID;
+    }
+    unsigned sr = lock();
+    if (!period) {
+        period = 500;
+    }
+    unlock(sr);
+    return 0;
 }
+
 int stp_cyc(int id) {
-  if (id != 1)
-    return E_ID;
-  unsigned sr = lock();
-  period = 0;
-  unlock(sr);
-  return 0;
+    if (id != 1) {
+        return E_ID;
+    }
+    unsigned sr = lock();
+    period = 0;
+    unlock(sr);
+    return 0;
 }
+
 int twai_sem(int id, int timeout) {
-  if (id < 1 || id > 11)
-    return E_ID;
-  if (!capacity[id])
-    return E_NOEXS;
-  if (check_wait(timeout))
-    return check_wait(timeout);
-  unsigned sr = lock();
-  if (sem[id]) {
-    sem[id]--;
-    unlock(sr);
-    return 0;
-  }
-  return block(sr, SEM, id, timeout);
+    if (id < 1 || id > 11) {
+        return E_ID;
+    }
+    if (!capacity[id]) {
+        return E_NOEXS;
+    }
+    if (check_wait(timeout)) {
+        return check_wait(timeout);
+    }
+    unsigned sr = lock();
+    if (sem[id]) {
+        sem[id]--;
+        unlock(sr);
+        return 0;
+    }
+    return block(sr, SEM, id, timeout);
 }
+
 int sig_sem(int id) {
-  if (id < 1 || id > 11)
-    return E_ID;
-  if (!capacity[id])
-    return E_NOEXS;
-  unsigned sr = lock();
-  int w = waiter(SEM, id, id == 2 || id == 5), r = 0;
-  if (w)
-    ready(w, 0);
-  else if (sem[id] == capacity[id])
-    r = E_QOVR;
-  else
-    sem[id]++;
-  schedule(sr);
-  return r;
+    if (id < 1 || id > 11) {
+        return E_ID;
+    }
+    if (!capacity[id]) {
+        return E_NOEXS;
+    }
+    unsigned sr = lock();
+    int w = waiter(SEM, id, id == 2 || id == 5), r = 0;
+    if (w) {
+        ready(w, 0);
+    } else if (sem[id] == capacity[id]) {
+        r = E_QOVR;
+    } else {
+        sem[id]++;
+    }
+    schedule(sr);
+    return r;
 }
+
 static int match(int id, unsigned mask, int any, unsigned *bits) {
-  if (any ? !(flags[id] & mask) : (flags[id] & mask) != mask)
-    return 0;
-  *bits = flags[id];
-  if (attr[id] & 4)
-    flags[id] = 0;
-  return 1;
+    if (any ? !(flags[id] & mask) : (flags[id] & mask) != mask) {
+        return 0;
+    }
+    *bits = flags[id];
+    if (attr[id] & 4) {
+        flags[id] = 0;
+    }
+    return 1;
 }
+
 int twai_flg(int id, unsigned mask, int any, unsigned *bits, int timeout) {
-  if (id < 1 || id > 5)
-    return E_ID;
-  if (!mask || !bits || (any != 0 && any != 1))
-    return E_PAR;
-  if (check_wait(timeout))
-    return check_wait(timeout);
-  unsigned sr = lock();
-  if (!(attr[id] & 2) && waiter(FLAG, id, 0)) {
-    unlock(sr);
-    return E_ILUSE;
-  }
-  if (match(id, mask, any, bits)) {
-    unlock(sr);
-    return 0;
-  }
-  Wait *w = &waits[running];
-  w->mask = mask;
-  w->any = any;
-  w->bits = bits;
-  return block(sr, FLAG, id, timeout);
+    if (id < 1 || id > 5) {
+        return E_ID;
+    }
+    if (!mask || !bits || (any != 0 && any != 1)) {
+        return E_PAR;
+    }
+    if (check_wait(timeout)) {
+        return check_wait(timeout);
+    }
+    unsigned sr = lock();
+    if (!(attr[id] & 2) && waiter(FLAG, id, 0)) {
+        unlock(sr);
+        return E_ILUSE;
+    }
+    if (match(id, mask, any, bits)) {
+        unlock(sr);
+        return 0;
+    }
+    Wait *w = &waits[running];
+    w->mask = mask;
+    w->any = any;
+    w->bits = bits;
+    return block(sr, FLAG, id, timeout);
 }
+
 // All multi-wait flags in this image clear on the first successful wait.
 int iset_flg(int id, unsigned bits) {
-  if (id < 1 || id > 5)
-    return E_ID;
-  flags[id] |= bits;
-  int winner = 0;
-  for (int i = 1; i <= NTASK; i++) {
-    Wait *w = &waits[i];
-    if (w->why == FLAG && tasks[i].object == (unsigned)id &&
-        (w->any ? (flags[id] & w->mask) != 0
-                : (flags[id] & w->mask) == w->mask) &&
-        (!winner || older(i, winner)))
-      winner = i;
-  }
-  if (winner) {
-    Wait *w = &waits[winner];
-    match(id, w->mask, w->any, w->bits);
-    ready(winner, 0);
-  }
-  return 0;
+    if (id < 1 || id > 5) {
+        return E_ID;
+    }
+    flags[id] |= bits;
+    int winner = 0;
+    for (int i = 1; i <= NTASK; i++) {
+        Wait *w = &waits[i];
+        if (w->why == FLAG && tasks[i].object == (unsigned)id &&
+            (w->any ? (flags[id] & w->mask) != 0 : (flags[id] & w->mask) == w->mask) &&
+            (!winner || older(i, winner))) {
+            winner = i;
+        }
+    }
+    if (winner) {
+        Wait *w = &waits[winner];
+        match(id, w->mask, w->any, w->bits);
+        ready(winner, 0);
+    }
+    return 0;
 }
+
 int set_flg(int id, unsigned bits) {
-  unsigned sr = lock();
-  int r = iset_flg(id, bits);
-  schedule(sr);
-  return r;
+    unsigned sr = lock();
+    int r = iset_flg(id, bits);
+    schedule(sr);
+    return r;
 }
+
 int clr_flg(int id, unsigned keep) {
-  if (id < 1 || id > 5)
-    return E_ID;
-  unsigned sr = lock();
-  flags[id] &= keep;
-  unlock(sr);
-  return 0;
-}
-int trcv_mbx(int id, Message **msg, int timeout) {
-  if (id < 1 || id > 4)
-    return E_ID;
-  if (!msg)
-    return E_PAR;
-  if (check_wait(timeout))
-    return check_wait(timeout);
-  unsigned sr = lock();
-  if (head[id]) {
-    *msg = head[id];
-    head[id] = (*msg)->next;
+    if (id < 1 || id > 5) {
+        return E_ID;
+    }
+    unsigned sr = lock();
+    flags[id] &= keep;
     unlock(sr);
     return 0;
-  }
-  waits[running].mail = msg;
-  return block(sr, MBX, id, timeout);
 }
+
+int trcv_mbx(int id, Message **msg, int timeout) {
+    if (id < 1 || id > 4) {
+        return E_ID;
+    }
+    if (!msg) {
+        return E_PAR;
+    }
+    if (check_wait(timeout)) {
+        return check_wait(timeout);
+    }
+    unsigned sr = lock();
+    if (head[id]) {
+        *msg = head[id];
+        head[id] = (*msg)->next;
+        unlock(sr);
+        return 0;
+    }
+    waits[running].mail = msg;
+    return block(sr, MBX, id, timeout);
+}
+
+int isnd_mbx(int id, Message *msg) {
+    if (id < 1 || id > 4) {
+        return E_ID;
+    }
+    if (!msg || msg->priority < 1 || msg->priority > 8) {
+        return E_PAR;
+    }
+
+    int w = waiter(MBX, id, 0);
+    if (w) {
+        *waits[w].mail = msg;
+        ready(w, 0);
+    } else {
+        Message **p = &head[id];
+        while (*p && (*p)->priority <= msg->priority) {
+            p = &(*p)->next;
+        }
+        msg->next = *p;
+        *p = msg;
+    }
+
+    return 0;
+}
+
 int snd_mbx(int id, Message *msg) {
-  if (id < 1 || id > 4)
-    return E_ID;
-  if (!msg || msg->priority < 1 || msg->priority > 8)
-    return E_PAR;
-  unsigned sr = lock();
-  int w = waiter(MBX, id, 0);
-  if (w) {
-    *waits[w].mail = msg;
-    ready(w, 0);
-  } else {
-    Message **p = &head[id];
-    while (*p && (*p)->priority <= msg->priority)
-      p = &(*p)->next;
-    msg->next = *p;
-    *p = msg;
-  }
-  schedule(sr);
-  return 0;
+    unsigned sr = lock();
+    int r = isnd_mbx(id, msg);
+    schedule(sr);
+    return r;
 }
 
 // Static 96-byte fixed pools, in ROM descriptor order.
@@ -386,45 +481,63 @@ static unsigned char blocks[66][96] __attribute__((aligned(8)));
 static const unsigned start[] = {0, 0, 16, 18, 34, 34, 50, 66};
 static unsigned char used[66];
 
-int tget_mpf(int id, void **out, int timeout) {
-  if (id < 1 || id > 6)
-    return E_ID;
-  if (id == 4)
-    return E_NOEXS;
-  if (!out)
-    return E_PAR;
-  if (check_wait(timeout))
-    return check_wait(timeout);
-  unsigned sr = lock();
-  for (unsigned i = start[id]; i < start[id + 1]; i++) {
-    if (!used[i]) {
-      used[i] = 1;
-      *out = blocks[i];
-      unlock(sr);
-      return 0;
+int ipget_mpf(int id, void **out) {
+    if (id < 1 || id > 6) {
+        return E_ID;
     }
-  }
-  waits[running].block_out = out;
-  return block(sr, POOL, id, timeout);
+    if (id == 4) {
+        return E_NOEXS;
+    }
+    if (!out) {
+        return E_PAR;
+    }
+
+    for (unsigned i = start[id]; i < start[id + 1]; i++) {
+        if (!used[i]) {
+            used[i] = 1;
+            *out = blocks[i];
+
+            return 0;
+        }
+    }
+    return E_TMOUT;
 }
-int rel_mpf(int id, void *ptr) {
-  if (id < 1 || id > 6)
-    return E_ID;
-  if (id == 4)
-    return E_NOEXS;
-  unsigned sr = lock();
-  for (unsigned i = start[id]; i < start[id + 1]; i++) {
-    if (ptr == blocks[i] && used[i]) {
-      int w = waiter(POOL, id, 0);
-      if (w) {
-        *waits[w].block_out = ptr;
-        ready(w, 0);
-      } else
-        used[i] = 0;
-      schedule(sr);
-      return 0;
+
+int tget_mpf(int id, void **out, int timeout) {
+    if (check_wait(timeout)) {
+        return check_wait(timeout);
     }
-  }
-  unlock(sr);
-  return E_PAR;
+    unsigned sr = lock();
+    int result = ipget_mpf(id, out);
+    if (result != E_TMOUT) {
+        unlock(sr);
+        return result;
+    }
+    waits[running].block_out = out;
+    return block(sr, POOL, id, timeout);
+}
+
+int rel_mpf(int id, void *ptr) {
+    if (id < 1 || id > 6) {
+        return E_ID;
+    }
+    if (id == 4) {
+        return E_NOEXS;
+    }
+    unsigned sr = lock();
+    for (unsigned i = start[id]; i < start[id + 1]; i++) {
+        if (ptr == blocks[i] && used[i]) {
+            int w = waiter(POOL, id, 0);
+            if (w) {
+                *waits[w].block_out = ptr;
+                ready(w, 0);
+            } else {
+                used[i] = 0;
+            }
+            schedule(sr);
+            return 0;
+        }
+    }
+    unlock(sr);
+    return E_PAR;
 }

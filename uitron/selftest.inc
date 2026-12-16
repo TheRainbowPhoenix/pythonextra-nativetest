@@ -1,0 +1,100 @@
+static volatile unsigned cycles;
+
+void cyclic(void) {
+    cycles++;
+    iset_flg(1, 1);
+}
+
+void device_irq(unsigned event) {
+    (void)event;
+    panic();
+}
+
+static Message key = {.priority = 1};
+
+static void run_manager(void) {
+    unsigned now_bits;
+    trace("1 init\n");
+
+    trace("2-6 active, cyclic started\n");
+    static Message low = {.priority = 8}, high = {.priority = 1}, *out;
+    CHECK(snd_mbx(3, &low) == 0 && snd_mbx(3, &high) == 0);
+    CHECK(trcv_mbx(3, &out, 0) == 0 && out == &high);
+    CHECK(trcv_mbx(3, &out, 0) == 0 && out == &low);
+    CHECK(twai_sem(6, 0) == E_NOEXS);
+    void *a, *b, *c;
+    CHECK(tget_mpf(2, &a, 0) == 0 && tget_mpf(2, &b, 0) == 0 && a != b);
+    CHECK(tget_mpf(2, &c, 0) == E_TMOUT);
+    CHECK(rel_mpf(2, a) == 0 && tget_mpf(2, &c, 0) == 0 && c == a);
+    CHECK(rel_mpf(2, b) == 0 && rel_mpf(2, c) == 0);
+    CHECK(act_tsk(2) == 0 && can_act(2) == 1);
+    CHECK(dis_dsp() == 0 && tslp_tsk(1) == E_CTX && ena_dsp() == 0);
+    CHECK(tslp_tsk(0) == E_TMOUT && tslp_tsk(-2) == E_PAR);
+    CHECK(twai_sem(2, 0) == 0 && twai_sem(2, 0) == E_TMOUT);
+    CHECK(tslp_tsk(-1) == 0);
+    trace("1 resumed\n");
+    CHECK(sig_sem(2) == 0);
+    CHECK(tslp_tsk(-1) == 0);
+    CHECK(twai_flg(1, 1, 1, &now_bits, -1) == 0);
+    CHECK(cycles && tasks[2].state == TTS_WAI);
+    trace("PASS 7002\n");
+    for (;;) {
+        CHECK(tslp_tsk(-1) == 0);
+    }
+}
+
+static void ini_tsk_02(void) {
+    trace("2 mailbox\n");
+    Message *m;
+    for (;;) {
+        CHECK(trcv_mbx(2, &m, -1) == 0 && m == &key);
+        CHECK(set_flg(1, 3) == 0);
+    }
+}
+
+static void ini_tsk_03(void) {
+    trace("3 rotate\n");
+    CHECK(rot_rdq(0) == 0);
+    trace("3 send\n");
+    CHECK(snd_mbx(2, &key) == 0);
+    for (;;) {
+        CHECK(tslp_tsk(-1) == 0);
+    }
+}
+
+static void ini_tsk_04(void) {
+    trace("4 flag\n");
+    unsigned bits;
+    CHECK(twai_flg(1, 3, 0, &bits, -1) == 0 && bits == 3);
+    CHECK(twai_flg(1, 3, 1, &bits, 0) == E_TMOUT);
+    CHECK(set_flg(5, 3) == 0 && clr_flg(5, 2) == 0 && twai_flg(5, 3, 1, &bits, 0) == 0 &&
+          bits == 2);
+    CHECK(wup_tsk(1) == 0);
+    for (;;) {
+        CHECK(tslp_tsk(-1) == 0);
+    }
+}
+
+static void ini_tsk_05(void) {
+    trace("5 semaphore\n");
+    CHECK(twai_sem(2, -1) == 0);
+    trace("5 resumed\n");
+    CHECK(sig_sem(2) == 0 && sig_sem(2) == E_QOVR);
+    for (;;) {
+        CHECK(tslp_tsk(-1) == 0);
+    }
+}
+
+static void ini_tsk_06(void) {
+    trace("6 timer\n");
+    unsigned now = ticks;
+    CHECK(tslp_tsk(3) == E_TMOUT && ticks - now >= 3);
+    CHECK(dly_tsk(8) == 0);
+    CHECK(wup_tsk(1) == 0);
+    for (;;) {
+        CHECK(tslp_tsk(-1) == 0);
+    }
+}
+
+void timer_tick(void) {
+}

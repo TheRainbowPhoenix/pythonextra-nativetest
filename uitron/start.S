@@ -62,6 +62,15 @@ fault:
     mov.l @r0,r0
     mov.l .Ltmu,r1
     cmp/eq r1,r0
+    bt save
+    mov.l .Lkiu,r1
+    cmp/eq r1,r0
+    bt save
+    mov.l .Lpen,r1
+    cmp/eq r1,r0
+    bt save
+    mov.l .Lpri,r1
+    cmp/eq r1,r0
     bf irq_fault
     bra save
     nop
@@ -71,6 +80,9 @@ irq_fault:
 .align 2
 .Lint: .long 0xff000028
 .Ltmu: .long 0x400
+.Lkiu: .long 0xbe0
+.Lpri: .long 0xaa0
+.Lpen: .long 0x700
 /* Bank 1 holds the event. Save bank 0 in the 7002 register order. */
 save:
     add #-12,r15

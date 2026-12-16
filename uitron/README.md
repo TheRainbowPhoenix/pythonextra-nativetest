@@ -6,12 +6,12 @@ no-FPU ELF for ExQlem's ClassPad RAM loader. No vendor objects or ROM required.
 ```sh
 qemu-system-sh4eb -M classpad -kernel build/uitron.elf -display none -monitor none -serial stdio
 make test-uitron QEMU=/path/to/qemu-system-sh4eb
-python3 tools/test_uitron.py /path/to/qemu-system-sh4eb build/uitron.elf build/uitron-test.elf --rom /path/to/fw3070.bin
+python3 tools/test_uitron.py /path/to/qemu-system-sh4eb build/uitron.elf build/uitron-test.elf build/uitron-services.elf --rom /path/to/fw3070.bin
 ```
 
 The optional last command checks the six big-endian creation records against
 the original dump, excluding relocated entry addresses. CI uses the same
-expected fields and a pinned emulator. Both boots leave serial logs in build/.
+expected fields and a pinned emulator. All three boots leave serial logs in build/.
 
 ## Execution
 
@@ -30,12 +30,9 @@ expected fields and a pinned emulator. Both boots leave serial logs in build/.
   replace linked queues. TCB stride is 64 bytes, with context at +28 and
   entry at +56. Reserved fields, absolute RAM placement and internal state
   values are not a binary ABI.
-* Task 1 configures KEYSC, activates 2 through 6, starts cyclic 1 and sleeps.
-  Task 5 receives on mailbox 3, task 2 on mailbox 2. Task 3 parks. Task 4
-  waits for a cyclic flag and sends the first of six sampled KEYSC words.
-  Task 6 sends a startup message. These are demonstration bodies. The
-  500-tick input sampling policy is synthetic. TMU counts are emulator ticks,
-  with no claim of calibrated wall time.
+* Task 1 activates 2–6 and waits on mailbox 1. Task 2 receives cyclic
+  and input messages. Tasks 3 and 4 handle PINT2/I²C and KEYSC. Task 5
+  processes timer slot commands. Task 6 checks KEYSC and sleeps.
 
 ## Evidence and limits
 
@@ -48,8 +45,8 @@ order and receivers in tasks 2 and 5. ROM32A contributes no runtime policy.
 The test build substitutes task bodies to check ordering, rotation, blocking,
 immediate preemption, dispatch inhibition, deadlines, activation cancellation,
 semaphore limits, flag modes, priority messages and fixed pool reuse. Services
-use a private C interface. Call iset_flg only from the masked cyclic handler.
+use a private C interface. Call iset_flg with interrupts masked.
 No complete µITRON conformance or ROM execution is implied. Flash reset,
 SDRAM setup, the original trap ABI, dynamic objects, alarms, full exception
-handling, touch/LCD/storage and the Casio application layer remain open.
+handling, touch calibration/LCD/storage and the Casio application layer remain open.
 Do not flash the ELF to a device.

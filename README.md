@@ -56,3 +56,11 @@ The supplied [6809 manual](specs/micro-c-m6809.md) and
 They are implementation references. The archive did not include the full normative
 CTRON C-11-01 specification. cITRON has no certification or binary compatibility
 claim. The historical files retain their original notices.
+
+## Compare cITRON and rush-7002
+
+The [paired test kit](tools/kit/) builds both kernels and scores their serial
+observations against [profile-specific expectations](tools/kit/cases.txt).
+Open the GitHub Actions job summary for the comparison table. The citron
+artifact includes both test ELFs, serial logs, JSON, Markdown and JUnit results.
+Run `make compare` locally with the SH4A toolchain and ExQlem.

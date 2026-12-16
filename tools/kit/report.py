@@ -77,6 +77,24 @@ def evaluate(root, path=CATALOG):
                 summary["shared"] += 1
                 summary["shared_passed"] += status == "passed"
         report["targets"][t] = summary
+    shared = [r for r in cases.values() if all(t in r for t in TARGETS)]
+    report["paired"] = {
+        "total": len(shared),
+        "both_passed": sum(all(row[t]["status"] == "passed" for t in TARGETS)
+                           for row in shared),
+        "disagreements": [row["id"] for row in shared
+                          if row["rush"]["status"] != row["citron"]["status"]],
+    }
+    # Count distinct primary anchors, never infer an entire service passed.
+    anchors = {
+        "citron": [f"M{i}" for i in range(1, 45)],
+        "rush": "4.1 4.2 4.3 4.4.1 4.4.2 4.4.3 4.4.4 4.5.1 4.5.2 4.5.3 "
+                "4.6.1 4.6.2 4.7.1 4.7.2 4.7.3 4.7.4 4.8 4.9 4.10 4.11".split(),
+    }
+    for t, scope in anchors.items():
+        seen = {row[t]["source"] for row in cases.values() if t in row}
+        report["targets"][t]["mapped"] = [s for s in scope if s in seen]
+        report["targets"][t]["unmapped"] = [s for s in scope if s not in seen]
     return report
 
 
@@ -97,6 +115,16 @@ def markdown(report):
                      f"{s['passed']}/{total} | {s['failed']} | {s['missing']} | {len(s['problems'])}")
     for t, s in report["targets"].items():
         lines.extend(f"\n- {t} trace error — {p}" for p in s["problems"])
+    pair = report["paired"]
+    lines += ["", f"Both passed {pair['both_passed']}/{pair['total']} shared observations.",
+              "", "## Reference coverage", "",
+              "Primary references in the catalog, including any failed or missing checks. "
+              "A call and a chapter section are different units. Neither count measures full conformance.", ""]
+    for t, unit in (("citron", "M6809 manual calls"), ("rush", "µITRON chapter 4 leaf sections")):
+        s = report["targets"][t]
+        n = len(s["mapped"])
+        lines.append(f"- {t} maps to {n}/{n+len(s['unmapped'])} {unit}. "
+                     f"Unmapped — {', '.join(s['unmapped']) or 'none'}")
     lines += ["", "M = M6809 manual call number, X = COSMOPOLITAN interface, "
               "P = port policy, numeric = µITRON 4.0 section.",
               "", "Case | Observation | cITRON actual / expected | Rush actual / expected",

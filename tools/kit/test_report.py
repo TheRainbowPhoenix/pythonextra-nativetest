@@ -23,6 +23,9 @@ class ReportTests(unittest.TestCase):
     def test_native_values_and_scope(self):
         report = evaluate(self.root, self.spec)
         self.assertTrue(clean(report))
+        self.assertEqual(report["paired"]["both_passed"], 1)
+        self.assertEqual(report["targets"]["citron"]["mapped"], ["M29", "M30"])
+        self.assertEqual(report["targets"]["rush"]["mapped"], ["4.4.4"])
         self.assertEqual(report["targets"]["rush"]["passed"], 1)
         self.assertEqual(report["targets"]["citron"]["shared"], 1)
         self.assertIn("-50 / -50", markdown(report))
@@ -35,6 +38,8 @@ class ReportTests(unittest.TestCase):
         report = evaluate(self.root, self.spec)
         self.assertFalse(clean(report))
         self.assertEqual(report["targets"]["rush"]["failed"], 1)
+        self.assertEqual(report["paired"]["both_passed"], 0)
+        self.assertEqual(report["paired"]["disagreements"], ["poll"])
         write(self.root, report)
         self.assertEqual(len(ET.parse(self.root / "comparison.xml").findall(".//failure")), 1)
 

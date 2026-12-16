@@ -6,6 +6,17 @@ int block(int *slot, int limit) {
 }
 void signal_slot(int *slot, int reason) { assert(!*slot); }
 int main(void) {
+  int mid, blocks[3], big, total;
+  void *mem[3];
+  assert(!CRE_MPL(1, 1024, 0, 256, &mid));
+  for (int i = 0; i < 3; i++)
+    assert(!ALC_MEM(4, mid, 0, blocks + i, mem + i));
+  assert(!FRE_MEM(blocks[1], mem[1]));
+  assert(FRE_MEM(blocks[1], mem[1]) == 4);
+  assert(!REF_MRA(mid, &big, &total) && big == 256 && total == 512);
+  assert(ALC_MEM(257, mid, 0, blocks + 1, mem + 1) == 2);
+  assert(!DEL_MPL(mid));
+  assert(GET_MBS(blocks[0], mem[0], &big) == 4);
   int f;
   unsigned prev;
   assert(!CRE_EVF(9, &f));

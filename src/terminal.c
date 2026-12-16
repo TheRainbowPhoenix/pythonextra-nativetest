@@ -70,6 +70,7 @@ static void console(void) {
   unsigned before;
   if (WAI_EVF(online, ALL_BITS, 3, NOLIMIT, &before) || before != 3)
     return;
+  trace("FLAGS OK\n");
   if (REM_MSG(input, 1, &c, 2, &n) != TIMEOUT)
     return;
   trace("READY\n");
@@ -107,6 +108,7 @@ static void poll_devices(void) {
   SET_EVF(online, OR_SET, 1, &before);
   yield_task();
   SET_EVF(online, OR_SET, 2, &before);
+  trace("POLL OK\n");
   unsigned held = 0, pen = 0, cycle = 0;
   for (;;) {
     if (FDR & 31) {
@@ -169,15 +171,22 @@ int terminal(void) {
   R16(0xa4d8005e) = 64;
   R16(0xa4d80000) = 0x11;
   USB_ENABLE = 0x9800;
-  int poll, b, n;
+  int poll, b, n, pool, block;
+  void *storage;
+  if (CRE_MPL(1, 256, 0, 256, &pool) || ALC_MEM(16, pool, 0, &block, &storage))
+    return 1;
   void *p;
   char title[] = "CITRON / SH4\n";
+  for (unsigned i = 0; i < sizeof title; i++)
+    ((char *)storage)[i] = title[i];
   if (CRE_MBX(1, sizeof title, 1, LOCATE, &b) ||
-      SND_MSG(b, sizeof title, title) || REL_MSG(b, 0, &n, &p) || p != title ||
-      DEL_MBX(b))
+      SND_MSG(b, sizeof title, storage) || REL_MSG(b, 0, &n, &p) ||
+      p != storage || DEL_MBX(b))
     return 1;
   for (char *s = p; *s; s++)
     display(*s);
+  if (FRE_MEM(block, p) || DEL_MPL(pool))
+    return 1;
   timer_init();
   if (CRE_EVF(1, &online) || CRE_MBX(2, 1, 8, MOVE, &input) ||
       CRE_TSK(1, console, 0, 0, &reader) ||
@@ -190,6 +199,11 @@ int terminal(void) {
 int addin(int argc, char **argv, char **env) {
   if (argc != 1 || !argv || !argv[0] || !env || !env[0])
     return 4;
-  return terminal();
+  unsigned sr;
+  __asm__ volatile("stc sr,%0" : "=r"(sr));
+  __asm__ volatile("ldc %0,sr" ::"r"(sr | 0xf0u) : "memory");
+  int result = terminal();
+  __asm__ volatile("ldc %0,sr" ::"r"(sr) : "memory");
+  return result;
 }
 #endif

@@ -13,7 +13,7 @@ build/start.o: firmware/start.S
 	$(CC) $(CFLAGS) -c $< -o $@
 build/firmware.elf: $(OBJS) firmware/link.ld
 	$(LD) -EB -T firmware/link.ld -Map build/firmware.map -o $@ $(OBJS)
-CORE = src/kernel.c src/tasks.c src/events.c src/time.c src/switch.S src/terminal.c
+CORE = src/kernel.c src/tasks.c src/memory.c src/events.c src/time.c src/switch.S src/terminal.c
 HEADERS = $(wildcard src/*.h)
 build/bare.elf: $(CORE) $(HEADERS) src/start.S firmware/link.ld
 	mkdir -p build
@@ -25,5 +25,5 @@ build/hh3.elf: build/citron.hh3 build/firmware.elf tools/pack.py
 	python3 tools/pack.py --firmware build/firmware.elf --hh3 $< --out $@
 check:
 	mkdir -p build
-	cc -Wall -Werror -Isrc tools/check.c src/events.c src/kernel.c -o build/check
+	cc -Wall -Werror -Isrc tools/check.c src/memory.c src/events.c src/kernel.c -o build/check
 	build/check

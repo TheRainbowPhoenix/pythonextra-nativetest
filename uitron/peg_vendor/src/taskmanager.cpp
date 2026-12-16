@@ -109,8 +109,10 @@ class TaskList : public CPModuleWindow {
         CPPEG::DrawStatusPattern(*this, {r.wLeft + 1, r.wTop + 1, r.wRight - 1, r.wTop + 22});
         CPPEG::DrawShadowText(*this, {r.wLeft + 7, r.wTop + 3}, u"Task table", &StockFont3);
         CPPEG::DrawMenuPattern(*this, {r.wLeft + 1, r.wTop + 23, r.wRight - 1, r.wTop + 41});
-        CPPEG::DrawShadowText(*this, {r.wLeft + 8, r.wTop + 24}, u"ID   Task name       Pri   State",
-                              &StockFont3);
+        CPPEG::DrawShadowText(*this, {r.wLeft + 8, r.wTop + 24}, u"ID", &StockFont3);
+        CPPEG::DrawShadowText(*this, {r.wLeft + 38, r.wTop + 24}, u"Task name", &StockFont3);
+        CPPEG::DrawShadowText(*this, {r.wLeft + 164, r.wTop + 24}, u"Pri", &StockFont3);
+        CPPEG::DrawShadowText(*this, {r.wLeft + 198, r.wTop + 24}, u"State", &StockFont3);
         SIGNED y = r.wTop + 43;
         for (unsigned i = scroll_->Value(); i < Slots && y + 22 <= r.wBottom; ++i, y += 23) {
             if (i == selected_) {
@@ -139,7 +141,7 @@ class TaskList : public CPModuleWindow {
             return 0;
         }
         if (m.wType == PM_LBUTTONDOWN && mReal.Contains(m.Point)) {
-            static_cast<CPSplitFrame *>(Parent())->SelectPane(this);
+            static_cast<CPMainFrame *>(Parent())->SelectPane(this);
             if (m.Point.y >= mReal.wTop + 43 && m.Point.x < mReal.wRight - 26) {
                 unsigned row = 0;
                 SIGNED y = m.Point.y - mReal.wTop - 43;
@@ -264,8 +266,6 @@ class TaskManager : public CPSplitFrame {
         SetColor(PCI_NORMAL, WHITE);
         auto *bar = new PegToolBar({0, 28, 319, 63});
         bar->AddButton(Refresh, CPPEG::ToolIcon::Common);
-        bar->AddButton(ResizeCommand, CPPEG::ToolIcon::Resize);
-        bar->AddButton(SwapCommand, CPPEG::ToolIcon::Swap);
         AttachToolBar(bar);
         tasks_ = new TaskList(mClient);
         usage_ = new UsagePane(mClient);

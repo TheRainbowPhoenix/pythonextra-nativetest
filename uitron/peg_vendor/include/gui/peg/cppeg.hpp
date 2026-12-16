@@ -163,6 +163,19 @@ class CPMainFrame : public PegDecoratedWindow {
     static PegRect FullAppRectangle(const PegRect &screen);
     bool AttachModule(CPModuleWindow *module);
     bool AttachToolBar(PegThing *toolbar);
+    // Original frame-level HM_SYS_ZOOM / HM_SYS_SWAP commands.
+    static constexpr WORD ResizeCommand = 0x328, SwapCommand = 0x338;
+    void AttachPanes(CPModuleWindow *top, CPModuleWindow *bottom, bool show = true);
+    void AttachSecondWindow(CPModuleWindow *bottom);
+    void DetachSecondWindow();
+    void SelectPane(CPModuleWindow *pane);
+    CPModuleWindow *OtherWindow(CPModuleWindow *pane) const;
+    bool ShowSecondWindow();
+    bool HideSecondWindow();
+    void ToggleSecondWindow();
+    void SwapWindows();
+    bool Split() const { return split_; }
+    void Draw() override;
     void SetFullScreen(bool enabled);
     bool IsFullScreen() const;
     void SetCloseButton(bool enabled);
@@ -182,6 +195,10 @@ class CPMainFrame : public PegDecoratedWindow {
     bool fullScreen_ = false;
     PegRect restoreRect_;
     void LayoutChrome();
+    void LayoutPanes();
+    CPModuleWindow *top_ = nullptr, *bottom_ = nullptr, *active_ = nullptr;
+    bool split_ = false;
+    PegTextButton *zoomControl_ = nullptr, *swapControl_ = nullptr;
 };
 
 #endif

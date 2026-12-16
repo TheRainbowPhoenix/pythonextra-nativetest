@@ -86,28 +86,11 @@ void OpenSpreadsheet(PegPresentationManager *presentation);
 void OpenKeyboardTest(PegPresentationManager *presentation);
 bool HandleAuxHardwareKey(unsigned key, unsigned direction);
 
+// Compatibility name for existing clients; the split state belongs to CPMainFrame.
 class CPSplitFrame : public CPMainFrame {
   public:
-    static constexpr WORD ResizeCommand = 0x37a, SwapCommand = 0x37b;
-    CPSplitFrame(const PegRect &rect, const PegMenuDescription *menu, const TCHAR *status);
-    void AttachPanes(CPModuleWindow *top, CPModuleWindow *bottom);
-    void SelectPane(CPModuleWindow *pane);
-    void ToggleSecondWindow();
-    void SwapWindows();
-
-    bool Split() const {
-        return split_;
-    }
-
-    SIGNED Message(const PegMessage &message) override;
-
-  protected:
-    bool OnCommand(WORD id) override;
-    void LayoutPanes();
-
-  private:
-    CPModuleWindow *top_ = nullptr, *bottom_ = nullptr, *active_ = nullptr;
-    bool split_ = true;
+    CPSplitFrame(const PegRect &rect, const PegMenuDescription *menu, const TCHAR *status)
+        : CPMainFrame(rect, nullptr, menu, status) {}
 };
 
 class CPScrollBar : public PegThing {

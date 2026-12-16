@@ -1,0 +1,27 @@
+name: cITRON ExQlem
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+  packages: read
+env:
+  EXQLEM_IMAGE: ${{ vars.EXQLEM_IMAGE }}
+jobs:
+  classpad:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: make check
+      - name: Cross compile both targets
+        run: |
+          docker run --rm --entrypoint /bin/bash -v "$PWD:/src" -w /src -u "$(id -u):$(id -g)" ghcr.io/classpaddev/hollyhock-3:v2.2.2 -ec '
+            make -j2 build/firmware.elf build/bare.elf build/citron.hh3
+            sh4a_nofpueb-elf-size build/bare.elf build/citron.hh3'
+          make build/hh3.elf
+      - uses: ./.github/actions/exqlem
+      - run: tools/exqlem-ci tools/boot.py
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: citron
+          path: build/

@@ -1,10 +1,10 @@
-CROSS ?= sh4-linux-gnu-
+CROSS ?= sh4a_nofpueb-elf-
 CC = $(CROSS)gcc
 LD = $(CROSS)ld
-CFLAGS = -mb -m4-nofpu -O2 -ffreestanding -fno-builtin -fno-pic -fno-pie -fno-stack-protector -Wall -Wextra
+CFLAGS = -mb -m4a-nofpu -fno-leading-underscore -O2 -ffreestanding -fno-builtin -fno-pic -fno-pie -fno-stack-protector -Wall -Wextra
 OBJS = build/start.o build/main.o build/services.o build/serial.o build/debug.o
-.PHONY: all clean pack run run-app
-all: build/firmware.elf
+.PHONY: all check
+all: build/bare.elf build/hh3.elf
 build/%.o: firmware/%.c firmware/abi.h
 	mkdir -p build
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -13,41 +13,17 @@ build/start.o: firmware/start.S
 	$(CC) $(CFLAGS) -c $< -o $@
 build/firmware.elf: $(OBJS) firmware/link.ld
 	$(LD) -EB -T firmware/link.ld -Map build/firmware.map -o $@ $(OBJS)
-pack: build/firmware.elf
-	python3 tools/pack.py --firmware $< --hh3 "$(HH3)" --root "$(or $(ROOT),fixtures/root)" --out build/boot.elf
-run: pack
-	python3 tools/run.py --qemu "$(QEMU)" --kernel build/boot.elf --out build/evidence
-run-app: pack
-	python3 tools/app_run.py --qemu "$(QEMU)" --kernel build/boot.elf --out build/app-evidence $(ARGS)
-clean:
-	rm -rf build
-
-.PHONY: uitron test-uitron
-uitron: build/uitron.elf
-build/uitron.elf build/uitron-test.elf build/uitron-services.elf: uitron/start.S uitron/kernel.c uitron/boot.c uitron/kernel.h uitron/selftest.inc uitron/pvos.inc uitron/peg.c uitron/peg.h firmware/link.ld
+CORE = src/kernel.c src/tasks.c src/switch.S src/terminal.c
+HEADERS = $(wildcard src/*.h)
+build/bare.elf: $(CORE) $(HEADERS) src/start.S firmware/link.ld
 	mkdir -p build
-	$(CC) $(CFLAGS) -Werror -c uitron/start.S -o $@-start.o
-	$(CC) $(CFLAGS) -Werror -c uitron/kernel.c -o $@-kernel.o
-	$(CC) $(CFLAGS) -Werror $(if $(findstring -test,$@),-DSELFTEST) $(if $(findstring -services,$@),-DSERVICE_TEST) -c uitron/boot.c -o $@-boot.o
-	$(CC) $(CFLAGS) -Werror -c uitron/peg.c -o $@-peg.o
-	$(LD) -EB -T firmware/link.ld -Map $@.map -o $@ $@-start.o $@-kernel.o $@-boot.o $@-peg.o
-test-uitron: build/uitron.elf build/uitron-test.elf build/uitron-services.elf
-	python3 tools/test_uitron.py "$(QEMU)" $^
-
-.PHONY: uitron-stub
-uitron-stub: build/uitron-stub.elf
-build/uitron-stub.elf: Makefile uitron/start.S uitron/kernel.c uitron/stub.c uitron/kernel.h firmware/link.ld
+	$(CC) $(CFLAGS) -nostdlib -Wl,-T,firmware/link.ld -o $@ src/start.S $(CORE) -lgcc
+build/citron.hh3: $(CORE) $(HEADERS) src/hh3.ld
 	mkdir -p build
-	$(CC) $(CFLAGS) -Werror -ffunction-sections -fdata-sections -c uitron/start.S -o $@-start.o
-	$(CC) $(CFLAGS) -Werror -ffunction-sections -fdata-sections -c uitron/kernel.c -o $@-kernel.o
-	$(CC) $(CFLAGS) -Werror -ffunction-sections -fdata-sections -c uitron/stub.c -o $@-stub.o
-	$(LD) -EB --gc-sections -T firmware/link.ld -Map $@.map -o $@ $@-start.o $@-kernel.o $@-stub.o
-
-SPU_CORE ?= $(dir $(QEMU))native_core.so
-.PHONY: test-uitron-irq test-fsi
-test-uitron-irq: build/uitron-stub.elf
-	python3 tools/test_uitron_irq.py "$(QEMU)" $<
-test-fsi:
+	$(CC) $(CFLAGS) -DHH3 -nostdlib -Wl,-T,src/hh3.ld -o $@ $(CORE) -lgcc
+build/hh3.elf: build/citron.hh3 build/firmware.elf tools/pack.py
+	python3 tools/pack.py --firmware build/firmware.elf --hh3 $< --out $@
+check:
 	mkdir -p build
-	cc -std=c11 -O2 -Wall -Wextra -Werror uitron/test_fsi.c "$(SPU_CORE)" -o build/test-fsi
-	LD_LIBRARY_PATH="$(dir $(SPU_CORE))" build/test-fsi
+	cc -Wall -Werror -Isrc tools/check.c src/kernel.c -o build/check
+	build/check

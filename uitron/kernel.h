@@ -20,7 +20,7 @@ enum {
     TTS_DMT = 16
 };
 
-enum { NTASK = 6 };
+enum { STATIC_TASKS = 6, NTASK = 10 };
 
 typedef struct message {
     struct message *next;
@@ -60,6 +60,7 @@ void panic(void) __attribute__((noreturn));
         if (!(x))                                                                              \
             panic();                                                                           \
     } while (0)
+int cre_tsk(int, int, void (*)(void));
 int act_tsk(int);
 int can_act(int);
 int tslp_tsk(int);

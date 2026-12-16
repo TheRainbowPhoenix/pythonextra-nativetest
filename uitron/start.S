@@ -63,6 +63,9 @@ fault:
     mov.l .Ltmu,r1
     cmp/eq r1,r0
     bt save
+    mov.l .Ltmu1,r1
+    cmp/eq r1,r0
+    bt save
     mov.l .Lkiu,r1
     cmp/eq r1,r0
     bt save
@@ -80,6 +83,7 @@ irq_fault:
 .align 2
 .Lint: .long 0xff000028
 .Ltmu: .long 0x400
+.Ltmu1: .long 0x420
 .Lkiu: .long 0xbe0
 .Lpri: .long 0xaa0
 .Lpen: .long 0x700

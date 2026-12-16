@@ -17,7 +17,7 @@ static unsigned sequence, flags[6], sem[12];
 static const unsigned capacity[] = {0, 0, 1, 3, 1, 1, 0, 1, 1, 1, 1, 1};
 static const unsigned attr[] = {0, 6, 4, 4, 6, 0};
 static unsigned period;
-static Message *head[5];
+static Message *head[7];
 volatile unsigned ticks;
 
 static unsigned lock(void) {
@@ -141,9 +141,34 @@ static int valid(int id) {
     return id >= 1 && id <= NTASK;
 }
 
+// Bounded creation for the application layer, each slot owns a private stack.
+int cre_tsk(int id, int priority, void (*entry)(void)) {
+    static uint32_t stacks[NTASK - STATIC_TASKS][512] __attribute__((aligned(8)));
+    if (!valid(id)) {
+        return E_ID;
+    }
+    if (!entry || priority < 1 || priority > 15) {
+        return E_PAR;
+    }
+    unsigned sr = lock();
+    if (id <= STATIC_TASKS || tasks[id].entry) {
+        unlock(sr);
+        return E_OBJ;
+    }
+    tasks[id].entry = entry;
+    tasks[id].initial = priority;
+    tasks[id].top = stacks[id - STATIC_TASKS - 1] + 512;
+    tasks[id].state = TTS_DMT;
+    unlock(sr);
+    return 0;
+}
+
 int act_tsk(int id) {
     if (!valid(id)) {
         return E_ID;
+    }
+    if (!tasks[id].entry) {
+        return E_NOEXS;
     }
     unsigned sr = lock();
     int r = 0;
@@ -164,6 +189,9 @@ int can_act(int id) {
     }
     if (!valid(id)) {
         return E_ID;
+    }
+    if (!tasks[id].entry) {
+        return E_NOEXS;
     }
     unsigned sr = lock();
     int n = tasks[id].activations;
@@ -270,6 +298,9 @@ int wup_tsk(int id) {
     }
     if (!valid(id)) {
         return E_ID;
+    }
+    if (!tasks[id].entry) {
+        return E_NOEXS;
     }
     unsigned sr = lock();
     int r = 0;
@@ -425,7 +456,7 @@ int clr_flg(int id, unsigned keep) {
 }
 
 int trcv_mbx(int id, Message **msg, int timeout) {
-    if (id < 1 || id > 4) {
+    if (id < 1 || id > 6) {
         return E_ID;
     }
     if (!msg) {
@@ -446,7 +477,7 @@ int trcv_mbx(int id, Message **msg, int timeout) {
 }
 
 int isnd_mbx(int id, Message *msg) {
-    if (id < 1 || id > 4) {
+    if (id < 1 || id > 6) {
         return E_ID;
     }
     if (!msg || msg->priority < 1 || msg->priority > 8) {

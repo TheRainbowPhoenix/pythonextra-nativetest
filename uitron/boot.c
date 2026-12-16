@@ -42,7 +42,7 @@ static void run_manager(void);
 static void ini_tsk_01(void) {
     key_init();
 #ifdef SELFTEST
-    CHECK(act_tsk(7) == E_ID && wup_tsk(2) == E_OBJ);
+    CHECK(act_tsk(7) == E_NOEXS && act_tsk(NTASK + 1) == E_ID && wup_tsk(2) == E_OBJ);
 #endif
     for (int i = 2; i <= 6; i++) {
         CHECK(act_tsk(i) == 0);
@@ -73,11 +73,11 @@ void cpuini(void) {
         {-3, 5, 0, 0, ini_tsk_05, 4, 0, 2048, NULL},
         {-3, 6, 0, 0, ini_tsk_06, 15, 0, 2048, NULL}};
 
-    _Static_assert(sizeof(config) == NTASK * 28, "7002 static records");
+    _Static_assert(sizeof(config) == STATIC_TASKS * 28, "7002 static records");
     tasks[0].entry = idle;
     tasks[0].initial = 255;
     tasks[0].top = stacks[0] + 512;
-    for (unsigned i = 0; i < NTASK; i++) {
+    for (unsigned i = 0; i < STATIC_TASKS; i++) {
         int id = config[i].id;
         tasks[id].initial = config[i].priority;
         tasks[id].entry = config[i].entry;

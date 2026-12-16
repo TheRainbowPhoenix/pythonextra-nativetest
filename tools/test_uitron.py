@@ -9,6 +9,8 @@ NORMAL = """cpuini
 objects ready
 1 mailbox 1
 5 mailbox 3
+RESET startup
+MMENU mailbox 5
 2 mailbox 2
 3 pen wait
 4 key wait
@@ -53,8 +55,8 @@ def boot(qemu, elf, expected, config):
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
     actions = iter([
         ("6 standby", "sendkey 1 200"),
-        ("2 key up 0031", "mouse_button 1"),
-        ("2 pen down", "mouse_button 0"),
+        ("8 key up 0031", "mouse_button 1"),
+        ("8 pen down", "mouse_button 0"),
     ])
     pending = next(actions)
     try:
@@ -70,8 +72,8 @@ def boot(qemu, elf, expected, config):
                     proc.stdin.write((pending[1] + "\n").encode())
                     proc.stdin.flush()
                     pending = next(actions, None)
-                if (pending or "2 pen up" not in trace or "2 key down 0031" not in trace
-                        or trace.count("2 cyclic") < 2):
+                if (pending or "8 pen up" not in trace or "8 key down 0031" not in trace
+                        or trace.count("8 cyclic") < 2):
                     time.sleep(0.01)
                     continue
             if trace.startswith(expected):

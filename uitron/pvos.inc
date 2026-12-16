@@ -15,8 +15,39 @@ static void rtc_init(void) {
 
 enum { KEY_PRESS = 0x10000, KEY_SCAN = 0x100000, PEN = 0x100 };
 
+#define TMU1_COUNT R32(0x8c21cb4c)
+typedef void (*TimerHandler)(void);
+#define TMU1_HANDLER (*(TimerHandler volatile *)0x8c21cb50)
+
+static void init_tmu1(void) {
+    TMU1_COUNT = 0;
+    TMU1_HANDLER = NULL;
+    R32(0xa4490014) = 0xd6e0;
+    R32(0xa4490018) = 0xd6e0;
+    R16(0xa449001c) = 0x23;
+    R16(0xa4080000) = (R16(0xa4080000) & 0xf0ff) | 0x800;
+    R8(0xa40800d0) = 0x20;
+}
+
+// 0x800999a8: defer callbacks out of interrupt context via mailbox 3.
+static void tmu1_irq(void) {
+    R16(0xa449001c) &= ~0x100;
+    ++TMU1_COUNT;
+    void *p;
+    if (TMU1_HANDLER && ipget_mpf(3, &p) == 0) {
+        Message *m = p;
+        m->next = NULL;
+        m->priority = 6;
+        m->source = 100;
+        CHECK(isnd_mbx(3, m) == 0);
+    }
+}
+
 void device_irq(unsigned event) {
     switch (event) {
+    case 0x420:
+        tmu1_irq();
+        break;
     case 0xbe0:
         R8(0xa4080094) = 0x80;
         R16(0xa44b0014) |= 0x7f;
@@ -59,35 +90,87 @@ static Message *receive(int id) {
     return m;
 }
 
-static void run_manager(void) {
-    trace("1 mailbox 1\n");
+// Fixed IDs from casio_task_create. Use the first unreserved slot for RESET.
+enum { ALERT = 9, MENU = 8, RESET = 10, STARTUP = 0x20003 };
+
+#define MANAGER_STATE R32(0x8c0a5958)
+static Message startup;
+
+static void reset_entry(void) {
+    trace("RESET startup\n");
+    startup.priority = 6;
+    startup.type = STARTUP;
+    startup.destination = 1;
+    startup.source = 4;
+    startup.payload[1] = RESET;
+    startup.payload[7] = startup.source;
+    CHECK(snd_mbx(1, &startup) == 0);
+}
+
+static void alert_entry(void) {
     for (;;) {
-        Message *m = receive(1);
-        if ((m->type & 0xffff0000) == 0x20000) {
-            trace("1 control\n");
-        }
+        Message *m = receive(6);
         if (m->pool) {
             CHECK(rel_mpf(m->pool, m) == 0);
         }
     }
 }
 
-// Task 2 terminates delivery here until application mailboxes exist.
+static void menu_entry(void);
+
+static void run_manager(void) {
+    R16(0x8c0a67fc) = R16(0x8c0a67fe) = 0;
+    R32(0x8c0a6e40) = R32(0x8c0a6e38) = R32(0x8c0a6e48) = 0;
+    R16(0x8c0a6c24) = R16(0x8c0a6a10) = 0;
+    R32(0x8c0a6e3c) = 0x8c0a645c;
+    R32(0x8c0a6e44) = 0;
+    MANAGER_STATE = 4;
+    CHECK(cre_tsk(ALERT, 5, alert_entry) == 0);
+    CHECK(cre_tsk(RESET, 7, reset_entry) == 0);
+    CHECK(act_tsk(ALERT) == 0 && act_tsk(RESET) == 0);
+    trace("1 mailbox 1\n");
+    for (;;) {
+        Message *m = receive(1);
+        if (MANAGER_STATE == 4 && m->type == STARTUP && m->payload[1] == RESET) {
+            dis_dsp();
+            CHECK(cre_tsk(MENU, 6, menu_entry) == 0);
+            CHECK(act_tsk(MENU) == 0);
+            MANAGER_STATE = 0;
+            ena_dsp();
+        }
+    }
+}
+
 static void ini_tsk_02(void) {
     trace("2 mailbox 2\n");
     for (;;) {
         Message *m = receive(2);
+        if ((m->type == 5 || m->type == 0x10) && MANAGER_STATE == 0) {
+            m->destination = 5;
+            CHECK(snd_mbx(5, m) == 0);
+        } else if (m->pool) {
+            CHECK(rel_mpf(m->pool, m) == 0);
+        }
+    }
+}
+
+// End of the recovered route. Serial is the current menu event sink.
+static void menu_entry(void) {
+    trace("MMENU mailbox 5\n");
+    for (;;) {
+        Message *m = receive(5);
+        CHECK(m->destination == 5);
         if (m->type == 5 && m->source == -1 && m->pool == 6) {
-            trace("2 cyclic\n");
+            trace("8 cyclic\n");
         }
         if (m->type == 0x10 && m->source == 3) {
-            trace(m->payload[0] == 0x10001 ? "2 pen down\n" : "2 pen up\n");
+            trace(m->payload[0] == 0x10001 ? "8 pen down\n" : "8 pen up\n");
         }
         if (m->type == 0x10 && m->source == 4) {
             const char *action = m->payload[0] == 0x20001   ? "down"
                                  : m->payload[0] == 0x20002 ? "repeat"
                                                             : "up";
-            trace("2 key ");
+            trace("8 key ");
             trace(action);
             trace(" ");
             for (int i = 28; i >= 16; i -= 4) {
@@ -349,6 +432,7 @@ static int timer_command(int cmd, int arg, int first, int repeat) {
         s->remaining = s->first;
         s->interval = s->repeat;
         s->state = 3;
+        R8(0xa4490004) |= 2;
         s->notice->payload[1] = s->notice->payload[3] = 0;
         break;
     case 4:
@@ -362,13 +446,21 @@ static int timer_command(int cmd, int arg, int first, int repeat) {
 }
 
 static void ini_tsk_05(void) {
+    init_tmu1();
     for (int i = 0; i < 8; i++) {
         reset_slot(i);
     }
     trace("5 mailbox 3\n");
     for (;;) {
         Message *m = receive(3);
-        m->destination = timer_command(m->source, m->type, m->pool, m->payload[0]);
+        if (m->source == 100) {
+            TimerHandler handler = TMU1_HANDLER;
+            if (handler) {
+                handler();
+            }
+        } else {
+            m->destination = timer_command(m->source, m->type, m->pool, m->payload[0]);
+        }
         CHECK(rel_mpf(3, m) == 0);
     }
 }
@@ -388,13 +480,22 @@ static void command(int op, int arg, int slot, int state) {
     CHECK(slots[slot - 1].state == state);
 }
 
+static void callback(void) {
+    TMU1_HANDLER = NULL;
+    CHECK(tasks[5].state == TTS_RUN && TMU1_COUNT > 0);
+    CHECK(set_flg(5, 1) == 0);
+}
+
 static void check_timers(void) {
+    TMU1_HANDLER = callback;
     command(6, 2, 1, 1);
     command(1, 2, 5, 1);
     command(8, 2, 4, 1);
     command(3, 5, 5, 3);
     CHECK(slots[4].remaining == 7 && slots[4].interval == 11);
     CHECK(notices[4].source == 5 && notices[4].type == 9 && notices[4].payload[0] == 5);
+    unsigned flags;
+    CHECK(twai_flg(5, 1, 1, &flags, 800) == 0);
     command(4, 5, 5, 4);
     command(2, 5, 5, 2);
     for (int i = 0; i < 20; i++) {

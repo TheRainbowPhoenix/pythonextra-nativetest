@@ -39,6 +39,7 @@ def main():
                 "UITRON: PASS waiter ordering multi flag",
                 "UITRON: PASS priority rotation queue cancellation deadline order",
                 "UITRON: PASS live HIOS queues delta timer suspend delete ABI",
+                "UITRON: PASS binary-derived SYSMT limits and live SYSCB",
                 "UITRON: PASS ABI layout assertions",
                 "UITRON: ALL PASS"]
     log = ""

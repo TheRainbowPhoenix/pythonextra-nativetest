@@ -95,6 +95,11 @@ static void layout_suite(void) {
     uint32_t h=ui_rom_address(&ui_hios.ready[2]);
     CHECK(ui_hios.ready[2].next==h && ui_hios.ready[2].prev==h);
     CHECK(ui_hios.semattr[32]==0xff && ui_hios.flagattr[32]==0xff);
+    CHECK(ui_hios.config.max_task==48 && ui_hios.config.static_task==1 && ui_hios.config.max_priority==16);
+    CHECK(ui_hios.config.syscb==ui_rom_address(&ui_hios.sys));
+    CHECK(ui_hios.sys.current_tcb==UINT32_MAX && ui_hios.sys.max_priority==0x100);
+    T_CTSK bad={TA_NULL,0,once,17,UI_STACK_BYTES,0}; CHECK(cre_tsk(1,&bad)==E_PAR);
+    CHECK(rot_rdq(17)==E_PAR);
     T_CSEM s={TA_TFIFO,0,1}; CHECK(cre_sem(1,&s)==E_OK);
     create(48,2,TA_ACT,suspended_wait,0); create(3,2,TA_ACT,once,8);
     uint32_t a=ui_rom_address(&ui_hios.tcb[48]), b=ui_rom_address(&ui_hios.tcb[3]);
@@ -102,8 +107,10 @@ static void layout_suite(void) {
     CHECK(ui_hios.tcb[48].next==b && ui_hios.tcb[3].prev==a);
     CHECK(ui_hios.priority.bits[0]==0x20000000u);
     CHECK(ui_hios.tcb[48].priority_bits==0x20000000u);
+    CHECK(ui_hios.sys.next_tcb==a && ui_hios.sys.max_priority==2);
     CHECK(ui_run()==E_OK); expect(1,(unsigned[]){8});
     CHECK(ui_hios.priority.bits[0]==0);
+    CHECK(ui_hios.sys.next_tcb==UINT32_MAX && ui_hios.sys.max_priority==0x100);
     CHECK(ui_hios.tcb[48].status==(UI_ROM_WAIT|UI_ROM_SEM|UI_ROM_TIMER));
     CHECK(ui_hios.tcb[48].wait_object==ui_rom_address(&ui_hios.sem[1]));
     CHECK(ui_hios.sem[1].next==a && ui_hios.sem[1].u.prev==a);
@@ -137,6 +144,7 @@ static void layout_suite(void) {
     CHECK(ui_tick(2)==E_OK && ui_run()==E_OK); expect(1,(unsigned[]){3});
     CHECK(ui_hios.timer.clock_low==3);
     logline("UITRON: PASS live HIOS queues delta timer suspend delete ABI");
+    logline("UITRON: PASS binary-derived SYSMT limits and live SYSCB");
 }
 static void suite(void) {
     const T_CSEM empty={TA_TFIFO,0,1};

@@ -16,7 +16,8 @@ enum { TA_NULL=0, TA_ACT=2, TA_TFIFO=0, TA_TPRI=1,
 enum { TMO_POL=0, TMO_FEVR=-1 };
 enum { TTS_RUN=1, TTS_RDY=2, TTS_WAI=4, TTS_SUS=8, TTS_WAS=12, TTS_DMT=16 };
 enum { TTW_SLP=1, TTW_DLY=2, TTW_SEM=4, TTW_FLG=8 };
-enum { UI_TASKS=48, UI_OBJECTS=32, UI_STACK_SLOTS=6, UI_STACK_BYTES=8192,
+enum { UI_TASKS=48, UI_STATIC_TASKS=1, UI_MAX_PRIORITY=16, UI_OBJECTS=32,
+       UI_STACK_SLOTS=6, UI_STACK_BYTES=8192,
        UI_MAX_WUP=15, UI_MAX_ACT=15, UI_MAX_SUS=15 };
 typedef struct { ATR tskatr; EXINF exinf; TASK task; PRI itskpri; size_t stksz; void *stk; } T_CTSK;
 typedef struct { ATR sematr; uint32_t isemcnt,maxsem; } T_CSEM;

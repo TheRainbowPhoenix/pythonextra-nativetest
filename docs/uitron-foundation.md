@@ -28,9 +28,13 @@ No ROM/vendor implementation code is included in this repository.
 
 The ROM init routine (36780 ff) initializes 48 task slots, 32 semaphore
 attributes and 32 flag attributes, with nonexistent object attribute 0xff.
-This port adopts these counts. It reserves ID 1 from dynamic allocation,
-and retains a generalized 255-priority array rather than claiming the
-observed ROM configured ready table extent is identical. Six 8 KiB target
+This port adopts these counts. A subsequent direct scan of fw3070.bin
+located SYSMT at file offset 0x633b74 (ROM 0x80633b74); it confirms
+maximum task ID 48, static task ID 1, maximum priority 16, flags and
+semaphores 32, mailboxes/message buffers/pools 16, cyclic/alarm 4.
+The original SYSMT tick ratio is 500/1, recorded but not applied to
+the harness clock. The replacement accepts priorities 1..16 and
+reserves ID 1 from dynamic allocation. Six 8 KiB target
 stack slots are a current memory budget restriction; task creation beyond
 six allocated stacks returns E_NOMEM. The ROM has a different allocator
 and static/shared stack arrangement. The old 1-deep activation assumption
@@ -66,9 +70,12 @@ context-switch semantics and stack bounds are not claimed.
 ## Still distinct from ROM
 
 - Addresses are relocated to the existing launcher reservation, not the
-  original 0x8c1bxxxx region. The actual ROM global system/config tables,
-  syscall entry addresses, banked-register state and hardware setup are
-  not reproduced yet.
+  original 0x8c1bxxxx region. A live 40-byte SYSCB holds current/next
+  TCB and maximum ready priority; a 0x1d0-byte SYSMT exposes supported
+  limits and relocated pointers at original offsets. Unsupported
+  configuration fields remain zero; dispatch-request flags are provisional.
+  Syscall entry addresses, banked-register state and hardware setup
+  are not reproduced yet.
 - Public API context checking still permits harness-side nonblocking
   operations; not all error precedence, vendor attributes, task-mode,
   task exception, task-event flag or packet padding semantics are tested.
@@ -86,3 +93,28 @@ The vendor large memory pool is a polling-only extension, not the
 standard variable-size pool. fw3070.bin SHA256
 a475ebdd303b5adf03f0d2b2c679fb55efd0a4c83d9492c9d2c70916b429755d
 is a local reference only. Do not commit the firmware or archives.
+
+## ROM differential workflow
+
+The committed classpad-7002-profile.json is a numeric profile verified
+against the locally supplied binary, not a copy of the binary. Verify:
+    
+    python3 tools/hios_state.py profile /path/to/fw3070.bin
+
+At matching service-call boundaries, pause both emulators and capture
+RAM with QMP pmemsave (or debugger). For a RAM dump starting at guest
+virtual address 0x8c000000:
+
+    python3 tools/hios_state.py snapshot stock-ram.bin --base 0x8c000000 --original > stock.json
+    sh4-linux-gnu-nm build/uitron/kernel.elf | grep ' ui_hios$'
+    python3 tools/hios_state.py snapshot replacement-ram.bin --base 0x8c000000 --table-base 0xADDRESS_FROM_NM > replacement.json
+    python3 tools/hios_state.py compare stock.json replacement.json
+
+The decoder follows actual links, validates back-links and priority bits,
+normalizes task addresses to IDs, decodes semaphore union, flag pattern,
+packed task status and cumulative remaining time. It compares configured
+objects and tasks, so matching setup is required (stock boot has many
+extra tasks; a full-boot comparison is not yet meaningful). It does not
+compare unused/pending fields or full CPU registers. Snapshot decoder
+unit tests run in CI with synthetic big-endian data. No claim is made
+that a stock ROM behavioral trace has yet been collected.

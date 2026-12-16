@@ -1,0 +1,32 @@
+{
+  "firmware_sha256": "a475ebdd303b5adf03f0d2b2c679fb55efd0a4c83d9492c9d2c70916b429755d",
+  "sysmt_file_offset": 6503284,
+  "sysmt_rom_address": 2153986932,
+  "limits": {
+    "task": 48,
+    "static_task": 1,
+    "priority": 16,
+    "flag": 32,
+    "sem": 32,
+    "mbx": 16,
+    "mbf": 16,
+    "mpl": 16,
+    "mpf": 16,
+    "cyc": 4,
+    "alm": 4
+  },
+  "addresses": {
+    "syscb": 2350606488,
+    "ready_priority": 2350606528,
+    "ready_queue": 2350606552,
+    "tcb": 2350606656,
+    "flag": 2350610480,
+    "flagattr": 2350620503,
+    "sem": 2350609968,
+    "semattr": 2350620471,
+    "timer": 2350606688
+  },
+  "kernel_mask": 1073746128,
+  "tick_numerator": 500,
+  "tick_denominator": 1
+}

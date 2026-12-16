@@ -33,7 +33,6 @@ static TaskExtra extra[UI_TASKS+1];
 static _Alignas(16) unsigned char stacks[UI_STACK_SLOTS][STACK_STORAGE];
 static ID owners[UI_STACK_SLOTS];
 static Context root;
-static ID current;
 static int disabled;
 static void entry(void);
 
@@ -63,6 +62,13 @@ static void unlink(uint32_t a) {
 static ui_rom_tcb *tcb(ID id) { return &ui_hios.tcb[id]; }
 static uint32_t node(ID id) { return addr(tcb(id)); }
 static ID node_id(uint32_t a) { return (ID)((a-addr(tcb(0)))/sizeof(ui_rom_tcb)); }
+static ID current_id(void) {
+    return ui_hios.sys.current_tcb==UINT32_MAX?0:node_id(ui_hios.sys.current_tcb);
+}
+#define current (current_id())
+static void set_current(ID id) {
+    ui_hios.sys.current_tcb=id?node(id):UINT32_MAX;
+}
 static uint32_t timer_node(ID id) { return addr(&tcb(id)->timeout_next); }
 static ID timer_id(uint32_t a) { return node_id(a-(uint32_t)offsetof(ui_rom_tcb,timeout_next)); }
 static uint32_t timer_head(void) { return addr(&ui_hios.timer); }
@@ -81,22 +87,28 @@ static void priority(ID id,PRI p) {
     t->ready_priority=addr(&ui_hios.priority.bits[(unsigned)p>>5]);
     t->priority_bits=0x80000000u>>((unsigned)p&31);
 }
+static ID ready(void);
 static void ready_add(ID id) {
     ui_rom_tcb *t=tcb(id);
     t->status|=UI_ROM_READY;
     insert_before(t->ready_queue,node(id));
     *word(t->ready_priority)|=t->priority_bits;
+    (void)ready();
 }
 static void ready_remove(ID id) {
     ui_rom_tcb *t=tcb(id); unlink(node(id)); t->status&=~(uint32_t)UI_ROM_READY;
     if(next(t->ready_queue)==t->ready_queue) *word(t->ready_priority)&=~t->priority_bits;
+    (void)ready();
 }
 static ID ready(void) {
-    for(unsigned w=0;w<8;w++) {
-        uint32_t b=ui_hios.priority.bits[w];
-        if(b) for(unsigned i=0;i<32;i++)
-            if(b&(0x80000000u>>i)) return node_id(ui_hios.ready[32*w+i].next);
+    for(unsigned p=1;p<=UI_MAX_PRIORITY;p++) {
+        if(ui_hios.priority.bits[p>>5]&(0x80000000u>>(p&31))) {
+            uint32_t n=ui_hios.ready[p].next;
+            ui_hios.sys.next_tcb=n; ui_hios.sys.max_priority=p;
+            return node_id(n);
+        }
     }
+    ui_hios.sys.next_tcb=UINT32_MAX; ui_hios.sys.max_priority=0x100;
     return 0;
 }
 static void wait_insert(ID id,uint32_t h,ATR attr) {
@@ -199,11 +211,12 @@ static void from_root(ID id) {
 #endif
 }
 void ui_reset(void) {
-    if(current) return;
+    if(ui_hios.sys.current_tcb!=0 && current) return;
     ui_hios=(ui_rom_tables){0};
+    set_current(0);
     for(ID i=0;i<=UI_TASKS;i++) extra[i]=(TaskExtra){0};
     for(unsigned i=0;i<UI_STACK_SLOTS;i++) owners[i]=0;
-    for(unsigned i=0;i<256;i++) init_queue(addr(&ui_hios.ready[i]));
+    for(unsigned i=0;i<=UI_MAX_PRIORITY;i++) init_queue(addr(&ui_hios.ready[i]));
     for(ID i=0;i<=UI_OBJECTS;i++) {
         ui_hios.semattr[i]=ui_hios.flagattr[i]=0xff;
         ui_hios.sem[i].next=sem_head(i); init_queue(flag_head(i));
@@ -211,10 +224,22 @@ void ui_reset(void) {
     init_queue(timer_head());
     init_queue(addr(&ui_hios.timer.cyclic_next));
     init_queue(addr(&ui_hios.timer.alarm_next));
+    ui_hios.sys.next_tcb=UINT32_MAX; ui_hios.sys.max_priority=0x100;
+    ui_hios.config=(ui_rom_sysmt){
+        .max_task=UI_TASKS,.static_task=UI_STATIC_TASKS,.max_priority=UI_MAX_PRIORITY,
+        .max_flag=UI_OBJECTS,.max_sem=UI_OBJECTS,
+        .syscb=addr(&ui_hios.sys),.ready_priority=addr(&ui_hios.priority),
+        .ready_queue=addr(&ui_hios.ready[0]),.tcb=addr(tcb(0)),
+        .flag=flag_head(0),.flagattr=addr(&ui_hios.flagattr[0]),
+        .sem=sem_head(0),.semattr=addr(&ui_hios.semattr[0]),
+        .timer=timer_head(),.tick_numerator=1,.tick_denominator=1,
+    };
     disabled=0;
 }
 static void dispatch(void) {
-    if(current && !disabled && ready()!=current) to_root(current);
+    ID n=ready();
+    ui_hios.sys.dispatch_request=(n!=current)?2:0;
+    if(current && !disabled && n!=current) to_root(current);
 }
 static void release(ID id,ER result) {
     ui_rom_tcb *t=tcb(id);
@@ -234,7 +259,8 @@ ER ui_run(void) {
     if(current) return E_CTX;
     ID id;
     while((id=ready())!=0) {
-        current=id; from_root(id); current=0;
+        set_current(id); ui_hios.sys.dispatch_request=0;
+        from_root(id); set_current(0);
         if((tcb(id)->status&UI_ROM_DORMANT) && tcb(id)->activation_count) {
             --tcb(id)->activation_count; prepare(id,extra[id].def.exinf);
         }
@@ -259,7 +285,7 @@ ER ui_tick(uint32_t ticks) {
 static void entry(void) { extra[current].def.task(extra[current].start); ext_tsk(); }
 ER cre_tsk(ID id,const T_CTSK *p) {
     if(!valid_task(id)) return E_ID;
-    if(!p || !p->task || p->itskpri<1 || p->itskpri>255 || !p->stksz) return E_PAR;
+    if(!p || !p->task || p->itskpri<1 || p->itskpri>UI_MAX_PRIORITY || !p->stksz) return E_PAR;
     if(p->tskatr&~(ATR)TA_ACT) return E_RSATR;
     if(p->stk || p->stksz>UI_STACK_BYTES) return E_NOSPT;
     if(tcb(id)->status) return E_OBJ;
@@ -278,7 +304,7 @@ ER cre_tsk(ID id,const T_CTSK *p) {
 }
 ER acre_tsk(const T_CTSK *p) {
     /* ROM allocates IDs downward and excludes statically reserved ID 1. */
-    for(ID id=UI_TASKS;id>1;--id) if(!tcb(id)->status) {
+    for(ID id=UI_TASKS;id>UI_STATIC_TASKS;--id) if(!tcb(id)->status) {
         ER e=cre_tsk(id,p); return e?e:id;
     }
     return E_NOID;
@@ -372,7 +398,7 @@ ER get_pri(ID id,PRI *p) {
 }
 ER chg_pri(ID id,PRI p) {
     id=self(id); ER e=task_error(id); if(e) return e;
-    if(p<0 || p>255) return E_PAR;
+    if(p<0 || p>UI_MAX_PRIORITY) return E_PAR;
     ui_rom_tcb *t=tcb(id); if(t->status&UI_ROM_DORMANT) return E_OBJ;
     if(!p) p=t->initial_priority;
     uint32_t s=t->status;
@@ -392,7 +418,7 @@ ER chg_pri(ID id,PRI p) {
 }
 ER rot_rdq(PRI p) {
     if(!p && current) p=(PRI)tcb(current)->current_priority;
-    if(p<1 || p>255) return E_PAR;
+    if(p<1 || p>UI_MAX_PRIORITY) return E_PAR;
     uint32_t h=addr(&ui_hios.ready[p]),n=next(h);
     if(n!=h) { unlink(n); insert_before(h,n); }
     dispatch(); return E_OK;

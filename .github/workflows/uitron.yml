@@ -19,6 +19,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p build/uitron
+          python3 tools/test_hios_state.py -v | tee build/uitron/state-decoder.log
           make -C uitron host HOSTCC=gcc | tee build/uitron/gcc.log
           rm build/uitron/host-test
           make -C uitron host HOSTCC=clang | tee build/uitron/clang.log

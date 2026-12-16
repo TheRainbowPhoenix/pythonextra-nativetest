@@ -38,6 +38,7 @@ def main():
                 "UITRON: PASS timeout release sleep wake", "UITRON: PASS FIFO activation restart",
                 "UITRON: PASS waiter ordering multi flag",
                 "UITRON: PASS priority rotation queue cancellation deadline order",
+                "UITRON: PASS live HIOS queues delta timer suspend delete ABI",
                 "UITRON: PASS ABI layout assertions",
                 "UITRON: ALL PASS"]
     log = ""

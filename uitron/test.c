@@ -82,6 +82,62 @@ static void reject_second_flag_wait(EXINF arg) {
     CHECK(pol_flg(1,1,TWF_ORW,&value)==E_ILUSE && value==0xdead);
     CHECK(wai_flg(1,1,TWF_ORW,&value)==E_ILUSE);
 }
+static void suspended_wait(EXINF arg) {
+    (void)arg; CHECK(twai_sem(1,7)==E_OK); mark(9);
+    CHECK(dly_tsk(2)==E_OK); mark(10);
+}
+static void deletion_wait(EXINF arg) {
+    (void)arg; FLGPTN out=0x1234;
+    CHECK(wai_flg(1,1,TWF_ORW,&out)==E_DLT && out==0x1234); mark(11);
+}
+static void layout_suite(void) {
+    ui_reset();
+    uint32_t h=ui_rom_address(&ui_hios.ready[2]);
+    CHECK(ui_hios.ready[2].next==h && ui_hios.ready[2].prev==h);
+    CHECK(ui_hios.semattr[32]==0xff && ui_hios.flagattr[32]==0xff);
+    T_CSEM s={TA_TFIFO,0,1}; CHECK(cre_sem(1,&s)==E_OK);
+    create(48,2,TA_ACT,suspended_wait,0); create(3,2,TA_ACT,once,8);
+    uint32_t a=ui_rom_address(&ui_hios.tcb[48]), b=ui_rom_address(&ui_hios.tcb[3]);
+    CHECK(ui_hios.ready[2].next==a && ui_hios.ready[2].prev==b);
+    CHECK(ui_hios.tcb[48].next==b && ui_hios.tcb[3].prev==a);
+    CHECK(ui_hios.priority.bits[0]==0x20000000u);
+    CHECK(ui_hios.tcb[48].priority_bits==0x20000000u);
+    CHECK(ui_run()==E_OK); expect(1,(unsigned[]){8});
+    CHECK(ui_hios.priority.bits[0]==0);
+    CHECK(ui_hios.tcb[48].status==(UI_ROM_WAIT|UI_ROM_SEM|UI_ROM_TIMER));
+    CHECK(ui_hios.tcb[48].wait_object==ui_rom_address(&ui_hios.sem[1]));
+    CHECK(ui_hios.sem[1].next==a && ui_hios.sem[1].u.prev==a);
+    CHECK(ui_hios.timer.next==ui_rom_address(&ui_hios.tcb[48].timeout_next));
+    CHECK(ui_hios.tcb[48].remaining==7);
+    CHECK(sus_tsk(48)==E_OK && sus_tsk(48)==E_OK);
+    T_RTSK t; CHECK(ref_tsk(48,&t)==E_OK && t.tskstat==TTS_WAS && t.suscnt==2);
+    CHECK(sig_sem(1)==E_OK && ui_hios.sem[1].u.count==0);
+    CHECK(ref_tsk(48,&t)==E_OK && t.tskstat==TTS_SUS && t.suscnt==2);
+    CHECK(ui_hios.tcb[48].status==0x420);
+    CHECK(rsm_tsk(48)==E_OK && ui_run()==E_OK && n==0);
+    CHECK(frsm_tsk(48)==E_OK && ui_run()==E_OK);
+    expect(1,(unsigned[]){9});
+    CHECK(ref_tsk(48,&t)==E_OK && t.tskwait==TTW_DLY && t.lefttmo==2);
+    CHECK(ui_tick(2)==E_OK && ui_run()==E_OK); expect(1,(unsigned[]){10});
+    CHECK(del_tsk(48)==E_OK && ui_hios.tcb[48].status==0);
+    T_CTSK c={TA_ACT,12,once,2,UI_STACK_BYTES,0};
+    CHECK(acre_tsk(&c)==48 && ui_run()==E_OK); expect(1,(unsigned[]){12});
+    CHECK(del_sem(1)==E_OK && ui_hios.semattr[1]==0xff);
+    T_CFLG f={TA_CLR,0}; CHECK(cre_flg(1,&f)==E_OK);
+    create(4,1,TA_ACT,deletion_wait,0); CHECK(ui_run()==E_OK);
+    CHECK(del_flg(1)==E_OK && ui_run()==E_OK); expect(1,(unsigned[]){11});
+    CHECK(ui_hios.flagattr[1]==0xff);
+    ui_reset();
+    create(1,2,TA_ACT,timeout_order,3); create(2,2,TA_ACT,timeout_order,1);
+    CHECK(ui_run()==E_OK);
+    CHECK(ui_hios.tcb[2].remaining==1 && ui_hios.tcb[1].remaining==2);
+    CHECK(ui_hios.tcb[2].timeout_next==ui_rom_address(&ui_hios.tcb[1].timeout_next));
+    CHECK(ui_tick(1)==E_OK && ui_run()==E_OK); expect(1,(unsigned[]){1});
+    CHECK(ref_tsk(1,&t)==E_OK && t.lefttmo==2);
+    CHECK(ui_tick(2)==E_OK && ui_run()==E_OK); expect(1,(unsigned[]){3});
+    CHECK(ui_hios.timer.clock_low==3);
+    logline("UITRON: PASS live HIOS queues delta timer suspend delete ABI");
+}
 static void suite(void) {
     const T_CSEM empty={TA_TFIFO,0,1};
     const T_CFLG clear={TA_CLR,0};
@@ -105,7 +161,9 @@ static void suite(void) {
     logline("UITRON: PASS timeout release sleep wake");
     ui_reset(); create(1,2,TA_NULL,once,1); create(2,2,TA_NULL,once,2);
     CHECK(act_tsk(2)==E_OK); CHECK(act_tsk(1)==E_OK);
-    CHECK(act_tsk(2)==E_OK); CHECK(act_tsk(2)==E_QOVR);
+    CHECK(act_tsk(2)==E_OK);
+    for(unsigned i=1;i<UI_MAX_ACT;i++) CHECK(act_tsk(2)==E_OK);
+    CHECK(act_tsk(2)==E_QOVR); CHECK(can_act(2)==UI_MAX_ACT); CHECK(act_tsk(2)==E_OK);
     CHECK(sta_tsk(1,4)==E_OBJ); CHECK(ui_run()==E_OK);
     expect(3,(unsigned[]){2,1,2});
     CHECK(sta_tsk(1,4)==E_OK); CHECK(ui_run()==E_OK); expect(1,(unsigned[]){4});
@@ -137,6 +195,7 @@ static void suite(void) {
     expect(1,(unsigned[]){1});
     CHECK(ref_tsk(1,&t)==E_OK && t.suscnt==0);
     logline("UITRON: PASS priority rotation queue cancellation deadline order");
+    layout_suite();
     logline("UITRON: PASS ABI layout assertions");
     logline("UITRON: ALL PASS");
 }

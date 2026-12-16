@@ -58,7 +58,7 @@ class PegTextEditor : public PegThing {
         Refresh();
     }
 
-    bool Input(WORD key) {
+    __attribute__((noinline)) bool Input(WORD key) {
         if (key == CursorLeft) {
             if (cursor_) {
                 --cursor_;
@@ -96,8 +96,11 @@ class PegTextEditor : public PegThing {
             }
             text_[cursor_++] = key;
             text_[++size_] = 0;
-            char report[] = "PEG editor input X\n";
-            report[17] = key == 10 ? '~' : char(key);
+            trace("PEG editor input ");
+            char report[3];
+            report[0] = key == 10 ? '~' : char(key);
+            report[1] = '\n';
+            report[2] = 0;
             trace(report);
         } else {
             return false;

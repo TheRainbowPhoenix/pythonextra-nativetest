@@ -9,6 +9,7 @@ File records[MaxFiles] = {
     {1, 0, u"demo", u"", u"Print 1\n"},
 };
 unsigned count = 2;
+
 bool Equal(const TCHAR *a, const TCHAR *b) {
     while (*a && *a == *b) {
         ++a;
@@ -16,6 +17,7 @@ bool Equal(const TCHAR *a, const TCHAR *b) {
     }
     return *a == *b;
 }
+
 bool Valid(const TCHAR *name) {
     unsigned n = 0;
     for (; name[n]; ++n) {

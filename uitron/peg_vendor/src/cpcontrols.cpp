@@ -3,8 +3,8 @@
 extern PegFont StockFont3;
 
 namespace {
-#include "cppeg_toolbar.inc"
 #include "cppeg_program_icons.inc"
+#include "cppeg_toolbar.inc"
 constexpr WORD ComboResult = FIRST_USER_MESSAGE + 40;
 PegBitmap toolbarFace[] = {
     {BMF_HAS_TRANS, 16, 41, 36, 0x410, reinterpret_cast<UCHAR *>(toolbarNormal)},
@@ -101,8 +101,8 @@ void PegBitmapButton::Draw() {
     BeginDraw();
     Bitmap({mReal.wLeft, mReal.wTop}, &toolbarFace[Pressed() ? 1 : 0]);
     const UCHAR *const icons[] = {transmitIcon, receiveIcon, screenIcon, iconEdit, iconNew,
-                                  iconOpen, iconRun, iconOutput, iconMain, iconClose, iconSave,
-                                  iconCut, iconCopy, iconPaste};
+                                  iconOpen,     iconRun,     iconOutput, iconMain, iconClose,
+                                  iconSave,     iconCut,     iconCopy,   iconPaste};
     const UCHAR *bits = icons[static_cast<unsigned>(icon_)];
     SIGNED x = mReal.wLeft + (mReal.Width() - 29) / 2;
     SIGNED y = mReal.wTop + (mReal.Height() - 24) / 2 - 1;

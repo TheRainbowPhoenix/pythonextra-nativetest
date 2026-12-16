@@ -2,7 +2,22 @@
 #include <gui/peg/cpdialog.hpp>
 
 namespace CPPEG {
-enum class ToolIcon { Transmit, Receive, Common, Edit, New, Open, Run, Output, Main, Close, Save, Cut, Copy, Paste };
+enum class ToolIcon {
+    Transmit,
+    Receive,
+    Common,
+    Edit,
+    New,
+    Open,
+    Run,
+    Output,
+    Main,
+    Close,
+    Save,
+    Cut,
+    Copy,
+    Paste
+};
 }
 
 class PegBitmapButton : public PegButton {

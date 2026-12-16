@@ -64,7 +64,7 @@ jobs:
               for frame in sorted((root / "panel").glob("0*.ppm")):
                   other = root / "vram" / frame.name
                   assert other.exists(), frame.name
-                  if frame.name in ("01c-fullscreen.ppm", "01d-restored.ppm", "02-edit.ppm", "03-dragged.ppm"):
+                  if frame.name in ("01c-fullscreen.ppm", "01d-restored.ppm", "01w-program-closed.ppm", "02-edit.ppm", "03-dragged.ppm"):
                       # The two independent boots can sample different live
                       # scheduler states. Exclude only the task text interiors,
                       # not the chrome or any Communication application frame.

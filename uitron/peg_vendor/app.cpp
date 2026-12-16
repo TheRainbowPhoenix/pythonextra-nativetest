@@ -5,9 +5,9 @@ extern "C" void panic();
 extern "C" void trace(const char *);
 extern "C" int dly_tsk(unsigned);
 extern PegFont StockFont1, StockFont3;
-extern "C" const UCHAR tron_wallpaper_rgb565[];
-static PegBitmap wallpaper = {BMF_NATIVE, 16, 320, 528, 0,
-                              const_cast<UCHAR *>(tron_wallpaper_rgb565)};
+// The PEG bitmap API uses a mutable pointer; the embedded pixels are read only.
+extern "C" UCHAR tron_wallpaper_rgb565[];
+static PegBitmap wallpaper = {BMF_NATIVE, 16, 320, 528, 0, tron_wallpaper_rgb565};
 static_assert(sizeof(PegFont) == 24 && offsetof(PegFont, pOffsets) == 12 &&
                   offsetof(PegFont, pData) == 20,
               "7002 font ABI");

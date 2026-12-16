@@ -11,6 +11,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v4
+      - run: git archive --format=zip -o source.zip HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rush-source-tree
+          path: source.zip
       - name: Package relocatable Debian SH4 C and C++ toolchain
         run: |
           mkdir -p cross

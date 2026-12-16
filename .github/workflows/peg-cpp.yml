@@ -9,41 +9,44 @@ on:
       - '.github/workflows/peg-cpp.yml'
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
   packages: read
 env:
   EXQLEM_IMAGE: ${{ vars.EXQLEM_IMAGE }}
 jobs:
   desktop:
+    name: HollyHock 3 GCC 15 optimized PEG / ExQlem
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc-sh4-linux-gnu g++-sh4-linux-gnu binutils-sh4-linux-gnu clang-format-18
-      - name: Format ClassPad port (preserve vendor source)
+        with:
+          persist-credentials: false
+      - name: Check clang-format of ClassPad port
         run: |
-          files=(uitron/peg_vendor/app.cpp uitron/peg_vendor/l16screen.cpp uitron/peg_vendor/include/gui/peg/l16screen.hpp)
-          clang-format-18 -i "${files[@]}"
-          clang-format-18 --dry-run --Werror "${files[@]}"
-          if ! git diff --quiet -- "${files[@]}"; then
-            git config user.name 'github-actions[bot]'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git add "${files[@]}"
-            git commit -m 'clang-format ClassPad PEG C++ platform port'
-            git push origin HEAD:rush-7002
-          fi
-      - name: Compile committed PEG C++ sources
-        run: bash tools/build_peg_local.sh
+          sudo apt-get update
+          sudo apt-get install -y clang-format-18
+          clang-format-18 --dry-run --Werror uitron/peg_vendor/app.cpp uitron/peg_vendor/l16screen.cpp uitron/peg_vendor/include/gui/peg/l16screen.hpp
+      - name: Build PEG using HollyHock 3 v2.2.2 at -O2
+        run: |
+          image=ghcr.io/classpaddev/hollyhock-3:v2.2.2
+          docker pull "$image"
+          mkdir -p build
+          docker image inspect "$image" --format '{{json .RepoDigests}}' > build/pegcpp-toolchain.txt
+          docker run --rm --entrypoint /bin/bash -v "$PWD:/src" -w /src -u "$(id -u):$(id -g)" "$image" -c '
+            set -eu
+            sh4a_nofpueb-elf-g++ --version
+            bash tools/build_peg_local.sh
+          '
       - uses: ./.github/actions/exqlem
-      - name: Boot the actual PEG presentation manager
+      - name: Boot the optimized PEG presentation manager
         run: tools/exqlem-ci tools/test_peg_cpp.py /usr/bin/qemu-system-sh4eb build/pegcpp.elf
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: peg-cpp-desktop
+          name: peg-cpp-desktop-hollyhock
           path: |
             build/pegcpp.elf
             build/pegcpp.map
+            build/pegcpp-toolchain.txt
             build/pegcpp-test/

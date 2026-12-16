@@ -2,9 +2,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 v=uitron/peg_vendor
-cross=${CROSS:-sh4-linux-gnu-}
-# GCC 12 SH4 miscompiles conditional branches at -O1/-O2; -O0 boots on ExQlem.
-flags=(-mb -m4-nofpu -O0 -ffreestanding -fno-builtin -fno-pic -fno-pie -fno-stack-protector -ffunction-sections -fdata-sections)
+cross=${CROSS:-sh4a_nofpueb-elf-}
+version=$("${cross}g++" -dumpversion)
+if [[ ${version%%.*} -lt 15 ]]; then
+    echo "PEG requires SuperH GCC 15 or newer, found $version" >&2
+    exit 1
+fi
+"${cross}g++" --version
+flags=(-mb -m4a-nofpu -fno-leading-underscore -O2 -ffreestanding -fno-builtin -fno-pic -fno-pie -fno-stack-protector -ffunction-sections -fdata-sections)
 cpp=(-std=gnu++17 -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-use-cxa-atexit -I"$v/include" -I"$v/include/gui/peg" -fpermissive -Wno-write-strings)
 mkdir -p build/pegcpp
 for f in "$v"/src/*.cpp "$v"/stock_fonts.cpp "$v"/l16screen.cpp "$v"/app.cpp; do

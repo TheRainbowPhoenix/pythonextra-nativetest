@@ -1,0 +1,28 @@
+name: Inspect ClassPad Manager reference
+on:
+  push:
+    branches: [rush-7002]
+    paths: ['.github/workflows/manager-reference.yml']
+permissions:
+  contents: read
+jobs:
+  extract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Fetch user-supplied public reference and identify GUI symbols
+        run: |
+          curl --fail --location --retry 2 --max-time 60 'https://github.com/TheRainbowPhoenix/EXeXS_test/releases/download/Test/ClassPadManagerSubscriptionForClassPadII.c.txt' -o /tmp/manager.c
+          wc -c /tmp/manager.c
+          sha256sum /tmp/manager.c
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          lines = Path('/tmp/manager.c').read_text(errors='replace').splitlines()
+          patterns = ['CPKeyboardInstance', 'CPKeypad', 'PegComboBox', 'InversionBkCP', 'CPModuleWindow', 'ProgramEditor', 'Program Editor', 'SoftKeyboard', 'SoftKey', 'QWERTY', 'HM_SYS_KEYBOARD']
+          for term in patterns:
+              matches = [i for i,line in enumerate(lines) if term.lower() in line.lower()]
+              print('REFERENCE',term,len(matches))
+              for i in matches[:12]:
+                  print(i+1,lines[i][:220])
+          PY

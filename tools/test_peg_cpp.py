@@ -1,0 +1,106 @@
+"""Boot original PEG C++ on ExQlem and retain real LCD evidence."""
+import argparse
+import json
+from pathlib import Path
+import socket
+import subprocess
+import tempfile
+import time
+
+W, H = 320, 528
+
+def test(qemu, elf, out, direct=False):
+    out.mkdir(parents=True, exist_ok=True)
+    serial = out / "serial.txt"
+    serial.write_bytes(b"")
+    with tempfile.TemporaryDirectory() as tmp:
+        path = str(Path(tmp) / "qmp")
+        machine = "classpad,vram=0x0c000000" if direct else "classpad"
+        proc = subprocess.Popen([qemu, "-M", machine, "-kernel", str(elf),
+                                 "-display", "none", "-monitor", "none",
+                                 "-serial", "file:" + str(serial),
+                                 "-qmp", f"unix:{path},server=on,wait=off"],
+                                stdout=subprocess.DEVNULL)
+        try:
+            until = time.monotonic() + 20
+            while not Path(path).exists():
+                if time.monotonic() > until or proc.poll() is not None:
+                    raise RuntimeError("QMP unavailable")
+                time.sleep(.025)
+            with socket.socket(socket.AF_UNIX) as sock:
+                sock.settimeout(15)
+                sock.connect(path)
+                f = sock.makefile("rwb")
+                f.readline()
+                def call(name, args=None):
+                    f.write((json.dumps({"execute": name, "arguments": args or {}})+"\n").encode())
+                    f.flush()
+                    while True:
+                        raw = f.readline()
+                        if not raw:
+                            raise RuntimeError("QMP closed")
+                        msg = json.loads(raw)
+                        if "error" in msg:
+                            raise RuntimeError(msg["error"])
+                        if "return" in msg:
+                            return msg["return"]
+                call("qmp_capabilities")
+                def wait_log(fragment, count=1):
+                    end=time.monotonic()+15
+                    while time.monotonic()<end:
+                        log=serial.read_text(errors="replace")
+                        if "FAIL" in log or "!" in log or proc.poll() is not None:
+                            raise RuntimeError(log)
+                        if log.count(fragment)>=count:
+                            return
+                        time.sleep(.02)
+                    raise RuntimeError(f"missing {fragment!r}: {log}")
+                def screenshot(name):
+                    frame=out/(name+".ppm")
+                    call("stop")
+                    call("screendump", {"filename": str(frame.resolve())})
+                    call("cont")
+                    head,pixels=frame.read_bytes().split(b"255\n",1)
+                    assert head.split()==[b"P6",b"320",b"528"] and len(pixels)==W*H*3
+                    assert len(set(zip(pixels[::3], pixels[1::3], pixels[2::3]))) >= 4, "blank or incomplete desktop"
+                    print(machine, name, "PASS", flush=True)
+                def pen(x,y,down,button=True):
+                    ev=[{"type":"abs","data":{"axis":"x","value":(x*32768+W-1)//W}},
+                        {"type":"abs","data":{"axis":"y","value":(y*32768+H-1)//H}}]
+                    if button:
+                        ev.append({"type":"btn","data":{"button":"left","down":down}})
+                    call("input-send-event",{"events":ev})
+                try:
+                    wait_log("PEG C++ ready")
+                    wait_log("MMENU mailbox 5")
+                except RuntimeError:
+                    call("stop")
+                    print(call("human-monitor-command", {"command-line": "info registers"}))
+                    call("screendump", {"filename": str((out / "failed.ppm").resolve())})
+                    raise
+                screenshot("01-desktop")
+                pen(45,221,True)
+                wait_log("8 pen down")
+                pen(45,221,False)
+                wait_log("8 pen up")
+                call("send-key",{"keys":[{"type":"qcode","data":"1"}],"hold-time":100})
+                wait_log("8 key up 0031")
+                screenshot("02-edit")
+                call("quit")
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("qemu")
+    p.add_argument("elf",type=Path)
+    p.add_argument("--out",type=Path,default=Path("build/pegcpp-test"))
+    args=p.parse_args()
+    test(args.qemu,args.elf,args.out/"panel")
+    test(args.qemu,args.elf,args.out/"vram",direct=True)

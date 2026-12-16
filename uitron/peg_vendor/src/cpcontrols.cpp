@@ -135,9 +135,8 @@ void PegToolBar::Resize(PegRect rect) {
 void PegToolBar::Draw() {
     BeginDraw();
     // VFT_Class_0115::virtual_1dc; RGB565 table at ROM 0xebbd7c.
-    constexpr COLORVAL palette[] = {0x9db8, 0x4a8b, 0x4acb, 0x5b0d, 0x638f,
-                                    0x7c52, 0x8cd4, 0x9536, 0x9d77, 0xa5b8,
-                                    0xadf9, 0xbe39, 0xce9b};
+    constexpr COLORVAL palette[] = {0x9db8, 0x4a8b, 0x4acb, 0x5b0d, 0x638f, 0x7c52, 0x8cd4,
+                                    0x9536, 0x9d77, 0xa5b8, 0xadf9, 0xbe39, 0xce9b};
     Rectangle(mReal, PegColor(palette[0], palette[0], CF_FILL), 0);
     for (SIGNED i = 0; i < 8; ++i) {
         SIGNED y = mReal.wTop + i;
@@ -149,8 +148,8 @@ void PegToolBar::Draw() {
     }
     DrawChildren();
     // The original reserves a 25-pixel overflow control (24 visible at x=296).
-    constexpr UCHAR arrow[] = {0x60, 0, 0x78, 0, 0x7e, 0, 0x7f, 0x80, 0x7f,
-                               0x80, 0x7e, 0, 0x78, 0, 0x60, 0, 0, 0};
+    constexpr UCHAR arrow[] = {0x60, 0,    0x78, 0,    0x7e, 0,    0x7f, 0x80, 0x7f,
+                               0x80, 0x7e, 0,    0x78, 0,    0x60, 0,    0,    0};
     SIGNED x = mReal.wRight - 23;
     Bitmap({x, mReal.wTop}, &toolbarFace[0]);
     DrawMask(*this, arrow, x + 8, mReal.wTop + 13, 0xe71c, 9, 9, 2);

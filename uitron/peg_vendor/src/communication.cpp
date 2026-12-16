@@ -53,8 +53,7 @@ const PegMenuDescription menus[] = {
 
 class CommunicationSetup : public CPDialog {
   public:
-    explicit CommunicationSetup(Settings value)
-        : CPDialog({3, 0, 316, 383}, u"Communication") {
+    explicit CommunicationSetup(Settings value) : CPDialog({3, 0, 316, 383}, u"Communication") {
         const TCHAR *labels[] = {u"Cable Type", u"Speed (3Pin)", u"Wakeup Enable"};
         const TCHAR *const *lists[] = {cables, speeds, wakeup};
         unsigned counts[] = {2, 3, 2};

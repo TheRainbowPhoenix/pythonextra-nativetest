@@ -5,6 +5,9 @@ extern "C" void panic();
 extern "C" void trace(const char *);
 extern "C" int dly_tsk(unsigned);
 extern PegFont StockFont1, StockFont3;
+extern "C" const UCHAR tron_wallpaper_rgb565[];
+static PegBitmap wallpaper = {BMF_NATIVE, 16, 320, 528, 0,
+                              const_cast<UCHAR *>(tron_wallpaper_rgb565)};
 static_assert(sizeof(PegFont) == 24 && offsetof(PegFont, pOffsets) == 12 &&
                   offsetof(PegFont, pData) == 20,
               "7002 font ABI");
@@ -194,8 +197,8 @@ class TitleWindow : public PegDecoratedWindow {
 };
 
 static TCHAR help[] =
-    u"PEG 1.0 / ClassPad\nOriginal PegTextBox and PegString\nStock 7002 font pages\n\nTouch a "
-    u"window to focus.\nDrag its title to move.\nType in the edit field.";
+    u"PEG 1.0 / ClassPad\nOriginal PEG C++ widgets\nStock OS 7002 fonts\n\nTouch a window to "
+    u"focus.\nDrag its title to move.";
 static TCHAR samples[] = u"ABCDEFGHIJKLMNOPQRSTUVWXYZ\nabcdefghijklmnopqrstuvwxyz\n0123456789 "
                          u"!?+-*/=\nThe quick brown fox jumps.";
 
@@ -209,8 +212,9 @@ extern "C" void peg_desktop_init() {
     pm = new PegPresentationManager(full);
     PegThing::SetPresentationManagerPtr(pm);
     pm->SetColor(PCI_NORMAL, 0xc618);
-    auto *w = new TitleWindow({10, 12, 309, 246}, u"ClassPad - PEG 1.0");
-    w->Add(new PegTextBox({18, 42, 301, 191}, 1, FF_RECESSED | EF_WRAP | TJ_LEFT, help, 512),
+    pm->SetWallpaper(&wallpaper);
+    auto *w = new TitleWindow({10, 58, 309, 246}, u"ClassPad - PEG 1.0");
+    w->Add(new PegTextBox({18, 88, 301, 191}, 1, FF_RECESSED | EF_WRAP | TJ_LEFT, help, 512),
            FALSE);
     entry = new PegString({18, 204, 301, 234}, u"Edit me", 2,
                           FF_RECESSED | AF_ENABLED | EF_EDIT, 80);

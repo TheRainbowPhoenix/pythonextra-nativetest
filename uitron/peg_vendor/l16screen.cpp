@@ -236,6 +236,25 @@ void L16Screen::BitmapView(const PegPoint p, const PegBitmap *b, const PegRect &
     if (IS_RLE(b)) {
         return;
     }
+    if (b->uBitsPix == 16 && !HAS_TRANS(b)) {
+        // Native opaque RGB565: intersect once, then copy contiguous scanline spans.
+        PegRect area = v & (mbVirtualDraw ? mVirtualRect : full);
+        PegRect source = {p.x, p.y, SIGNED(p.x + b->wWidth - 1), SIGNED(p.y + b->wHeight - 1)};
+        area &= source;
+        if (area.wLeft > area.wRight || area.wTop > area.wBottom) {
+            return;
+        }
+        auto *pixels = reinterpret_cast<const COLORVAL *>(b->pStart);
+        const int width = area.Width();
+        for (int y = area.wTop; y <= area.wBottom; y++) {
+            const COLORVAL *src = pixels + (y - p.y) * b->wWidth + area.wLeft - p.x;
+            COLORVAL *dst = mpScanPointers[y] + area.wLeft;
+            for (int x = 0; x < width; x++) {
+                dst[x] = src[x];
+            }
+        }
+        return;
+    }
     for (int y = v.wTop; y <= v.wBottom; y++) {
         for (int x = v.wLeft; x <= v.wRight; x++) {
             int bx = x - p.x, by = y - p.y;

@@ -79,7 +79,18 @@ def test(qemu, elf, out, direct=False):
                     print(call("human-monitor-command", {"command-line": "info registers"}))
                     call("screendump", {"filename": str((out / "failed.ppm").resolve())})
                     raise
+                def region(frame, x, y, w, h):
+                    return b"".join(frame[(row*W+x)*3:(row*W+x+w)*3]
+                                    for row in range(y,y+h))
+                raw = Path("build/pegcpp/wallpaper.rgb565").read_bytes()
+                assert len(raw) == W * H * 2
+                expected = bytearray()
+                for i in range(0, len(raw), 2):
+                    value = raw[i] << 8 | raw[i+1]
+                    r, g, b = value >> 11, (value >> 5) & 63, value & 31
+                    expected.extend((r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2))
                 desktop = screenshot("01-desktop")
+                assert region(desktop,0,0,W,54) == region(expected,0,0,W,54), "wallpaper header mismatch"
                 pen(45,221,True)
                 wait_log("8 pen down")
                 pen(45,221,False)
@@ -87,18 +98,16 @@ def test(qemu, elf, out, direct=False):
                 call("send-key",{"keys":[{"type":"qcode","data":"1"}],"hold-time":100})
                 wait_log("8 key up 0031")
                 edited = screenshot("02-edit")
-                def region(frame, x, y, w, h):
-                    return b"".join(frame[(row*W+x)*3:(row*W+x+w)*3]
-                                    for row in range(y,y+h))
                 assert region(desktop,19,205,90,25) != region(edited,19,205,90,25), "edit field did not change"
-                pen(70,24,True)
+                pen(70,70,True)
                 wait_log("8 pen down",2)
-                pen(84,58,True,False)
+                pen(84,104,True,False)
                 wait_log("8 pen down",3)
-                pen(84,58,False)
+                pen(84,104,False)
                 wait_log("8 pen up",2)
                 dragged = screenshot("03-dragged")
-                assert region(desktop,10,12,300,30) != region(dragged,10,12,300,30), "window did not move"
+                assert region(desktop,10,58,300,30) != region(dragged,10,58,300,30), "window did not move"
+                assert region(dragged,12,60,8,28) == region(expected,12,60,8,28), "wallpaper not restored under moved window"
                 call("quit")
         finally:
             if proc.poll() is None:

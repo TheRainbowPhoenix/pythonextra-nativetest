@@ -6,6 +6,7 @@ on:
       - 'uitron/**'
       - 'tools/build_peg_local.sh'
       - 'tools/test_peg_cpp.py'
+      - 'tools/render_peg_wallpaper.py'
       - '.github/workflows/peg-cpp.yml'
   workflow_dispatch:
 permissions:
@@ -25,8 +26,10 @@ jobs:
       - name: Check clang-format of ClassPad port
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang-format-18
+          sudo apt-get install -y clang-format-18 python3-cairosvg python3-pil
           clang-format-18 --dry-run --Werror uitron/peg_vendor/app.cpp uitron/peg_vendor/l16screen.cpp uitron/peg_vendor/include/gui/peg/l16screen.hpp
+      - name: Rasterize and dither the vector wallpaper on the host
+        run: /usr/bin/python3 tools/render_peg_wallpaper.py
       - name: Build PEG using HollyHock 3 v2.2.2 at -O2
         run: |
           image=ghcr.io/classpaddev/hollyhock-3:v2.2.2
@@ -41,6 +44,20 @@ jobs:
       - uses: ./.github/actions/exqlem
       - name: Boot the optimized PEG presentation manager
         run: tools/exqlem-ci tools/test_peg_cpp.py /usr/bin/qemu-system-sh4eb build/pegcpp.elf
+      - name: Convert actual CI screenshots to PNG and verify LCD / VRAM parity
+        if: always()
+        run: |
+          /usr/bin/python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          root = Path("build/pegcpp-test")
+          for frame in sorted(root.glob("*/*.ppm")):
+              Image.open(frame).save(frame.with_suffix(".png"))
+          if (root / "panel").exists() and (root / "vram").exists():
+              for frame in sorted((root / "panel").glob("0*.ppm")):
+                  other = root / "vram" / frame.name
+                  assert other.exists() and other.read_bytes() == frame.read_bytes(), frame.name
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -49,4 +66,7 @@ jobs:
             build/pegcpp.elf
             build/pegcpp.map
             build/pegcpp-toolchain.txt
+            build/pegcpp/wallpaper.png
+            build/pegcpp/wallpaper.rgb565
+            uitron/peg_vendor/assets/tron-wallpaper.svg
             build/pegcpp-test/

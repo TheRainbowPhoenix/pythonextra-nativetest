@@ -31,7 +31,8 @@ bool Activated(PegThing &thing, const PegMessage &message) {
 }
 
 void Label(PegThing &thing, const TCHAR *text, PegFont *font, SIGNED left, bool enabled) {
-    SIGNED top = (thing.mReal.wTop + thing.mReal.wBottom) / 2 - thing.TextHeight(text, font) / 2;
+    SIGNED top =
+        (thing.mReal.wTop + thing.mReal.wBottom) / 2 - thing.TextHeight(text, font) / 2;
     CPPEG::DrawShadowText(thing, {left, top}, text, font, enabled ? 0x5acb : 0xe71c, enabled);
 }
 } // namespace

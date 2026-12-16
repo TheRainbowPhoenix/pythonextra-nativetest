@@ -342,7 +342,8 @@ void PegTextButton::DrawLabel(bool leftAligned) {
     if (Pressed()) {
         ++y;
     }
-    COLORVAL color = Enabled() ? (Pressed() ? muColors[PCI_STEXT] : muColors[PCI_NTEXT]) : 0x8410;
+    COLORVAL color =
+        Enabled() ? (Pressed() ? muColors[PCI_STEXT] : muColors[PCI_NTEXT]) : 0x8410;
     CPPEG::DrawShadowText(*this, {x, y}, text_, font_, color, !Pressed());
 }
 

@@ -87,12 +87,15 @@ void yield_task(void) {
   switch_stack(&tasks[current].sp, dispatcher);
 }
 static void expire(void);
+static int pending_timer(void);
 void dispatch(void) {
   for (;;) {
     expire();
     int q = 0;
     while (q < 4 && !head[q])
       q++;
+    if (q == 4 && pending_timer())
+      continue;
     if (q == 4)
       return;
     current = head[q];
@@ -149,5 +152,11 @@ int DEL_TSK(int id) {
   if (tasks[id].state != DORMANT)
     return 31;
   tasks[id].name = 0;
+  return 0;
+}
+static int pending_timer(void) {
+  for (int i = 1; i <= N; i++)
+    if (waiting[i] && duration[i])
+      return 1;
   return 0;
 }

@@ -1,5 +1,6 @@
 """Exercise both ClassPad entry paths with ExQlem."""
 from pathlib import Path
+import json
 import socket
 import struct
 import subprocess
@@ -41,10 +42,11 @@ def boot(mode, tmp):
     serial = image.with_suffix(".serial")
     link = tmp / mode
     hmp = tmp / (mode + "-hmp")
+    qmp = tmp / (mode + "-qmp")
     cmd = ["qemu-system-sh4eb", "-M", "classpad,usbbridge=bridge",
            "-chardev", f"socket,id=bridge,path={link},server=on,wait=off",
            "-kernel", str(image), "-display", "none", "-monitor", f"unix:{hmp},server=on,wait=off",
-           "-serial", "stdio"]
+           "-qmp", f"unix:{qmp},server=on,wait=off", "-serial", "stdio"]
     with serial.open("wb") as stream:
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=stream)
     control = socket.socket(socket.AF_UNIX)
@@ -69,9 +71,27 @@ def boot(mode, tmp):
         wait(b"Z9")
         monitor("sendkey 1 200")
         wait(b"KEY 1")
-        monitor("mouse_button 1")
-        wait(b"PEN ")
-        monitor("mouse_button 0")
+        with socket.socket(socket.AF_UNIX) as pen:
+            pen.settimeout(4)
+            pen.connect(str(qmp))
+            with pen.makefile("rb") as stream:
+                assert "QMP" in json.loads(stream.readline())
+                def call(name, **args):
+                    pen.sendall(json.dumps({"execute": name, "arguments": args}).encode() + b"\n")
+                    while True:
+                        reply = json.loads(stream.readline())
+                        if "event" not in reply:
+                            assert "return" in reply, reply
+                            return
+                call("qmp_capabilities")
+                # Tap the center of the Q key.
+                call("input-send-event", events=[
+                    {"type":"abs","data":{"axis":"x","value":16*32768//320}},
+                    {"type":"abs","data":{"axis":"y","value":445*32768//528}},
+                    {"type":"btn","data":{"button":"left","down":True}}])
+                wait(b"PEN Q")
+                call("input-send-event", events=[
+                    {"type":"btn","data":{"button":"left","down":False}}])
         monitor(f"screendump build/{mode}.ppm")
         with socket.socket(socket.AF_UNIX) as usb, image.with_suffix(".usb").open("w") as log:
             usb.settimeout(4)
@@ -83,6 +103,11 @@ def boot(mode, tmp):
             time.sleep(.1)
             bridge.send(4, struct.pack(">BH", 0, 64))
             bridge.expect(0x81, b"\0\0")
+            bridge.expect(0x83)
+            bridge.send(2, struct.pack("<BBHHH", 0xc0, 2, 0, 0, 2))
+            time.sleep(.1)
+            bridge.send(4, struct.pack(">BH", 0, 64))
+            bridge.expect(0x81, b"\x02Q")
             bridge.expect(0x83)
             bridge.send(2, struct.pack("<BBHHH", 0x40, 1, ord("@"), 0, 0))
             wait(b"@")
@@ -96,6 +121,10 @@ def boot(mode, tmp):
         # First row of C in the title and Z from the SCIF.
         assert [ink(x, 2) for x in range(5)] == [False, True, True, True, False]
         assert all(ink(x, 14) for x in range(5))
+        if mode == "hh3":
+            proc.stdin.write(b"\x04")
+            proc.stdin.flush()
+            wait(b"PE: APP_RETURN 00000000")
         print(mode, serial.read_bytes())
     finally:
         control.close()

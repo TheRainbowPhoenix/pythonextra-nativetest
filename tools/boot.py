@@ -89,7 +89,7 @@ def boot(mode, tmp):
         header, pixels = image.with_suffix(".ppm").read_bytes().split(b"255\n", 1)
         assert header.split() == [b"P6", b"320", b"528"]
         assert len(pixels) == 320 * 528 * 3
-        background = pixels[-3:]
+        background = pixels[:3]
         def ink(x, y):
             i = (320 * y + x) * 3
             return pixels[i:i+3] != background

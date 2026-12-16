@@ -123,3 +123,20 @@ static void address_range(unsigned cmd, unsigned first, unsigned last) {
   LCD = last >> 8;
   LCD = last & 255;
 }
+static unsigned calibrate(unsigned raw, unsigned offset, unsigned slope,
+                          unsigned max) {
+  raw >>= 4;
+  if (raw <= offset) {
+    return 0;
+  }
+  unsigned low = 0, high = max;
+  while (low < high) {
+    unsigned mid = (low + high + 1) >> 1;
+    if (offset + ((mid * slope) >> 8) <= raw) {
+      low = mid;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return low;
+}

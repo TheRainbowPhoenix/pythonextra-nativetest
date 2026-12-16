@@ -30,3 +30,22 @@ int WUP_TSK(int id);
 int GET_TID(int name, int *id);
 void dispatch(void);
 void yield_task(void);
+enum {
+  NOLIMIT = -1,
+  OR_SET = 1,
+  AND_SET = 2,
+  REPLACE = 3,
+  XOR_SET = 4,
+  KEEP = 1,
+  ALL_BITS = 2
+};
+int CRE_EVF(int name, int *id);
+int GET_EID(int name, int *id);
+int DEL_EVF(int id);
+int SET_EVF(int id, int op, unsigned bits, unsigned *previous);
+int WAI_EVF(int id, int attr, unsigned mask, int limit, unsigned *previous);
+int WAI_TSK(int ms);
+int DEL_TSK(int id);
+void timer_init(void);
+unsigned GET_TIM(void);
+void SET_TIM(unsigned ms);

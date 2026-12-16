@@ -1,6 +1,19 @@
 #include "kernel.h"
 #include <assert.h>
+int block(int *slot, int limit) {
+  assert(!limit);
+  return TIMEOUT;
+}
+void signal_slot(int *slot, int reason) { assert(!*slot); }
 int main(void) {
+  int f;
+  unsigned prev;
+  assert(!CRE_EVF(9, &f));
+  assert(!SET_EVF(f, OR_SET, 5, &prev) && !prev);
+  assert(WAI_EVF(f, KEEP | ALL_BITS, 7, 0, &prev) == TIMEOUT && prev == 5);
+  assert(!WAI_EVF(f, 0, 1, 0, &prev) && prev == 5);
+  assert(!SET_EVF(f, OR_SET, 0, &prev) && !prev);
+  assert(!DEL_EVF(f));
   int b, id, n, m;
   char a = 'a', d;
   void *p;

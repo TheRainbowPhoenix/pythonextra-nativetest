@@ -2,13 +2,15 @@
 #include "font.h"
 #include "kernel.h"
 
-static int input, reader;
+static int input, reader, online;
+static const char keys[] = "1234567890QWERTYUIOPASDFGHJKL.ZXCVBNM -=";
+static void keypad(void);
 static unsigned x, y;
 static void clear(void) {
   address_range(0x2a, 40, 359);
-  address_range(0x2b, 0, 527);
+  address_range(0x2b, 0, 395);
   command(0x2c);
-  for (int i = 0; i < 320 * 528; i++)
+  for (int i = 0; i < 320 * 396; i++)
     LCD = 0x0864;
   x = y = 0;
 }
@@ -20,7 +22,7 @@ static void display(unsigned c) {
   if (c == '\n' || x >= 320) {
     x = 0;
     y += 12;
-    if (y >= 528)
+    if (y >= 396)
       clear();
   }
   if (c < 32 || c > 126)
@@ -45,19 +47,40 @@ static void display(unsigned c) {
                 : 0x0864;
   x += 8;
 }
-static void send_char(unsigned char c) {
-  if (!SND_MSG(input, 1, &c))
-    WUP_TSK(reader);
+static void keypad(void) {
+  for (unsigned row = 0; row < 4; row++)
+    for (unsigned col = 0; col < 10; col++) {
+      unsigned left = col * 32, top = 396 + row * 33;
+      address_range(0x2a, 40 + left, 71 + left);
+      address_range(0x2b, top, top + 32);
+      command(0x2c);
+      for (unsigned j = 0; j < 33; j++)
+        for (unsigned i = 0; i < 32; i++)
+          LCD = (i == 0 || j == 0) ? 0x23ed : 0x0864;
+      x = left + 13;
+      y = top + 11;
+      display(keys[row * 10 + col]);
+    }
+  x = y = 0;
 }
+static void send_char(unsigned char c) { SND_MSG(input, 1, &c); }
 static void console(void) {
   unsigned char c;
   int n;
+  unsigned before;
+  if (WAI_EVF(online, ALL_BITS, 3, NOLIMIT, &before) || before != 3)
+    return;
+  if (REM_MSG(input, 1, &c, 2, &n) != TIMEOUT)
+    return;
+  trace("READY\n");
   for (;;) {
-    while (!REM_MSG(input, 1, &c, 0, &n)) {
+    if (REM_MSG(input, 1, &c, NOLIMIT, &n))
+      return;
+    if (c == 12)
+      clear();
+    else
       display(c);
-      put(c);
-    }
-    SLP_TSK();
+    put(c);
   }
 }
 static void usb(void) {
@@ -80,6 +103,10 @@ static void usb(void) {
     R16(0xa4d80060) = 6;
 }
 static void poll_devices(void) {
+  unsigned before;
+  SET_EVF(online, OR_SET, 1, &before);
+  yield_task();
+  SET_EVF(online, OR_SET, 2, &before);
   unsigned held = 0, pen = 0, cycle = 0;
   for (;;) {
     if (FDR & 31) {
@@ -104,7 +131,12 @@ static void poll_devices(void) {
       if (touch_sample(adc)) {
         if (adc[2] && !pen) {
           trace("PEN ");
-          send_char('0' + ((adc[0] >> 9) & 7));
+          unsigned px = calibrate(adc[0], 0x1b8, 0x9e5, 319);
+          unsigned py = calibrate(adc[1], 0x104, 0x660, 527);
+          if (py >= 396)
+            send_char(keys[((py - 396) / 33) * 10 + px / 32]);
+          else
+            send_char('\n');
         }
         pen = adc[2];
       }
@@ -133,6 +165,7 @@ int terminal(void) {
   LCD = 0;
   command(0x29);
   clear();
+  keypad();
   R16(0xa4d8005e) = 64;
   R16(0xa4d80000) = 0x11;
   USB_ENABLE = 0x9800;
@@ -145,10 +178,11 @@ int terminal(void) {
     return 1;
   for (char *s = p; *s; s++)
     display(*s);
-  if (CRE_MBX(2, 1, 8, MOVE, &input) || CRE_TSK(1, console, 0, 0, &reader) ||
+  timer_init();
+  if (CRE_EVF(1, &online) || CRE_MBX(2, 1, 8, MOVE, &input) ||
+      CRE_TSK(1, console, 0, 0, &reader) ||
       CRE_TSK(2, poll_devices, 1, 0, &poll) || STA_TSK(reader) || STA_TSK(poll))
     return 2;
-  trace("READY\n");
   dispatch();
   return 3;
 }

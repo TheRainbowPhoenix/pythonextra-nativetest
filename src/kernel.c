@@ -1,4 +1,5 @@
 #include "kernel.h"
+#include "wait.h"
 
 enum { BOXES = 4, DEPTH = 8, BYTES = 16 };
 typedef struct {
@@ -7,7 +8,7 @@ typedef struct {
   unsigned char bytes[BYTES];
 } Message;
 typedef struct {
-  int name, max, depth, mode, head, count;
+  int name, max, depth, mode, head, count, waiter;
   Message queue[DEPTH];
 } Box;
 static Box boxes[BOXES];
@@ -40,7 +41,7 @@ int CRE_MBX(int name, int max, int depth, int mode, int *id) {
     return WRONG_MODE;
   for (int i = 0; i < BOXES; i++) {
     Box *b = boxes + i;
-    if (b->name)
+    if (b->name || b->waiter)
       continue;
     b->name = name;
     b->max = max;
@@ -58,6 +59,7 @@ int DEL_MBX(int id) {
     return BAD_ID;
   if (b->count)
     return BUSY_BOX;
+  signal_slot(&b->waiter, 5);
   b->name = 0;
   return 0;
 }
@@ -92,6 +94,7 @@ int SND_MSG(int id, int size, void *data) {
     for (int i = 0; i < size; i++)
       m->bytes[i] = ((unsigned char *)data)[i];
   b->count++;
+  signal_slot(&b->waiter, 0);
   return 0;
 }
 static int receive(int id, int mode, int limit, int *size, void *dst,
@@ -101,12 +104,19 @@ static int receive(int id, int mode, int limit, int *size, void *dst,
     return BAD_ID;
   if (!dst || !size)
     return BAD_PTR;
-  if (limit)
+  if (limit < NOLIMIT)
     return BAD_TIME;
   if (mode != b->mode)
     return WRONG_MODE;
-  if (!b->count)
-    return TIMEOUT;
+  if (b->waiter)
+    return 18;
+  if (!b->count) {
+    int rc = block(&b->waiter, limit);
+    if (rc)
+      return rc;
+    if (!b->name)
+      return 5;
+  }
   Message *m = b->queue + b->head;
   if (mode == LOCATE)
     *(void **)dst = m->address;

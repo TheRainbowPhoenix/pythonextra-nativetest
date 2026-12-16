@@ -86,8 +86,10 @@ void yield_task(void) {
   enqueue(current);
   switch_stack(&tasks[current].sp, dispatcher);
 }
+static void expire(void);
 void dispatch(void) {
   for (;;) {
+    expire();
     int q = 0;
     while (q < 4 && !head[q])
       q++;
@@ -99,4 +101,53 @@ void dispatch(void) {
     t->state = RUNNING;
     switch_stack(&dispatcher, t->sp);
   }
+}
+
+#include "wait.h"
+static int *waiting[N + 1], result[N + 1];
+static unsigned start[N + 1], duration[N + 1];
+int block(int *slot, int limit) {
+  if (!limit)
+    return TIMEOUT;
+  if (limit < NOLIMIT)
+    return BAD_TIME;
+  if (*slot)
+    return 18;
+  *slot = current;
+  waiting[current] = slot;
+  start[current] = monotonic_ms();
+  duration[current] = limit < 0 ? 0 : (unsigned)limit;
+  result[current] = 50;
+  SLP_TSK();
+  *slot = 0;
+  waiting[current] = 0;
+  return result[current];
+}
+void signal_slot(int *slot, int reason) {
+  int id = *slot;
+  if (id && tasks[id].state == WAIT) {
+    result[id] = reason;
+    WUP_TSK(id);
+  }
+}
+static void expire(void) {
+  unsigned now = monotonic_ms();
+  for (int i = 1; i <= N; i++)
+    if (waiting[i] && duration[i] && now - start[i] >= duration[i])
+      signal_slot(waiting[i], TIMEOUT);
+}
+int WAI_TSK(int ms) {
+  if (ms <= 0)
+    return BAD_TIME;
+  int slot = 0;
+  int rc = block(&slot, ms);
+  return rc == TIMEOUT ? 0 : rc;
+}
+int DEL_TSK(int id) {
+  if (id < 1 || id > N || !tasks[id].name)
+    return 30;
+  if (tasks[id].state != DORMANT)
+    return 31;
+  tasks[id].name = 0;
+  return 0;
 }

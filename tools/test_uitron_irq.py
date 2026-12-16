@@ -9,15 +9,32 @@ import tempfile
 import time
 
 
-def packet(sock, kind, data=b""):
-    sock.sendall(struct.pack(">BH", kind, len(data)) + data)
+class Bridge:
+    def __init__(self, sock, trace):
+        self.sock = sock
+        self.trace = trace
 
+    def send(self, kind, data=b""):
+        frame = struct.pack(">BH", kind, len(data)) + data
+        print("host", frame.hex(), file=self.trace, flush=True)
+        self.sock.sendall(frame)
 
-def expect(sock, kind, data=b""):
-    want = struct.pack(">BHB", kind, len(data) + 1, 0) + data
-    got = sock.recv(len(want), socket.MSG_WAITALL)
-    if want != got:
-        raise RuntimeError(f"USB expected {want!r}, received {got!r}")
+    def read_exact(self, size):
+        data = bytearray()
+        while len(data) < size:
+            chunk = self.sock.recv(size - len(data))
+            if not chunk:
+                raise EOFError(f"short USB read: {len(data)}/{size} bytes")
+            data.extend(chunk)
+        return bytes(data)
+
+    def expect(self, kind, data=b"", endpoint=0):
+        header = self.read_exact(3)
+        reply, size = struct.unpack(">BH", header)
+        body = self.read_exact(size)
+        print("device", (header + body).hex(), file=self.trace, flush=True)
+        if reply != kind or body != bytes([endpoint]) + data:
+            raise RuntimeError(f"USB expected {kind:#x} ep{endpoint} {data!r}, got {reply:#x} {body!r}")
 
 
 def run(qemu, elf, tmp):
@@ -50,19 +67,20 @@ def run(qemu, elf, tmp):
         proc.stdin.flush()
         wait("SCIF RX=005a")
         wait("SCIF RX=0021")
-        with socket.socket(socket.AF_UNIX) as usb:
+        with socket.socket(socket.AF_UNIX) as usb, elf.with_suffix(".usb").open("w") as trace:
+            bridge = Bridge(usb, trace)
             usb.settimeout(3)
             usb.connect(str(link))
             wait("USB attach")
-            packet(usb, 1)
+            bridge.send(1)
             wait("USB state")
-            packet(usb, 2, struct.pack("<BBHHH", 0x80, 0, 0, 0, 2))
+            bridge.send(2, struct.pack("<BBHHH", 0x80, 0, 0, 0, 2))
             wait("USB setup=0080")
-            packet(usb, 4, struct.pack(">BH", 0, 64))
-            expect(usb, 0x81, b"\0\0")
-            expect(usb, 0x83)
-            packet(usb, 2, struct.pack("<BBHHH", 0x40, 0xfe, 0, 0, 0))
-            expect(usb, 0x82)
+            bridge.send(4, struct.pack(">BH", 0, 64))
+            bridge.expect(0x81, b"\0\0")
+            bridge.expect(0x83)
+            bridge.send(2, struct.pack("<BBHHH", 0x40, 0xfe, 0, 0, 0))
+            bridge.expect(0x82)
             wait("USB setup=fe40")
         wait("USB detach")
         wait("[alive]")

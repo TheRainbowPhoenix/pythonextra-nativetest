@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+exec docker run --rm --pull never --user "$(id -u):$(id -g)" \
+  -v "$PWD/build:/test/build" -v "$PWD/tools:/test/tools:ro" -w /test \
+  -e PYTHONPATH=/usr/share/exqlem/usb-tools \
+  "${EXQLEM_RUNTIME_IMAGE:?}" python3 -B "$@"

@@ -58,7 +58,7 @@ def boot(qemu, elf, expected, config):
         raise ValueError(f"{elf}: 7002 task descriptors differ")
     log = elf.with_suffix(".serial")
     log.write_bytes(b"")
-    cmd = [qemu, "-M", "classpad", "-kernel", str(elf), "-display", "none",
+    cmd = [qemu, "-M", "classpad,vram=0x0c000000", "-kernel", str(elf), "-display", "none",
            "-monitor", "stdio", "-serial", "file:" + str(log)]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
     actions = iter([
@@ -85,6 +85,13 @@ def boot(qemu, elf, expected, config):
                     time.sleep(0.01)
                     continue
             if trace.startswith(expected):
+                if expected != TEST:
+                    frame = elf.with_suffix(".ppm")
+                    frame.unlink(missing_ok=True)
+                    proc.communicate(f'screendump "{frame}"\nquit\n'.encode(), timeout=5)
+                    header, pixels = frame.read_bytes().split(b"255\n", 1)
+                    if header.split() != [b"P6", b"320", b"528"] or len(pixels) != 320 * 528 * 3:
+                        raise ValueError(f"{frame}: invalid ClassPad screen")
                 print(elf, trace, sep="\n")
                 return
             time.sleep(0.02)

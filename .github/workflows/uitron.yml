@@ -10,16 +10,23 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-sh4-linux-gnu binutils-sh4-linux-gnu libslirp0 libjpeg-turbo8 libgtk-3-0t64 libepoxy0 libpixman-1-0
-      - run: make -j2 uitron build/uitron-test.elf
-      - name: Fetch pinned ExQlem
+          sudo apt-get install -y gcc-sh4-linux-gnu binutils-sh4-linux-gnu
+      - run: make -j2 uitron build/uitron-test.elf build/uitron-services.elf uitron-stub
+      - uses: ./.github/actions/exqlem
+      - name: Boot, exercise keyboard and pen, and capture ClassPad screens
+        run: tools/exqlem-ci tools/test_uitron.py /usr/bin/qemu-system-sh4eb build/uitron{,-test,-services}.elf
+      - name: Check USB/IP host tools and exercise USB control transfers and IRQs
+        if: ${{ !cancelled() && env.EXQLEM_RUNTIME_IMAGE != '' }}
         run: |
-          curl -fsSL --retry 3 https://github.com/TheRainbowPhoenix/EXeXS_test/releases/download/Test/ExQlem-linux-x86_64.zip -o em.zip
-          echo '599c48a020fb7c26612f5536fe3dea4666e0259b8dc2426088563b34d4ccaf00  em.zip' | sha256sum -c -
-          mkdir em
-          unzip -p em.zip ExQlem-linux-x86_64.tar.gz | tar xz -C em
-      - run: make test-uitron QEMU=em/bin/qemu-system-sh4eb
-      - run: make test-uitron-irq test-fsi QEMU=em/bin/qemu-system-sh4eb
+          tools/exqlem-ci -c 'from usbhost import UsbHost, read_guest_descriptors; import usbip_bridge'
+          tools/exqlem-ci tools/test_uitron_irq.py /usr/bin/qemu-system-sh4eb build/uitron-stub.elf
+      - name: Test FSI against the same image's DSP core
+        if: ${{ !cancelled() && env.EXQLEM_RUNTIME_IMAGE != '' }}
+        run: |
+          id=$(docker create "$EXQLEM_RUNTIME_IMAGE" true)
+          trap 'docker rm "$id"' EXIT
+          docker cp "$id:/usr/bin/native_core.so" build/native_core.so
+          make test-fsi SPU_CORE=build/native_core.so
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -28,3 +35,6 @@ jobs:
             build/uitron*.elf
             build/uitron*.map
             build/uitron*.serial
+            build/uitron*.ppm
+            build/uitron*.usb
+            build/exqlem-image.txt

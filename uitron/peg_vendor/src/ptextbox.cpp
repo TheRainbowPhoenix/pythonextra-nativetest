@@ -102,7 +102,7 @@ SIGNED PegTextBox::Message(const PegMessage &Mesg)
             // just redraw myself
 
            #ifdef PEG_FULL_CLIPPING
-            if (abs(iCount) >= miVisible || !ViewportList())
+            if ((iCount < 0 ? -iCount : iCount) >= miVisible || !ViewportList())
             {
                 Draw();
                 break;
@@ -114,7 +114,7 @@ SIGNED PegTextBox::Message(const PegMessage &Mesg)
                 break;
             }
            #else
-            if (abs(iCount) >= miVisible)
+            if ((iCount < 0 ? -iCount : iCount) >= miVisible)
             {
                 Draw();
                 break;

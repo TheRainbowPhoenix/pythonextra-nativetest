@@ -66,3 +66,8 @@ void OpenCommunication(PegPresentationManager *presentation);
 
 void OpenProgramEditor(PegPresentationManager *presentation);
 bool HandleEditorHardwareKey(unsigned key, unsigned direction);
+
+void OpenTaskManager(PegPresentationManager *presentation);
+void OpenSpreadsheet(PegPresentationManager *presentation);
+void OpenKeyboardTest(PegPresentationManager *presentation);
+bool HandleAuxHardwareKey(unsigned key, unsigned direction);

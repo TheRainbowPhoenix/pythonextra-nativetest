@@ -63,6 +63,16 @@ class ComboList : public PegThing {
 
     SIGNED Message(const PegMessage &message) override {
         if (message.wType == PM_LBUTTONUP || message.wType == PM_LBUTTONDOWN) {
+            if (message.wType == PM_LBUTTONDOWN && mReal.Contains(message.Point)) {
+                SIGNED top = mReal.wTop + 1;
+                for (unsigned i = 0; i < count_; ++i, top += 26) {
+                    if (message.Point.y >= top && message.Point.y < top + 26) {
+                        selected_ = i;
+                        Repaint(*this);
+                        break;
+                    }
+                }
+            }
             if (message.wType == PM_LBUTTONUP) {
                 PegMessage result(owner_, ComboResult);
                 result.iData = -1;
@@ -216,10 +226,16 @@ void PegComboBox::Draw() {
     Rectangle(mReal, PegColor(0x8410, WHITE, CF_FILL), 1);
     SIGNED x = mReal.wRight - 24;
     bool open = Pressed() || popup_;
-    if (open) {
-        CPPEG::DrawSelectionPattern(*this,
-                                    {mReal.wLeft, mReal.wTop, SIGNED(x - 1), mReal.wBottom});
-    }
+    // The prompt and open button are separate stock objects. Opening the
+    // list presses the arrow, not the current-value prompt.
+    PegRect field = {mReal.wLeft, mReal.wTop, SIGNED(x - 1), mReal.wBottom};
+    Rectangle(field, PegColor(0x8410, WHITE, CF_FILL), 1);
+    Line(field.wLeft + 1, field.wTop + 1, field.wRight - 1, field.wTop + 1,
+         PegColor(0xdedb, 0, CF_NONE), 3);
+    Line(field.wLeft + 1, field.wTop + 1, field.wLeft + 1, field.wBottom - 1,
+         PegColor(0xe73c, 0, CF_NONE));
+    Line(field.wLeft + 1, field.wBottom - 1, field.wRight - 1, field.wBottom - 1,
+         PegColor(0xef7d, 0, CF_NONE));
     Bitmap({x, mReal.wTop}, &comboFace[open ? 1 : 0]);
     for (SIGNED i = 0; i < 5; ++i) {
         if (!open && Enabled()) {
@@ -234,7 +250,7 @@ void PegComboBox::Draw() {
     }
     CPPEG::DrawShadowText(*this, {SIGNED(mReal.wLeft + 5), SIGNED(mReal.wTop + 4)},
                           count_ ? items_[selected_] : u"", &StockFont3,
-                          open ? BLACK : (Enabled() ? 0x5acb : 0xbdf7), !open);
+                          Enabled() ? 0x5acb : 0xbdf7, Enabled());
     EndDraw();
 }
 

@@ -380,10 +380,10 @@ class CPSoftKeyboard : public PegWindow {
         AddStatus(PSF_NONCLIENT | PSF_ALWAYS_ON_TOP | PSF_VIEWPORT);
         const TCHAR *tabs[] = {u"abc", u"\ued67\ued68\ued69", u"Math", u"Symbol"};
         for (unsigned i = 0; i < 4; ++i) {
-            SIGNED x = mReal.wLeft + i * 78;
-            tabs_[i] =
-                new CPKeyboardTab({x, mReal.wTop, SIGNED(x + 76), SIGNED(mReal.wTop + 29)},
-                                  KeyAlphabet + 10 + i, tabs[i]);
+            SIGNED x = mReal.wLeft + 2 + i * 78;
+            tabs_[i] = new CPKeyboardTab({x, mReal.wTop, SIGNED(x + 76),
+                                           SIGNED(mReal.wTop + 29)},
+                                          KeyAlphabet + 10 + i, tabs[i]);
             Add(tabs_[i], FALSE);
         }
         for (unsigned i = 0; i < 42; ++i) {
@@ -399,7 +399,7 @@ class CPSoftKeyboard : public PegWindow {
         Add(prev_, FALSE);
         Add(next_, FALSE);
         SIGNED y = mReal.wBottom - 35;
-        Add(new CPKey({4, y, 65, SIGNED(y + 33)}, KeyLeft, u"<"), FALSE);
+        Add(new CPKey({4, y, 65, SIGNED(y + 33)}, KeyLeft, u"\u2190"), FALSE);
         Add(new CPKey({67, y, 116, SIGNED(y + 33)}, KeyBack, u"\ueea1"), FALSE);
         Add(new CPKey({117, y, 264, SIGNED(y + 33)}, KeySpace, u"Space"), FALSE);
         Add(new CPKey({265, y, 314, SIGNED(y + 33)}, KeyEnter, u"EXE"), FALSE);
@@ -967,6 +967,125 @@ class ProgramFrame : public CPMainFrame {
     }
 };
 
+constexpr WORD TestDone = FIRST_USER_MESSAGE + 47;
+class KeyboardTestDialog : public CPDialog {
+  public:
+    KeyboardTestDialog() : CPDialog({10, 0, 308, 258}, u"Text Input") {
+        Add(new PegPrompt({20, 52, 295, 80}, u"Enter text:"), FALSE);
+        field_ = new PegTextEditor({20, 86, 296, 150});
+        Add(field_, FALSE);
+        AddActions(u"OK");
+    }
+
+    PegTextEditor *Field() {
+        return field_;
+    }
+
+  protected:
+    void Complete(bool accepted) override {
+        PegMessage result(Parent(), TestDone);
+        result.iData = accepted;
+        MessageQueue()->Push(result);
+    }
+
+  private:
+    PegTextEditor *field_;
+};
+
+class KeyboardTestFrame : public CPMainFrame {
+  public:
+    explicit KeyboardTestFrame(const PegRect &r)
+        : CPMainFrame(r, nullptr, menus, u"Keyboard Test") {
+        SetColor(PCI_NORMAL, WHITE);
+        auto *module = new CPModuleWindow(mClient);
+        module->SetColor(PCI_NORMAL, WHITE);
+        result_ = new PegPrompt({14, 80, 305, 110}, u"");
+        module->Add(result_, FALSE);
+        module->Add(new PegTextButton({20, 120, 200, 154}, u"Text Input", CmdNew), FALSE);
+        AttachModule(module);
+        dialog_ = new KeyboardTestDialog;
+        dialog_->AddStatus(PSF_ALWAYS_ON_TOP | PSF_NONCLIENT | PSF_VIEWPORT);
+        Add(dialog_, FALSE);
+        keyboard_ = new CPSoftKeyboard({2, 285, 317, 495}, dialog_->Field());
+    }
+
+    bool Active() {
+        return Parent() && Parent()->First() == this;
+    }
+
+    bool Hardware(unsigned key, unsigned direction) {
+        if (key == 0xb3) {
+            if (direction == 1 && dialog_) {
+                Toggle();
+            }
+            return true;
+        }
+        if (dialog_ && direction != 3 && key >= 32 && key <= 126) {
+            return dialog_->Field()->Input(key);
+        }
+        return false;
+    }
+
+    SIGNED Message(const PegMessage &m) override {
+        if (m.wType == TestDone && dialog_) {
+            if (keyboard_->Parent()) {
+                Toggle();
+            }
+            if (m.iData) {
+                MCS::Copy(text_, dialog_->Field()->Value(), MCS::MaxText);
+                result_->SetText(text_);
+                trace("PEG keyboard dialog accepted\n");
+            }
+            Remove(dialog_, FALSE);
+            delete dialog_;
+            dialog_ = nullptr;
+            Redraw(*this);
+            return 0;
+        }
+        return CPMainFrame::Message(m);
+    }
+
+  protected:
+    bool OnCommand(WORD id) override {
+        if (id == CmdNew && !dialog_) {
+            dialog_ = new KeyboardTestDialog;
+            dialog_->AddStatus(PSF_ALWAYS_ON_TOP | PSF_NONCLIENT | PSF_VIEWPORT);
+            Add(dialog_, FALSE);
+            keyboard_->SetTarget(dialog_->Field());
+            Redraw(*this);
+            return true;
+        }
+        if (id == CmdKeyboard && dialog_) {
+            Toggle();
+            return true;
+        }
+        if (id == CmdClose) {
+            PegMessage close(this, PM_CLOSE);
+            MessageQueue()->Push(close);
+            return true;
+        }
+        return false;
+    }
+
+  private:
+    KeyboardTestDialog *dialog_;
+    CPSoftKeyboard *keyboard_;
+    PegPrompt *result_;
+    TCHAR text_[MCS::MaxText + 1]{};
+
+    void Toggle() {
+        if (keyboard_->Parent()) {
+            Remove(keyboard_, FALSE);
+            trace("PEG keyboard hidden\n");
+        } else {
+            keyboard_->SetTarget(dialog_->Field());
+            Add(keyboard_, FALSE);
+            trace("PEG keyboard shown\n");
+        }
+        Redraw(*this);
+    }
+};
+KeyboardTestFrame *testFrame = nullptr;
 ProgramFrame *frame = nullptr;
 } // namespace
 
@@ -982,4 +1101,18 @@ void OpenProgramEditor(PegPresentationManager *presentation) {
 
 bool HandleEditorHardwareKey(unsigned key, unsigned direction) {
     return frame && frame->Active() && frame->Hardware(key, direction);
+}
+
+void OpenKeyboardTest(PegPresentationManager *presentation) {
+    if (!testFrame) {
+        testFrame = new KeyboardTestFrame(presentation->mClient);
+    }
+    if (!testFrame->Parent()) {
+        presentation->Add(testFrame);
+    }
+    trace("PEG keyboard dialog open\n");
+}
+
+bool HandleAuxHardwareKey(unsigned key, unsigned direction) {
+    return testFrame && testFrame->Active() && testFrame->Hardware(key, direction);
 }

@@ -225,7 +225,10 @@ enum : WORD {
     CMD_RESET_EDITOR = 101,
     CMD_FULL_SCREEN = 102,
     CMD_COMMUNICATION = 103,
-    CMD_PROGRAM = 105
+    CMD_PROGRAM = 105,
+    CMD_TASK_MANAGER = 106,
+    CMD_SHEET = 107,
+    CMD_KEYBOARD_TEST = 108
 };
 
 static const PegMenuDescription task_menu_entries[] = {
@@ -233,6 +236,9 @@ static const PegMenuDescription task_menu_entries[] = {
     {u"Full / Restore", CMD_FULL_SCREEN, AF_ENABLED, nullptr},
     {u"Communication", CMD_COMMUNICATION, AF_ENABLED, nullptr},
     {u"Program Editor", CMD_PROGRAM, AF_ENABLED, nullptr},
+    {u"Task Manager", CMD_TASK_MANAGER, AF_ENABLED, nullptr},
+    {u"Spreadsheet", CMD_SHEET, AF_ENABLED, nullptr},
+    {u"Keyboard Test", CMD_KEYBOARD_TEST, AF_ENABLED, nullptr},
     {nullptr, 0, 0, nullptr},
 };
 static const PegMenuDescription task_menu[] = {
@@ -260,6 +266,15 @@ class DesktopFrame : public CPMainFrame {
             return true;
         case CMD_PROGRAM:
             OpenProgramEditor(Presentation());
+            return true;
+        case CMD_TASK_MANAGER:
+            OpenTaskManager(Presentation());
+            return true;
+        case CMD_SHEET:
+            OpenSpreadsheet(Presentation());
+            return true;
+        case CMD_KEYBOARD_TEST:
+            OpenKeyboardTest(Presentation());
             return true;
         case CMD_RESET_EDITOR:
             if (entry) {
@@ -370,7 +385,7 @@ extern "C" void peg_desktop_pen(unsigned x, unsigned y, int down) {
 }
 
 extern "C" void peg_desktop_key(unsigned key, unsigned direction) {
-    if (HandleEditorHardwareKey(key, direction)) {
+    if (HandleAuxHardwareKey(key, direction) || HandleEditorHardwareKey(key, direction)) {
         drain();
         return;
     }
@@ -389,4 +404,14 @@ extern "C" void peg_desktop_tick() {
 
 extern "C" int abs(int x) {
     return x < 0 ? -x : x;
+}
+
+extern "C" unsigned peg_heap_used() {
+    unsigned used = 0;
+    for (auto *b = heap; b; b = b->next) {
+        if (!b->free) {
+            used += b->bytes + sizeof(Block);
+        }
+    }
+    return used;
 }

@@ -70,7 +70,7 @@ def check_tables(data, symbols, rom):
             raise ValueError(f"invalid SYSMT pointer at {offset:#x}")
     # fw3070 +0x633b74. Keep absent pointers distinct from relocated ones.
     live_offsets = {0x38, 0x3c, 0x40, 0x44, 0x48, 0x64, 0x68, 0x6c, 0x70,
-                    0x74, 0x78, 0x7c, 0x94, 0x98, 0x9c, 0xa0, 0xa4, 0xb0, 0xbc, 0x118, 0x150}
+                    0x74, 0x78, 0x7c, 0x94, 0x98, 0x9c, 0xa0, 0xa4, 0xb0, 0xbc, 0x118, 0x150, 0x198, 0x19c, 0x1a0, 0x1a4, 0x1ac, 0x1b0, 0x1b4}
     absent = {0x24, 0x28, 0x30, 0x50, 0xac, 0xec, 0x114, 0x160, 0x16c, 0x170,
               0x174, 0x18c, 0x190, 0x1ac, 0x1b0, 0x1b4, 0x1b8, 0x1bc}
     absent.update(range(0x74, 0x9c, 4))
@@ -112,6 +112,17 @@ def check_tables(data, symbols, rom):
                 node, = words(node, 1)
             if len(seen) != p[6] or (seen and p[5] not in seen):
                 raise ValueError("pool free count")
+    if table[0x194//4] != 0x00200008 or table[0x1a8//4] != 0x500:
+        raise ValueError("DTQ/MTX capacity mismatch")
+    for off, attrs, stride, count in [(0x198, 0x1a0, 36, 32),
+                                       (0x1ac, 0x1b0, 24, 8)]:
+        for ident in range(1, count+1):
+            q = table[off//4] + ident*stride
+            first, last = words(q, 2)
+            if words(first, 2)[1] != q or words(last, 2)[0] != q:
+                raise ValueError("DTQ/MTX wait links")
+            if data[table[attrs//4]-base+ident] != 255:
+                raise ValueError("unexpected boot DTQ/MTX")
     if rom:
         reference = struct.unpack_from(">116I", rom, 0x633b74)
         if reference[0x9c // 4] - reference[0x48 // 4] != 32:

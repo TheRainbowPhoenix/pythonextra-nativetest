@@ -1,6 +1,6 @@
 #include "kernel.h"
 
-enum wait { NONE, SLEEP, DELAY, SEM, FLAG, MBX, POOL };
+enum wait { NONE, SLEEP, DELAY, SEM, FLAG, MBX, POOL, DTQS, DTQR, MTX };
 
 typedef struct {
     enum wait why;
@@ -8,6 +8,7 @@ typedef struct {
     int any, result;
     Message **mail;
     void **block_out;
+    uint32_t data, *data_out;
 } Wait;
 
 TCB tasks[NTASK + 1];
@@ -44,6 +45,14 @@ FixedCB fixed_pools[17];
 static uint8_t mbxattr[17], mbxstate[17], mpfattr[17];
 static uint8_t fixed_area[8192] __attribute__((aligned(8)));
 static const unsigned start[] = {0, 0, 16, 18, 34, 34, 50, 66};
+DataQueueCB data_queues[33];
+MutexCB mutexes[9];
+static uint8_t dtqattr[33], dtqstate[33], mtxattr[9];
+static Link held_mutexes[NTASK + 1];
+static uint32_t dtq_storage[0x500 / 4];
+static unsigned dtq_used;
+static void init_sync(void);
+static void release_owned(int id);
 static void init_pools(void);
 static Link *object_queue(enum wait why, unsigned id);
 static void remove_object_wait(int id);
@@ -215,6 +224,7 @@ void task_start(void) {
     t->entry();
     lock();
     disabled = 0;
+    release_owned(running);
     dequeue(t);
     t->state = UI_ROM_DORMANT;
     // Rebuild a queued activation on the interrupt stack after saving this one.
@@ -281,6 +291,7 @@ void kernel_init(void) {
     sysmt.stack_pool = 0x8ce80000;
     sysmt.stack_size = 0x100000;
     init_pools();
+    init_sync();
     sysmt.flag = (uintptr_t)flags;
     sysmt.sem = (uintptr_t)sem;
     sysmt.flagattr = (uintptr_t)flagattr;
@@ -542,6 +553,8 @@ static Link *object_queue(enum wait why, unsigned id) {
     case FLAG: return (Link *)&flags[id];
     case MBX: return &mailboxes[id].wait;
     case POOL: return &fixed_pools[id].wait;
+    case DTQS: case DTQR: return &data_queues[id].wait;
+    case MTX: return &mutexes[id].wait;
     default: return NULL;
     }
 }
@@ -559,7 +572,9 @@ static void add_object_wait(int id, enum wait why, unsigned obj) {
         mbxstate[obj] = 1;
     }
     Link *pos = q;
-    if (why == SEM && (semattr[obj] & 1)) {
+    if ((why == SEM && (semattr[obj] & 1)) ||
+        (why == DTQS && (dtqattr[obj] & 1)) ||
+        (why == MTX && (mtxattr[obj] & 1))) {
         for (Link *n = q->next; n != q; n = n->next) {
             if (((TCB *)n)->priority > t->priority) {
                 pos = n;
@@ -572,6 +587,11 @@ static void add_object_wait(int id, enum wait why, unsigned obj) {
     if (why == FLAG) flags[obj].status = 1;
     if (why == MBX) mailboxes[obj].status = 1;
     if (why == POOL) fixed_pools[obj].status = 1;
+    if (why == DTQS || why == DTQR) {
+        data_queues[obj].status = 1;
+        dtqstate[obj] |= why == DTQS ? 2 : 4;
+    }
+    if (why == MTX) mutexes[obj].status = 1;
 }
 
 static void remove_object_wait(int id) {
@@ -593,6 +613,11 @@ static void remove_object_wait(int id) {
         mailboxes[obj].status = mbxstate[obj] = 0;
     }
     if (why == POOL) fixed_pools[obj].status = 0;
+    if (why == DTQS || why == DTQR) {
+        data_queues[obj].status = 0;
+        dtqstate[obj] &= 1;
+    }
+    if (why == MTX) mutexes[obj].status = 0;
 }
 
 static int block(unsigned sr, enum wait why, int obj, int timeout) {
@@ -608,7 +633,8 @@ static int block(unsigned sr, enum wait why, int obj, int timeout) {
     TCB *t = &tasks[i];
     dequeue(t);
     static const unsigned reasons[] = {0,          UI_ROM_SLEEP, UI_ROM_DELAY, UI_ROM_SEM,
-                                       UI_ROM_FLG, UI_ROM_MBX, UI_ROM_MPF};
+                                       UI_ROM_FLG, UI_ROM_MBX, UI_ROM_MPF,
+                                       UI_ROM_SDTQ, UI_ROM_RDTQ, UI_ROM_MTX};
     t->state |= UI_ROM_WAIT | reasons[why];
     add_object_wait(i, why, obj);
     if (timeout > 0) {
@@ -1190,4 +1216,194 @@ int rsm_tsk(int id) {
 
 int frsm_tsk(int id) {
     return suspend_change(id, 2);
+}
+
+/* DTQ and mutex storage: all advertised table pointers refer to live state.
+ * Creation is bounded; there is no deletion or inheritance/ceiling policy yet. */
+static void init_sync(void) {
+    sysmt.max_dtq = 32;
+    sysmt.max_mutex = 8;
+    sysmt.dtq = (uintptr_t)data_queues;
+    sysmt.dtq2 = (uintptr_t)dtqstate;
+    sysmt.dtq_attr = (uintptr_t)dtqattr;
+    sysmt.dtq_pool = (uintptr_t)dtq_storage;
+    sysmt.dtq_size = sizeof(dtq_storage);
+    sysmt.mutex = (uintptr_t)mutexes;
+    sysmt.mutex_attr = (uintptr_t)mtxattr;
+    sysmt.task_mutex = (uintptr_t)held_mutexes;
+    for (unsigned i = 1; i <= 32; ++i) {
+        dtqattr[i] = 255;
+        data_queues[i].wait.next = data_queues[i].wait.prev = &data_queues[i].wait;
+    }
+    for (unsigned i = 1; i <= 8; ++i) {
+        mtxattr[i] = 255;
+        mutexes[i].wait.next = mutexes[i].wait.prev = &mutexes[i].wait;
+    }
+    for (unsigned i = 0; i <= NTASK; ++i)
+        held_mutexes[i].next = held_mutexes[i].prev = &held_mutexes[i];
+}
+
+int cre_dtq(int id, unsigned attr, unsigned capacity) {
+    if (non_task) return E_CTX;
+    if (id < 1 || id > 32) return E_ID;
+    if (attr > 1 || capacity > sizeof(dtq_storage)/sizeof(*dtq_storage)) return E_PAR;
+    unsigned sr = lock();
+    if (dtqattr[id] != 255) { unlock(sr); return E_OBJ; }
+    if (capacity > sizeof(dtq_storage)/sizeof(*dtq_storage) - dtq_used) {
+        unlock(sr); return -33; /* E_NOMEM */
+    }
+    DataQueueCB *q = &data_queues[id];
+    q->top = q->write = q->read = dtq_storage + dtq_used;
+    q->end = q->top + capacity;
+    q->capacity = capacity;
+    dtq_used += capacity;
+    dtqattr[id] = attr;
+    unlock(sr);
+    return E_OK;
+}
+
+static int dtq_valid(int id) {
+    if (id < 1 || id > 32) return E_ID;
+    return dtqattr[id] == 255 ? E_NOEXS : E_OK;
+}
+
+static void dtq_push(int id, uint32_t data) {
+    DataQueueCB *q = &data_queues[id];
+    *q->write++ = data;
+    if (q->write == q->end) q->write = q->top;
+    ++q->count;
+    dtqstate[id] |= 1;
+}
+
+static uint32_t dtq_pop(int id) {
+    DataQueueCB *q = &data_queues[id];
+    uint32_t value = *q->read++;
+    if (q->read == q->end) q->read = q->top;
+    if (!--q->count) dtqstate[id] &= ~1;
+    return value;
+}
+
+static int dtq_send(int id, uint32_t data) {
+    DataQueueCB *q = &data_queues[id];
+    if (dtqstate[id] & 4) {
+        int w = (TCB *)q->wait.next - tasks;
+        *waits[w].data_out = data;
+        ready(w, E_OK);
+        return E_OK;
+    }
+    if (q->count == q->capacity) return E_TMOUT;
+    dtq_push(id, data);
+    return E_OK;
+}
+
+int tsnd_dtq(int id, uint32_t data, int timeout) {
+    int e = dtq_valid(id);
+    if (e) return e;
+    if ((e = check_wait(timeout))) return e;
+    unsigned sr = lock();
+    if (!dtq_send(id, data)) { schedule(sr); return E_OK; }
+    waits[running].data = data;
+    return block(sr, DTQS, id, timeout);
+}
+
+int ipsnd_dtq(int id, uint32_t data) {
+    if (!non_task) return E_CTX;
+    int e = dtq_valid(id);
+    return e ? e : dtq_send(id, data);
+}
+
+int trcv_dtq(int id, uint32_t *data, int timeout) {
+    int e = dtq_valid(id);
+    if (e) return e;
+    if (!data) return E_PAR;
+    if ((e = check_wait(timeout))) return e;
+    unsigned sr = lock();
+    DataQueueCB *q = &data_queues[id];
+    if (q->count) {
+        *data = dtq_pop(id);
+        if (dtqstate[id] & 2) {
+            int w = (TCB *)q->wait.next - tasks;
+            dtq_push(id, waits[w].data);
+            ready(w, E_OK);
+        }
+        schedule(sr);
+        return E_OK;
+    }
+    if (dtqstate[id] & 2) {
+        int w = (TCB *)q->wait.next - tasks;
+        *data = waits[w].data;
+        ready(w, E_OK);
+        schedule(sr);
+        return E_OK;
+    }
+    waits[running].data_out = data;
+    return block(sr, DTQR, id, timeout);
+}
+
+int psnd_dtq(int id, uint32_t data) { return tsnd_dtq(id, data, 0); }
+int prcv_dtq(int id, uint32_t *data) { return trcv_dtq(id, data, 0); }
+
+int cre_mtx(int id, unsigned attr) {
+    if (non_task) return E_CTX;
+    if (id < 1 || id > 8) return E_ID;
+    if (attr > 1) return E_PAR;
+    unsigned sr = lock();
+    if (mtxattr[id] != 255) { unlock(sr); return E_OBJ; }
+    mtxattr[id] = attr;
+    unlock(sr);
+    return E_OK;
+}
+
+static void take_mutex(MutexCB *m, int id) {
+    m->owner = id;
+    insert_before(&held_mutexes[id], &m->held);
+}
+
+static void give_mutex(MutexCB *m) {
+    unlink_node(&m->held);
+    m->owner = 0;
+    if (m->wait.next != &m->wait) {
+        int w = (TCB *)m->wait.next - tasks;
+        take_mutex(m, w);
+        ready(w, E_OK);
+    }
+}
+
+static void release_owned(int id) {
+    Link *q = &held_mutexes[id];
+    while (q->next != q) {
+        MutexCB *m = (MutexCB *)((char *)q->next - offsetof(MutexCB, held));
+        give_mutex(m);
+    }
+}
+
+int tloc_mtx(int id, int timeout) {
+    if (id < 1 || id > 8) return E_ID;
+    if (mtxattr[id] == 255) return E_NOEXS;
+    int e = check_wait(timeout);
+    if (e) return e;
+    unsigned sr = lock();
+    MutexCB *m = &mutexes[id];
+    if (m->owner == running) { unlock(sr); return E_OBJ; }
+    if (!m->owner) {
+        take_mutex(m, running);
+        unlock(sr);
+        return E_OK;
+    }
+    return block(sr, MTX, id, timeout);
+}
+
+int loc_mtx(int id) { return tloc_mtx(id, TMO_FEVR); }
+int ploc_mtx(int id) { return tloc_mtx(id, TMO_POL); }
+
+int unl_mtx(int id) {
+    if (non_task) return E_CTX;
+    if (id < 1 || id > 8) return E_ID;
+    if (mtxattr[id] == 255) return E_NOEXS;
+    unsigned sr = lock();
+    MutexCB *m = &mutexes[id];
+    if (m->owner != running) { unlock(sr); return E_OBJ; }
+    give_mutex(m);
+    schedule(sr);
+    return E_OK;
 }

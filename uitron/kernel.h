@@ -80,6 +80,32 @@ _Static_assert(sizeof(MailboxCB) == 16 && offsetof(MailboxCB, status) == 12, "MB
 _Static_assert(sizeof(FixedCB) == 40 && offsetof(FixedCB, free_count) == 24, "MPFCB");
 extern MailboxCB mailboxes[17];
 extern FixedCB fixed_pools[17];
+typedef struct {
+    Link wait;
+    uint32_t *top, *end, *write, *read;
+    uint32_t count, capacity, status;
+} DataQueueCB;
+typedef struct {
+    Link wait;
+    uint16_t owner, ceiling;
+    Link held;
+    uint32_t status;
+} MutexCB;
+_Static_assert(sizeof(DataQueueCB) == 36 && offsetof(DataQueueCB, count) == 24, "DTQCB1");
+_Static_assert(sizeof(MutexCB) == 24 && offsetof(MutexCB, held) == 12, "MTXCB");
+extern DataQueueCB data_queues[33];
+extern MutexCB mutexes[9];
+int cre_dtq(int id, unsigned attr, unsigned capacity);
+int tsnd_dtq(int id, uint32_t data, int timeout);
+int trcv_dtq(int id, uint32_t *data, int timeout);
+int psnd_dtq(int id, uint32_t data);
+int prcv_dtq(int id, uint32_t *data);
+int ipsnd_dtq(int id, uint32_t data);
+int cre_mtx(int id, unsigned attr);
+int tloc_mtx(int id, int timeout);
+int loc_mtx(int id);
+int ploc_mtx(int id);
+int unl_mtx(int id);
 
 typedef struct {
     Link timeouts;
@@ -102,7 +128,10 @@ enum {
     UI_ROM_DELAY = 0x2000,
     UI_ROM_SEM = 0x4000,
     UI_ROM_FLG = 0x8000,
+    UI_ROM_SDTQ = 0x00010000,
+    UI_ROM_RDTQ = 0x00020000,
     UI_ROM_MBX = 0x00040000,
+    UI_ROM_MTX = 0x00080000,
     UI_ROM_MPF = 0x00400000,
     UI_ROM_TIMER = 0x08000000,
     UI_ROM_WAKE_MASK = 0xf,

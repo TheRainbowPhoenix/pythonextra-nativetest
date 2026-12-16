@@ -52,3 +52,5 @@ handling, touch calibration/LCD/storage and the Casio application layer remain o
 Do not flash the ELF to a device.
 
 Rush phase 1: mailbox and fixed-pool tables use live queues, including intrusive free links in unused fixed blocks. The dynamic task stack arena is at 0x8ce80000 (1 MiB); only fixed 2 KiB slots are allocated. Variable pools, message buffers, data queues and mutexes remain separate work. The queue status encoding and remaining absolute addresses require differential verification.
+
+Rush phase 2: DTQCB1/2, DTQATCB, 0x500-byte ring arena, MTXCB, MTXATCB and per-task held mutex queues are live. Dynamic create, timed/poll send/receive, zero-capacity rendezvous, interrupt polling send, timed/poll lock, ownership and unlock are implemented. Mutex FIFO/priority wait ordering only; inheritance, ceiling and deletion are not yet implemented. Boot creates no DTQs or mutexes because no static creation records have been established.

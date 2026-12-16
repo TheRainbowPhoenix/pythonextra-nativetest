@@ -1,4 +1,4 @@
-#include <gui/peg/cpdialog.hpp>
+#include <gui/peg/cpcontrols.hpp>
 #include <stddef.h>
 #include <stdint.h>
 extern "C" void panic();
@@ -220,11 +220,17 @@ static void refresh_tasks(bool force) {
     }
 }
 
-enum : WORD { CMD_REFRESH_TASKS = 100, CMD_RESET_EDITOR = 101, CMD_FULL_SCREEN = 102 };
+enum : WORD {
+    CMD_REFRESH_TASKS = 100,
+    CMD_RESET_EDITOR = 101,
+    CMD_FULL_SCREEN = 102,
+    CMD_COMMUNICATION = 103
+};
 
 static const PegMenuDescription task_menu_entries[] = {
     {u"Refresh", CMD_REFRESH_TASKS, AF_ENABLED, nullptr},
     {u"Full / Restore", CMD_FULL_SCREEN, AF_ENABLED, nullptr},
+    {u"Communication", CMD_COMMUNICATION, AF_ENABLED, nullptr},
     {nullptr, 0, 0, nullptr},
 };
 static const PegMenuDescription task_menu[] = {
@@ -246,6 +252,9 @@ class DesktopFrame : public CPMainFrame {
         case CMD_FULL_SCREEN:
             SetFullScreen(!IsFullScreen());
             trace(IsFullScreen() ? "PEG full screen\n" : "PEG restored screen\n");
+            return true;
+        case CMD_COMMUNICATION:
+            OpenCommunication(Presentation());
             return true;
         case CMD_RESET_EDITOR:
             if (entry) {

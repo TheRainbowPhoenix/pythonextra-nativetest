@@ -108,7 +108,11 @@ int os_serial_open(const uint8_t m[6]) {
     if(best==~0u) { unlock(sr);return NOT_READY; }
     uint32_t vbr;
     __asm__ volatile("stc vbr,%0":"=r"(vbr));
+    #ifdef PEG_SCIF
+    use_irq=0;
+#else
     use_irq=vbr==(uintptr_t)vectors;
+#endif
     rh=rn=th=tn=0;seven=m[3];
     SCR=0;FCR=6;
     SMR=cks|(m[2]?0x20:0)|(m[2]==1?0x10:0)|(m[3]?0x40:0)|(m[4]?8:0);
@@ -191,4 +195,8 @@ int os_serial_cleartx(void) {
     /* The real OS clears the software queue; already queued SCIF FIFO
      * bytes may still transmit. Close(true) resets the hardware FIFO. */
     uint32_t sr=lock();th=tn=0;pump();unlock(sr);return OK;
+}
+
+int os_serial_txidle(void) {
+    uint32_t sr=lock(); pump(); int idle=opened && !tn && (FSR&0x40); unlock(sr); return idle;
 }

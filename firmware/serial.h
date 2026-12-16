@@ -15,3 +15,5 @@ int os_serial_writeunbuffered(uint8_t x);
 uint16_t os_serial_polltx(void);
 int os_serial_cleartx(void);
 void os_serial_irq(void);
+
+int os_serial_txidle(void);

@@ -49,6 +49,10 @@ void PegPrompt::Draw() {
     EndDraw();
 }
 
+void PegPrompt::SetText(const TCHAR *text) {
+    text_ = text;
+}
+
 PegRadioButton::PegRadioButton(const PegRect &rect, const TCHAR *text, WORD id, bool selected)
     : PegTextButton(rect, text, id, AF_ENABLED | AF_TRANSPARENT), selected_(selected) {
     Type(TYPE_RADIOBUTTON);
@@ -137,6 +141,10 @@ PegVertList::PegVertList(const PegRect &rect) : PegWindow(rect, FF_THIN) {
     SetColor(PCI_NORMAL, WHITE);
     AddStatus(PSF_KEEPS_CHILD_FOCUS);
     RemoveStatus(PSF_MOVEABLE | PSF_SIZEABLE);
+}
+
+void PegVertList::DrawFrame(BOOL fill) {
+    Rectangle(mReal, PegColor(0x8410, WHITE, fill ? CF_FILL : CF_NONE), 1);
 }
 
 void PegVertList::AddChoices(const TCHAR *const *items, unsigned count, unsigned selected,

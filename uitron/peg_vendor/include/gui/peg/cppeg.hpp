@@ -159,6 +159,7 @@ class CPMainFrame : public PegDecoratedWindow {
     SIGNED Message(const PegMessage &message) override;
     static PegRect FullAppRectangle(const PegRect &screen);
     bool AttachModule(CPModuleWindow *module);
+    bool AttachToolBar(PegThing *toolbar);
     void SetFullScreen(bool enabled);
     bool IsFullScreen() const;
     void SetCloseButton(bool enabled);
@@ -172,6 +173,7 @@ class CPMainFrame : public PegDecoratedWindow {
     PegTitle *title_ = nullptr;
     PegMenuBar *menu_ = nullptr;
     PegStatusBar *status_ = nullptr;
+    PegThing *toolbar_ = nullptr;
     bool dialogChrome_ = false;
     bool fullScreen_ = false;
     PegRect restoreRect_;

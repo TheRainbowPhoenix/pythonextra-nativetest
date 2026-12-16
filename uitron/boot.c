@@ -4,6 +4,12 @@
 #define R32(a) (*(volatile uint32_t *)(a))
 
 void trace(const char *s) {
+#ifdef PEG_SCIF
+    extern int os_serial_isopen(void);
+    if (os_serial_isopen()) {
+        return;
+    }
+#endif
     while (*s) {
         R8(0xa441000c) = *s++;
     }

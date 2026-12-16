@@ -722,10 +722,12 @@ SIGNED CPModuleWindow::Message(const PegMessage &message) {
 
 CPMainFrame::CPMainFrame(const PegRect &rect, const TCHAR *title,
                          const PegMenuDescription *menu, const TCHAR *status, bool dialogChrome)
-    : PegDecoratedWindow(rect, FF_THICK), dialogChrome_(dialogChrome) {
+    : PegDecoratedWindow(rect, title ? FF_THICK : FF_NONE), dialogChrome_(dialogChrome) {
     Type(TypeId);
-    title_ = new PegTitle(rect, title);
-    Add(title_, FALSE);
+    if (title) {
+        title_ = new PegTitle(rect, title);
+        Add(title_, FALSE);
+    }
     if (menu) {
         PegRect bar = mClient;
         bar.wBottom = bar.wTop + CPPEG::MenuHeight - 1;
@@ -747,6 +749,10 @@ void CPMainFrame::SetCloseButton(bool enabled) {
 
 void CPMainFrame::InitClient() {
     PegDecoratedWindow::InitClient();
+    if (!title_ && menu_) {
+        mClient = FullAppRectangle(mReal);
+        return;
+    }
     if (title_) {
         mClient.wTop += CPPEG::TitleHeight;
     }
@@ -761,16 +767,24 @@ void CPMainFrame::InitClient() {
 void CPMainFrame::LayoutChrome() {
     PegDecoratedWindow::InitClient();
     PegRect inner = mClient;
-    PegRect titleRect = dialogChrome_ ? mReal : inner;
-    titleRect.wBottom = titleRect.wTop + CPPEG::TitleHeight - 1;
-    title_->Resize(titleRect);
+    if (title_) {
+        PegRect titleRect = dialogChrome_ ? mReal : inner;
+        titleRect.wBottom = titleRect.wTop + CPPEG::TitleHeight - 1;
+        title_->Resize(titleRect);
+    }
     if (menu_) {
-        SIGNED top = inner.wTop + CPPEG::TitleHeight;
-        menu_->Resize({inner.wLeft, top, inner.wRight, SIGNED(top + CPPEG::MenuHeight - 1)});
+        SIGNED top = inner.wTop + (title_ ? CPPEG::TitleHeight : 0);
+        SIGNED height = title_ ? CPPEG::MenuHeight : 28;
+        menu_->Resize({inner.wLeft, top, inner.wRight, SIGNED(top + height - 1)});
+    }
+    if (toolbar_) {
+        toolbar_->Resize({inner.wLeft, SIGNED(inner.wTop + 28), inner.wRight,
+                          SIGNED(inner.wTop + 64)});
     }
     if (status_) {
-        status_->Resize({inner.wLeft, SIGNED(inner.wBottom - CPPEG::StatusHeight + 1),
-                         inner.wRight, inner.wBottom});
+        SIGNED height = title_ ? CPPEG::StatusHeight : 28;
+        status_->Resize({inner.wLeft, SIGNED(inner.wBottom - height + 1), inner.wRight,
+                         inner.wBottom});
     }
     InitClient();
     if (module_) {
@@ -862,7 +876,20 @@ bool CPMainFrame::AttachModule(CPModuleWindow *module) {
     return true;
 }
 
+bool CPMainFrame::AttachToolBar(PegThing *toolbar) {
+    if (!toolbar || toolbar_ || toolbar->Parent() || title_) {
+        return false;
+    }
+    toolbar_ = toolbar;
+    Add(toolbar_, FALSE);
+    LayoutChrome();
+    return true;
+}
+
 PegThing *CPMainFrame::Remove(PegThing *who, BOOL draw) {
+    if (who == toolbar_) {
+        toolbar_ = nullptr;
+    }
     if (who == module_) {
         module_ = nullptr;
     }

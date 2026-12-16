@@ -5,6 +5,7 @@ class PegPrompt : public PegThing {
   public:
     PegPrompt(const PegRect &rect, const TCHAR *text, WORD id = 0);
     void Draw() override;
+    void SetText(const TCHAR *text);
 
   private:
     const TCHAR *text_;
@@ -40,6 +41,7 @@ class PegVertList : public PegWindow {
     explicit PegVertList(const PegRect &rect);
     void AddChoices(const TCHAR *const *items, unsigned count, unsigned selected, WORD firstId);
     WORD SelectedId();
+    void DrawFrame(BOOL fill = TRUE) override;
 };
 
 // Completion is queued to the owner, so the dialog is not deleted in a callback.

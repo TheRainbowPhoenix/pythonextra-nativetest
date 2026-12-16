@@ -1,3 +1,5 @@
+#include "peg.h"
+
 // The sole populated initialization list at 0x806338fc calls 0x8002a22c.
 static void rtc_init(void) {
     R16(0xa4080028) = (R16(0xa4080028) & 0xfff) | 0xd000;
@@ -154,19 +156,24 @@ static void ini_tsk_02(void) {
     }
 }
 
-// End of the recovered route. Serial is the current menu event sink.
+// The recovered PVOS route now feeds the diagnostic presentation manager.
 static void menu_entry(void) {
+    peg_desktop_init();
     trace("MMENU mailbox 5\n");
     for (;;) {
         Message *m = receive(5);
         CHECK(m->destination == 5);
         if (m->type == 5 && m->source == -1 && m->pool == 6) {
+            peg_desktop_tick();
             trace("8 cyclic\n");
         }
         if (m->type == 0x10 && m->source == 3) {
+            peg_desktop_pen(m->payload[3] >> 16, m->payload[3] & 0xffff,
+                            m->payload[0] == 0x10001);
             trace(m->payload[0] == 0x10001 ? "8 pen down\n" : "8 pen up\n");
         }
         if (m->type == 0x10 && m->source == 4) {
+            peg_desktop_key(m->payload[1] >> 16, m->payload[0] & 0xffff);
             const char *action = m->payload[0] == 0x20001   ? "down"
                                  : m->payload[0] == 0x20002 ? "repeat"
                                                             : "up";

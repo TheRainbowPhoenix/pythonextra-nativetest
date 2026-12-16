@@ -13,11 +13,21 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-sh4-linux-gnu binutils-sh4-linux-gnu
+          sudo apt-get install -y gcc-sh4-linux-gnu binutils-sh4-linux-gnu clang-format-18
+      - name: Format PEG sources
+        run: |
+          clang-format-18 -i uitron/peg.c uitron/peg.h uitron/pvos.inc
+          for f in uitron/peg.c uitron/peg.h uitron/pvos.inc; do
+            echo "FORMAT_BEGIN $f"
+            base64 -w 0 "$f"; echo
+            echo FORMAT_END
+          done
       - run: make -j2 uitron build/uitron-test.elf build/uitron-services.elf uitron-stub
       - uses: ./.github/actions/exqlem
       - name: Boot, exercise keyboard and pen, and capture ClassPad screens
         run: tools/exqlem-ci tools/test_uitron.py /usr/bin/qemu-system-sh4eb build/uitron{,-test,-services}.elf
+      - name: Exercise PEG windows on the LCD controller and RGB565 scanout
+        run: tools/exqlem-ci tools/test_peg.py /usr/bin/qemu-system-sh4eb build/uitron.elf
       - name: Check USB/IP host tools and exercise USB control transfers and IRQs
         if: ${{ !cancelled() && env.EXQLEM_RUNTIME_IMAGE != '' }}
         run: |
@@ -39,9 +49,11 @@ jobs:
             build/uitron*.map
             build/uitron*.serial
             build/uitron*.ppm
+            build/peg/
             build/uitron*.bss
             build/uitron*.usb
             build/exqlem-image.txt
+            build/peg/
   hollyhock:
     name: HollyHock 3 GCC SH4A boot
     runs-on: ubuntu-24.04
@@ -62,7 +74,9 @@ jobs:
           '
       - uses: ./.github/actions/exqlem
       - name: Replay on ExQlem
-        run: tools/exqlem-ci tools/test_uitron.py /usr/bin/qemu-system-sh4eb build/uitron{,-test,-services}.elf
+        run: |
+          tools/exqlem-ci tools/test_uitron.py /usr/bin/qemu-system-sh4eb build/uitron{,-test,-services}.elf
+          tools/exqlem-ci tools/test_peg.py /usr/bin/qemu-system-sh4eb build/uitron.elf
       - uses: actions/upload-artifact@v4
         if: always()
         with:

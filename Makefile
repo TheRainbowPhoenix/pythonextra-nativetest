@@ -24,12 +24,13 @@ clean:
 
 .PHONY: uitron test-uitron
 uitron: build/uitron.elf
-build/uitron.elf build/uitron-test.elf build/uitron-services.elf: uitron/start.S uitron/kernel.c uitron/boot.c uitron/kernel.h uitron/selftest.inc uitron/pvos.inc firmware/link.ld
+build/uitron.elf build/uitron-test.elf build/uitron-services.elf: uitron/start.S uitron/kernel.c uitron/boot.c uitron/kernel.h uitron/selftest.inc uitron/pvos.inc uitron/peg.c uitron/peg.h firmware/link.ld
 	mkdir -p build
 	$(CC) $(CFLAGS) -Werror -c uitron/start.S -o $@-start.o
 	$(CC) $(CFLAGS) -Werror -c uitron/kernel.c -o $@-kernel.o
 	$(CC) $(CFLAGS) -Werror $(if $(findstring -test,$@),-DSELFTEST) $(if $(findstring -services,$@),-DSERVICE_TEST) -c uitron/boot.c -o $@-boot.o
-	$(LD) -EB -T firmware/link.ld -Map $@.map -o $@ $@-start.o $@-kernel.o $@-boot.o
+	$(CC) $(CFLAGS) -Werror -c uitron/peg.c -o $@-peg.o
+	$(LD) -EB -T firmware/link.ld -Map $@.map -o $@ $@-start.o $@-kernel.o $@-boot.o $@-peg.o
 test-uitron: build/uitron.elf build/uitron-test.elf build/uitron-services.elf
 	python3 tools/test_uitron.py "$(QEMU)" $^
 

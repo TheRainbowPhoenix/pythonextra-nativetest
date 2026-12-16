@@ -172,7 +172,6 @@ static void run_manager(void) {
     CHECK(rel_mpf(16, a) == E_OK && del_mpf(16) == E_OK);
     CHECK(cre_mpf(16, 0, 2, 32) == E_OK && tget_mpf(16, &b, 0) == E_OK && b == a);
     CHECK(rel_mpf(16, b) == E_OK && del_mpf(16) == E_OK);
-    check_handoff();
     check_hios();
     CHECK(act_tsk(2) == 0 && can_act(2) == 1);
     CHECK(dis_dsp() == 0 && tslp_tsk(1) == E_CTX && ena_dsp() == 0);
@@ -197,6 +196,7 @@ static void run_manager(void) {
     trace("ISR semaphore, wake and forced release OK\n");
     check_delta();
     check_timer();
+    check_handoff();
     trace("PASS 7002\n");
     for (;;) {
         CHECK(tslp_tsk(-1) == 0);

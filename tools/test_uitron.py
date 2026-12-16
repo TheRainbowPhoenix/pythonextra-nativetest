@@ -141,6 +141,7 @@ def check_tables(data, symbols, rom):
     for off in (0x34, 0x54, 0x58, 0xa8, *range(0xc4, 0xec, 4),
                 *range(0x128, 0x14c, 4), 0x154, 0x158, 0x164, 0x168, 0x178, 0x17c, 0x184):
         nonzero[off] = 0xffffffff
+    nonzero.pop(0x130)  # physical block count is zero, not a sentinel
     reference = struct.unpack_from(">116I", rom, 0x633b74) if rom else None
     for i, live in enumerate(table):
         off = 4*i

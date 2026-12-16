@@ -2,7 +2,7 @@
 #include <gui/peg/cpdialog.hpp>
 
 namespace CPPEG {
-enum class ToolIcon { Transmit, Receive, Common };
+enum class ToolIcon { Transmit, Receive, Common, Edit, New, Open, Run, Output, Main, Close, Save, Cut, Copy, Paste };
 }
 
 class PegBitmapButton : public PegButton {
@@ -25,6 +25,8 @@ class PegToolBar : public PegThing {
 
   private:
     void LayoutButtons();
+    unsigned page_ = 0;
+    unsigned count_ = 0;
 };
 
 class PegComboBox : public PegButton {
@@ -35,6 +37,7 @@ class PegComboBox : public PegButton {
     SIGNED Message(const PegMessage &message) override;
     unsigned SelectedIndex() const;
     void Select(unsigned index);
+    void SetItems(const TCHAR *const *items, unsigned count, unsigned selected = 0);
 
   private:
     const TCHAR *const *items_;

@@ -4,6 +4,7 @@ extern PegFont StockFont3;
 
 namespace {
 #include "cppeg_toolbar.inc"
+#include "cppeg_program_icons.inc"
 constexpr WORD ComboResult = FIRST_USER_MESSAGE + 40;
 PegBitmap toolbarFace[] = {
     {BMF_HAS_TRANS, 16, 41, 36, 0x410, reinterpret_cast<UCHAR *>(toolbarNormal)},
@@ -99,9 +100,10 @@ PegBitmapButton::PegBitmapButton(const PegRect &rect, WORD id, CPPEG::ToolIcon i
 void PegBitmapButton::Draw() {
     BeginDraw();
     Bitmap({mReal.wLeft, mReal.wTop}, &toolbarFace[Pressed() ? 1 : 0]);
-    const UCHAR *bits = icon_ == CPPEG::ToolIcon::Transmit  ? transmitIcon
-                        : icon_ == CPPEG::ToolIcon::Receive ? receiveIcon
-                                                            : screenIcon;
+    const UCHAR *const icons[] = {transmitIcon, receiveIcon, screenIcon, iconEdit, iconNew,
+                                  iconOpen, iconRun, iconOutput, iconMain, iconClose, iconSave,
+                                  iconCut, iconCopy, iconPaste};
+    const UCHAR *bits = icons[static_cast<unsigned>(icon_)];
     SIGNED x = mReal.wLeft + (mReal.Width() - 29) / 2;
     SIGNED y = mReal.wTop + (mReal.Height() - 24) / 2 - 1;
     if (Enabled() && !Pressed()) {
@@ -119,12 +121,17 @@ PegToolBar::PegToolBar(const PegRect &rect) : PegThing(rect, 0, FF_NONE) {
 
 void PegToolBar::AddButton(WORD id, CPPEG::ToolIcon icon, bool enabled) {
     AddToEnd(new PegBitmapButton(mReal, id, icon, enabled ? AF_ENABLED : 0), FALSE);
+    ++count_;
     LayoutButtons();
 }
 
 void PegToolBar::LayoutButtons() {
-    SIGNED x = mReal.wLeft;
-    for (PegThing *child = First(); child; child = child->Next(), x += 41) {
+    unsigned index = 0;
+    for (PegThing *child = First(); child; child = child->Next(), ++index) {
+        SIGNED x = mReal.wRight + 10;
+        if (index >= page_ * 7 && index < page_ * 7 + 7) {
+            x = mReal.wLeft + (index - page_ * 7) * 41;
+        }
         child->Resize({x, mReal.wTop, SIGNED(x + 41), mReal.wBottom});
     }
 }
@@ -154,11 +161,20 @@ void PegToolBar::Draw() {
                                0x80, 0x7e, 0,    0x78, 0,    0x60, 0,    0,    0};
     SIGNED x = mReal.wRight - 23;
     Bitmap({x, mReal.wTop}, &toolbarFace[0]);
-    DrawMask(*this, arrow, x + 8, mReal.wTop + 13, 0xe71c, 9, 9, 2);
+    DrawMask(*this, arrow, x + 8, mReal.wTop + 13, count_ > 7 ? 0x5acb : 0xe71c, 9, 9, 2);
     EndDraw();
 }
 
 SIGNED PegToolBar::Message(const PegMessage &message) {
+    if (message.wType == PM_LBUTTONUP && count_ > 7 && message.Point.x >= mReal.wRight - 23) {
+        ++page_;
+        if (page_ * 7 >= count_) {
+            page_ = 0;
+        }
+        LayoutButtons();
+        Repaint(*this);
+        return 0;
+    }
     if (Parent() && message.pSource && message.pSource->Parent() == this &&
         message.wType == SIGNAL(message.iData, PSF_CLICKED)) {
         PegMessage forwarded(Parent(), message.wType);
@@ -187,6 +203,14 @@ void PegComboBox::Select(unsigned index) {
     }
 }
 
+void PegComboBox::SetItems(const TCHAR *const *items, unsigned count, unsigned selected) {
+    CloseList();
+    items_ = items;
+    count_ = count;
+    selected_ = selected < count ? selected : 0;
+    Repaint(*this);
+}
+
 void PegComboBox::Draw() {
     BeginDraw();
     Rectangle(mReal, PegColor(0x8410, WHITE, CF_FILL), 1);
@@ -209,13 +233,13 @@ void PegComboBox::Draw() {
              PegColor(ink, 0, CF_NONE));
     }
     CPPEG::DrawShadowText(*this, {SIGNED(mReal.wLeft + 5), SIGNED(mReal.wTop + 4)},
-                          items_[selected_], &StockFont3,
+                          count_ ? items_[selected_] : u"", &StockFont3,
                           open ? BLACK : (Enabled() ? 0x5acb : 0xbdf7), !open);
     EndDraw();
 }
 
 void PegComboBox::OpenList() {
-    if (!Parent() || popup_) {
+    if (!Parent() || popup_ || !count_) {
         return;
     }
     SIGNED top = mReal.wBottom + 1;

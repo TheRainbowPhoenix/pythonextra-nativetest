@@ -75,6 +75,8 @@ def test(qemu, elf, out, direct=False):
                     wait_log("PEG C++ ready")
                     wait_log("MMENU mailbox 5")
                     wait_log("PEG task snapshot ready")
+                    wait_log("6 standby")
+                    wait_log("PEG tasks changed")
                 except RuntimeError:
                     call("stop")
                     print(call("human-monitor-command", {"command-line": "info registers"}))
@@ -120,6 +122,16 @@ def test(qemu, elf, out, direct=False):
                 colors = list(zip(sample[::3], sample[1::3], sample[2::3]))
                 assert colors.count((0,190,0)) > 500, "original polygon fill missing"
                 assert colors.count((0,0,0)) > 500, "original circle fill missing"
+                pen(208,490,True)
+                wait_log("8 pen down",5)
+                pen(208,490,False)
+                wait_log("8 pen up",4)
+                wait_log("PEG timer red")
+                red = screenshot("05-timer-red")
+                assert region(red,100,220,1,1) == bytes((189,0,0)), "timer did not paint red"
+                wait_log("PEG timer green")
+                green = screenshot("06-timer-green")
+                assert region(green,100,220,1,1) == bytes((0,190,0)), "timer did not paint green"
                 call("quit")
         finally:
             if proc.poll() is None:

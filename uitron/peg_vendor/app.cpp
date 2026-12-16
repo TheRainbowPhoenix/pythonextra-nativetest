@@ -144,6 +144,7 @@ static PegWindow *taskwin;
 static TCHAR task_text[2][128];
 extern "C" void peg_task_snapshot(uint32_t *, uint32_t *);
 extern PegWindow *CreateGraphicsDemo(const PegRect &);
+extern PegWindow *CreateTimerDemo(const PegRect &);
 extern PegBitmap gbWinIconBitmap;
 static PegWindow *fontwin;
 
@@ -256,6 +257,7 @@ static void refresh_tasks(bool force) {
         *out = 0;
     }
     if (task_left) {
+        trace("PEG tasks changed\n");
         task_left->DataSet(task_text[0]);
         task_right->DataSet(task_text[1]);
         if (taskwin->StatusIs(PSF_VISIBLE)) {
@@ -266,7 +268,8 @@ static void refresh_tasks(bool force) {
 }
 
 static TCHAR samples[] = u"Hello world!\nABCDEFGHIJKLMNOPQRSTUVWXYZ\n0123456789 +-*/=";
-static TCHAR graphics_label[] = u"Graphics demo";
+static TCHAR graphics_label[] = u"Graphics";
+static TCHAR timer_label[] = u"Timer";
 
 extern "C" void peg_desktop_init() {
     trace("PEG C++ init\n");
@@ -307,10 +310,16 @@ extern "C" void peg_desktop_init() {
     auto *icon = new PegIcon(demo, &gbWinIconBitmap, 7);
     icon->Resize({40, 478, 71, 506});
     pm->Add(icon, FALSE);
-    auto *label = new PegString({80, 478, 225, 506}, graphics_label, 8, FF_RAISED);
+    auto *label = new PegString({80, 478, 178, 506}, graphics_label, 8, FF_RAISED);
     label->RemoveStatus(PSF_ACCEPTS_FOCUS);
     label->RemoveStatus(PSF_SELECTABLE);
     pm->Add(label, FALSE);
+    auto *timer = new PegIcon(CreateTimerDemo({70, 190, 250, 350}), &gbWinIconBitmap, 9);
+    timer->Resize({194, 478, 225, 506});
+    pm->Add(timer, FALSE);
+    auto *timer_text = new PegString({234, 478, 307, 506}, timer_label, 10, FF_RAISED);
+    timer_text->RemoveStatus(PSF_ACCEPTS_FOCUS | PSF_SELECTABLE);
+    pm->Add(timer_text, FALSE);
     pm->Invalidate(full);
     pm->Draw();
     drain();

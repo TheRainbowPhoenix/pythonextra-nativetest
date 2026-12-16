@@ -1,0 +1,102 @@
+# ID | citron | rush | micro-C source | µITRON4 section | observation
+flag_create 0 - M21 - Create named flag
+flag_empty 21 -50 M24 4.4.2 Poll unset bit
+flag_zero 26 -17 M24 4.4.2 Reject empty wait mask
+flag_set 0 0 M23 4.4.2 Set bits 0 and 2
+flag_any 0 0 M24 4.4.2 OR wait on bit 0
+flag_pattern 5 5 M24 4.4.2 Return entire pattern
+flag_clear 21 -50 M24 4.4.2 Clear all bits on success
+flag_partial 21 -50 M24 4.4.2 AND wait needs every bit
+flag_all 0 0 M24 4.4.2 AND wait with complete mask
+flag_timeout 21 -50 M24 4.4.2 Finite flag wait expires
+box_create 0 0 M26 4.4.4 Create FIFO pointer mailbox
+copy_create 0 0 X-CRE_MBX 4.5.2 Create copying queue
+box_empty 21 -50 M29 4.4.4 Empty receive poll
+box_send 0 0 M28 4.4.4 Send first pointer
+box_next 0 0 M28 4.4.4 Send second pointer
+box_fifo 1 1 M29 4.4.4 First pointer arrives first
+box_identity 1 1 M29 4.4.4 Second pointer retains identity
+box_drained 21 -50 M29 4.4.4 No duplicate delivery
+box_timeout 21 -50 M29 4.4.4 Finite mailbox wait expires
+copy_empty 21 -50 X-REM_MSG 4.5.2 Empty buffer poll
+copy_oversize 14 -17 X-SND_MSG 4.5.2 Reject nine bytes when limit is eight
+copy_send 0 0 X-SND_MSG 4.5.2 Send three bytes
+copy_next 0 0 X-SND_MSG 4.5.2 Send four bytes
+copy_full 8 -50 P-capacity 4.5.2 Full buffer rejects another send
+copy_read 0 3 X-REM_MSG 4.5.2 Receive first message
+copy_isolation 1 1 X-REM_MSG 4.5.2 Sender mutation does not change bytes
+copy_wrap 0 0 X-SND_MSG 4.5.2 Refill freed space
+copy_read2 0 4 X-REM_MSG 4.5.2 Receive second message
+copy_fifo 1 1 X-REM_MSG 4.5.2 Preserve order after wrap
+copy_read3 0 1 X-REM_MSG 4.5.2 Receive third message
+copy_tail 1 1 X-REM_MSG 4.5.2 Recover wrapped byte
+copy_drained 21 -50 X-REM_MSG 4.5.2 Queue is empty after three reads
+pool_create 0 0 M38 4.6.2 Create 512-byte pool
+pool_first 0 0 M42 4.6.2 Allocate 200 bytes
+pool_next 0 0 M42 4.6.2 Allocate another 200 bytes
+pool_distinct 1 1 M42 4.6.2 Live addresses differ
+pool_full 2 -50 M42 4.6.2 Reject allocation beyond capacity
+pool_free 0 0 M43 4.6.2 Release first block
+pool_free2 0 0 M43 4.6.2 Release second block
+pool_merge 0 0 P-reuse P-reuse Reallocate 450 bytes after freeing both
+pool_release 0 0 M43 4.6.2 Release large block
+sem_acquire - 0 - 4.4.1 Consume semaphore token
+sem_empty - -50 - 4.4.1 Poll with no token
+sem_signal - 0 - 4.4.1 Restore token
+sem_overflow - -43 - 4.4.1 Reject count overflow
+queue_create - 0 - 4.4.3 Create two-word queue
+queue_write - 1 - 4.4.3 Enqueue two words
+queue_full - -50 - 4.4.3 Reject third word
+queue_fifo - 1 - 4.4.3 Recover both in FIFO order
+queue_empty - -50 - 4.4.3 Poll drained queue
+mutex_create - 0 - 4.5.1 Create mutex
+mutex_lock - 0 - 4.5.1 Claim mutex
+mutex_recursive - -41 - 4.5.1 Reject recursive claim
+mutex_release - 0 - 4.5.1 Release owned mutex
+mutex_unowned - -41 - 4.5.1 Reject second unlock
+name_lookup 1 - M30 - Resolve mailbox by name
+name_duplicate 28 - M26 - Reject duplicate name
+box_status 1 - X-REF_MBX - Inspect mode and occupancy
+box_wrong_mode 66 - X-REM_MSG - Reject copy read on locate box
+pool_status 1 - M41 - Largest and total free sizes restored
+flag_replace 0 - M23 - Replace bits
+flag_xor 1 - M23 - XOR returns previous bits
+flag_keep 1 - M24 - Nonreset wait preserves pattern
+flag_reuse 1 - M24 - Subsequent wait observes retained bits
+task_create 0 0 M1 4.1 Create higher-ranked worker
+task_start 0 0 M2 4.1 Activate worker
+task_priority 1 1 P-dispatch 3.2.2 Worker blocks before activation returns
+task_cancel 0 0 M7 4.2 Force release mailbox waiter
+task_resume 2 2 P-dispatch 3.2.2 Worker enters timed wait before caller resumes
+task_reason 50 -49 M7 4.2 Report forced release
+task_preempt 3 3 P-dispatch 3.2.2 Timed worker interrupts busy loop
+task_timeout 21 -50 M29 4.4.4 Worker sees timeout
+task_clock 1 1 P-ticks P-ticks At least six logical ticks elapsed
+task_deliver 0 0 M28 4.4.4 Send to blocked worker
+task_finish 4 4 P-dispatch 3.2.2 Worker completes before sender resumes
+task_payload 1 1 M29 4.4.4 Direct handoff retains address
+box_pending 0 0 M28 4.4.4 Leave one pointer queued
+box_delete 6 0 M27 4.4.4 Pending delete requires drain on cITRON only
+box_drain 1 - M27 - Drain then delete successfully
+flag_after_miss 21 0 P-reset 4.4.2 Poll bit after unsatisfied AND (6809 resets, TA_CLR retains)
+flag_bad_time 12 -17 M24 4.4.2 Reject time limit below minus one
+box_bad_time 12 -17 M29 4.4.4 Reject time limit below minus one
+ctx_lock - 0 - 4.9 Disable dispatch
+ctx_wait - -25 - 4.2 Reject blocking while dispatch disabled
+ctx_unlock - 0 - 4.9 Enable dispatch
+wake_queue - 0 - 4.2 Queue wake while running
+wake_take - 0 - 4.2 Consume queued wake
+wake_empty - -50 - 4.2 No second wake remains
+flag_lookup 1 - M25 - Resolve flag by name
+pool_lookup 1 - M40 - Resolve pool by name
+pool_size 1 - M44 - One byte occupies one 256-byte allocation unit
+pool_return 0 - M43 - Return minimum block
+pool_delete 0 - M39 - Delete drained pool
+pool_absent 23 - M40 - Name disappears after pool deletion
+flag_delete 0 - M22 - Delete flag
+flag_absent 23 - M25 - Name disappears after flag deletion
+task_lookup 1 - M15 - Look up worker by name
+task_delete 0 - M10 - Delete dormant worker
+task_delay 0 - M11 - Delay calling task with no runnable peer
+task_elapsed 1 - M36 - Delay spans at least three ticks
+clock_set 1 - M37 - Read back adjusted time within twenty ticks

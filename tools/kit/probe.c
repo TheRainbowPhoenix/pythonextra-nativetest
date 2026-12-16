@@ -125,6 +125,7 @@ static void suite(void) {
 #ifndef RUSH
   OBS(flag_create, CRE_EVF(10, &flag));
 #endif
+  OBS(flag_bad_time, WAIT(1, ANY, -2));
   OBS(flag_empty, WAIT(1, ANY, 0));
   OBS(flag_zero, WAIT(0, ANY, 0));
   OBS(flag_set, SET(5));
@@ -133,6 +134,7 @@ static void suite(void) {
   OBS(flag_clear, WAIT(4, ANY, 0));
   SET(1);
   OBS(flag_partial, WAIT(3, ALL, 0));
+  OBS(flag_after_miss, WAIT(1, ANY, 0));
   SET(3);
   OBS(flag_all, WAIT(3, ALL, 0));
   OBS(flag_timeout, WAIT(8, ANY, DELAY));
@@ -143,6 +145,7 @@ static void suite(void) {
   OBS(box_create, CRE_MBX(11, 4, 2, LOCATE, &box));
   OBS(copy_create, CRE_MBX(12, 8, 2, MOVE, &copybox));
 #endif
+  OBS(box_bad_time, TAKE(-2));
   OBS(box_empty, TAKE(0));
   OBS(box_send, POST(&first));
   OBS(box_next, POST(&second));
@@ -180,6 +183,12 @@ static void suite(void) {
   OBS(pool_merge, ALLOC(2, 450));
   OBS(pool_release, RELEASE(2));
 #ifdef RUSH
+  OBS(ctx_lock, dis_dsp());
+  OBS(ctx_wait, tslp_tsk(1));
+  OBS(ctx_unlock, ena_dsp());
+  OBS(wake_queue, wup_tsk(1));
+  OBS(wake_take, tslp_tsk(0));
+  OBS(wake_empty, tslp_tsk(0));
   OBS(sem_acquire, twai_sem(2, 0));
   OBS(sem_empty, twai_sem(2, 0));
   OBS(sem_signal, sig_sem(2));
@@ -200,6 +209,13 @@ static void suite(void) {
   OBS(task_create, cre_tsk(child, 1, waiter));
 #else
   int id, count, mode, largest, total;
+  OBS(flag_lookup, GET_EID(10, &id) == 0 && id == flag);
+  OBS(pool_lookup, GET_MID(13, &id) == 0 && id == pool);
+  OBS(pool_size, ALC_MEM(1, pool, 0, &block[0], &ptr[0]) == 0 &&
+                     GET_MBS(block[0], ptr[0], &size) == 0 && size == 256);
+  OBS(pool_return, RELEASE(0));
+  OBS(pool_delete, DEL_MPL(pool));
+  OBS(pool_absent, GET_MID(13, &id));
   OBS(name_lookup, GET_BID(11, &id) == 0 && id == box);
   OBS(name_duplicate, CRE_MBX(11, 4, 2, LOCATE, &id));
   OBS(box_status, REF_MBX(box, &count, &mode) == 0 && !count && mode == LOCATE);
@@ -210,7 +226,12 @@ static void suite(void) {
   OBS(flag_xor, SET_EVF(flag, XOR_SET, 2, &previous) == 0 && previous == 7);
   OBS(flag_keep, WAI_EVF(flag, KEEP, 1, 0, &bits) == 0 && bits == 5);
   OBS(flag_reuse, WAIT(4, ANY, 0) == 0 && bits == 5);
+  OBS(flag_delete, DEL_EVF(flag));
+  OBS(flag_absent, GET_EID(10, &id));
   OBS(task_create, CRE_TSK(2, waiter, 0, 0, &child));
+#endif
+#ifndef RUSH
+  OBS(task_lookup, GET_TID(2, &id) == 0 && id == child);
 #endif
   OBS(task_start, START());
   OBS(task_priority, stage);
@@ -228,6 +249,14 @@ static void suite(void) {
   OBS(task_deliver, POST(&first));
   OBS(task_finish, stage);
   OBS(task_payload, rc == 0 && received == &first);
+#ifndef RUSH
+  OBS(task_delete, DEL_TSK(child));
+  unsigned tick = GET_TIM();
+  OBS(task_delay, WAI_TSK(3));
+  OBS(task_elapsed, (unsigned)(GET_TIM() - tick) >= 3);
+  SET_TIM(1234);
+  OBS(clock_set, (unsigned)(GET_TIM() - 1234) < 20);
+#endif
   OBS(box_pending, POST(&second));
 #ifdef RUSH
   OBS(box_delete, del_mbx(box));

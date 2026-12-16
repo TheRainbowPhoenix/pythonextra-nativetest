@@ -64,7 +64,7 @@ jobs:
               for frame in sorted((root / "panel").glob("0*.ppm")):
                   other = root / "vram" / frame.name
                   assert other.exists(), frame.name
-                  if frame.name in ("01c-fullscreen.ppm", "01d-restored.ppm", "01w-program-closed.ppm", "02-edit.ppm", "03-dragged.ppm"):
+                  if frame.name in ("01zk-apps-closed.ppm", "01c-fullscreen.ppm", "01d-restored.ppm", "01w-program-closed.ppm", "02-edit.ppm", "03-dragged.ppm"):
                       # The two independent boots can sample different live
                       # scheduler states. Exclude only the task text interiors,
                       # not the chrome or any Communication application frame.
@@ -79,6 +79,13 @@ jobs:
                           regions = ((21, 121, 154, 209), (167, 121, 300, 209))
                       for rect in regions:
                           delta.paste((0, 0, 0), rect)
+                      assert delta.getbbox() is None, frame.name
+                  elif frame.name.startswith(("01zb-task-", "01zc-task-", "01zd-task-", "01ze-task-", "01zf-task-", "01zg-task-")):
+                      # CPU tick history, heap and task state are live, not reproducible across boots.
+                      # Preserve exact frame/toolbar/status comparison; interaction tests check pane regions.
+                      from PIL import ImageChops
+                      delta = ImageChops.difference(Image.open(frame), Image.open(other))
+                      delta.paste((0, 0, 0), (3, 69, 317, 496))
                       assert delta.getbbox() is None, frame.name
                   else:
                       assert other.read_bytes() == frame.read_bytes(), frame.name

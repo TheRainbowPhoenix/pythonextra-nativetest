@@ -236,6 +236,9 @@ static const PegMenuDescription task_menu_entries[] = {
     {u"Full / Restore", CMD_FULL_SCREEN, AF_ENABLED, nullptr},
     {u"Communication", CMD_COMMUNICATION, AF_ENABLED, nullptr},
     {u"Program Editor", CMD_PROGRAM, AF_ENABLED, nullptr},
+    {nullptr, 0, 0, nullptr},
+};
+static const PegMenuDescription apps_menu_entries[] = {
     {u"Task Manager", CMD_TASK_MANAGER, AF_ENABLED, nullptr},
     {u"Spreadsheet", CMD_SHEET, AF_ENABLED, nullptr},
     {u"Keyboard Test", CMD_KEYBOARD_TEST, AF_ENABLED, nullptr},
@@ -243,6 +246,7 @@ static const PegMenuDescription task_menu_entries[] = {
 };
 static const PegMenuDescription task_menu[] = {
     {u"View", 0, AF_ENABLED, task_menu_entries},
+    {u"Apps", 0, AF_ENABLED, apps_menu_entries},
     {nullptr, 0, 0, nullptr},
 };
 

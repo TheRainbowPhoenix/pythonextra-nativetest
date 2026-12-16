@@ -382,7 +382,7 @@ class CPSoftKeyboard : public PegWindow {
         for (unsigned i = 0; i < 4; ++i) {
             SIGNED x = mReal.wLeft + 2 + i * 78;
             tabs_[i] = new CPKeyboardTab({x, mReal.wTop, SIGNED(x + 76),
-                                           SIGNED(mReal.wTop + 29)},
+                                           SIGNED(mReal.wTop + 27)},
                                           KeyAlphabet + 10 + i, tabs[i]);
             Add(tabs_[i], FALSE);
         }
@@ -398,10 +398,10 @@ class CPSoftKeyboard : public PegWindow {
         Add(capsKey_, FALSE);
         Add(prev_, FALSE);
         Add(next_, FALSE);
-        SIGNED y = mReal.wBottom - 35;
-        Add(new CPKey({4, y, 65, SIGNED(y + 33)}, KeyLeft, u"\u2190"), FALSE);
-        Add(new CPKey({67, y, 116, SIGNED(y + 33)}, KeyBack, u"\ueea1"), FALSE);
-        Add(new CPKey({117, y, 264, SIGNED(y + 33)}, KeySpace, u"Space"), FALSE);
+        SIGNED y = mReal.wBottom - 37;
+        Add(new CPKey({4, SIGNED(y + 2), 66, SIGNED(y + 35)}, KeyLeft, u"\uee9e"), FALSE);
+        Add(new CPKey({69, y, 118, SIGNED(y + 33)}, KeyBack, u"\ueea1"), FALSE);
+        Add(new CPKey({118, y, 265, SIGNED(y + 33)}, KeySpace, u"Space"), FALSE);
         Add(new CPKey({265, y, 314, SIGNED(y + 33)}, KeyEnter, u"EXE"), FALSE);
         UpdateKeys();
     }
@@ -441,6 +441,10 @@ class CPSoftKeyboard : public PegWindow {
                     shift_ = false;
                     UpdateKeys();
                 }
+            } else if (id == KeyLeft) {
+                tab_ = tab_ == 0 ? 2 : 0;
+                page_ = 0;
+                UpdateKeys();
             } else if (target_ && (id == KeySpace || id == KeyBack || id == KeyEnter ||
                                    id == KeyLeft || id == KeyRight)) {
                 WORD key = id == KeySpace   ? 32
@@ -758,7 +762,7 @@ class ProgramFrame : public CPMainFrame {
         } else {
             keyboard_->SetTarget(Target());
             if (editing_) {
-                editor_->Body()->Resize({3, 92, 316, 283});
+                editor_->Body()->Resize({3, 92, 316, 279});
             }
             Add(keyboard_, FALSE);
             trace("PEG keyboard shown\n");
@@ -1303,7 +1307,7 @@ class SpreadsheetFrame : public CPMainFrame {
             sheet_->Resize({3, 69, 316, 495});
             trace("PEG keyboard hidden\n");
         } else {
-            sheet_->Resize({3, 69, 316, 283});
+            sheet_->Resize({3, 69, 316, 279});
             Add(keyboard_, FALSE);
             trace("PEG keyboard shown\n");
         }

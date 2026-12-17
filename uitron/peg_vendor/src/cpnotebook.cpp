@@ -68,8 +68,8 @@ void CPPEG::DrawNotebookTab(PegThing &thing, const PegRect &r, bool active) {
 
 PegResizableNotebook::PegResizableNotebook(const PegRect &rect, WORD id, unsigned count)
     : PegWindow(rect, FF_NONE | NS_TOPTABS | NS_TEXTTABS), count_(count > MaxTabs ? MaxTabs
-                                       : count         ? count
-                                                       : 1) {
+                                                                  : count         ? count
+                                                                                  : 1) {
     Id(id);
     Type(TYPE_NOTEBOOK);
     SetColor(PCI_NORMAL, WHITE);
@@ -174,8 +174,7 @@ void PegResizableNotebook::DrawTab(unsigned index) {
     // DrawTabs opens the selected tab into the page at y = top + tab height,
     // not the final scanline of the tab itself.
     if (active) {
-        Line(r.wLeft + 1, r.wBottom + 1, r.wRight, r.wBottom + 1,
-             PegColor(WHITE, 0, CF_NONE));
+        Line(r.wLeft + 1, r.wBottom + 1, r.wRight, r.wBottom + 1, PegColor(WHITE, 0, CF_NONE));
     }
     if (labels_[index]) {
         SIGNED x = (r.wLeft + r.wRight) / 2 + 1 - TextWidth(labels_[index], &StockFont3) / 2;

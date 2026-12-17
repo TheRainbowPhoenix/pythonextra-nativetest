@@ -38,6 +38,7 @@ constexpr SIGNED RowHeight = 22;
 SIGNED MenuRowHeight(const PegMenuDescription &desc, bool native) {
     return native ? (desc.wStyle & BF_SEPARATOR ? 1 : 24) : RowHeight;
 }
+
 constexpr WORD MenuDismiss = 0x7f;
 
 void Fill(PegThing &thing, const PegRect &rect, COLORVAL color) {
@@ -653,7 +654,8 @@ void PegMenuBar::OpenMenu(const PegMenuDescription *desc, SIGNED left) {
     if (bottom > Parent()->mReal.wBottom) {
         return;
     }
-    popup_ = new PegMenu({left, top, SIGNED(left + width - 1), bottom}, desc, this, application_);
+    popup_ =
+        new PegMenu({left, top, SIGNED(left + width - 1), bottom}, desc, this, application_);
     Parent()->Add(popup_, FALSE);
     popup_->CapturePointer();
     Redraw(*Parent());

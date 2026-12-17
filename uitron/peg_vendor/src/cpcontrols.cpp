@@ -5,6 +5,7 @@ extern PegFont StockFont3;
 namespace {
 #include "cppeg_program_icons.inc"
 #include "cppeg_sheet_icons.inc"
+#include "cppeg_system_icons.inc"
 #include "cppeg_toolbar.inc"
 constexpr WORD ComboResult = FIRST_USER_MESSAGE + 40;
 PegBitmap toolbarFace[] = {
@@ -131,7 +132,10 @@ void PegBitmapButton::Draw() {
     static const UCHAR *const sheetIcons[] = {iconDecimal, iconBold,   iconMath,   iconJustify,
                                               iconCell,    iconPlot,   iconDelRow, iconDelCol,
                                               iconInsRow,  iconInsCol, iconFill,   iconSort};
+    static const UCHAR *const systemIcons[] = {iconSysReset, iconSysInit, iconSysDisplay, iconSysPower, iconSysLang, iconSysKeyboard, iconSysShift, iconSysMemory, iconSysEnding, iconSysTouch, iconSysBattery, iconSysAbout};
     const UCHAR *bits =
+        static_cast<unsigned>(icon_) >= static_cast<unsigned>(CPPEG::ToolIcon::SysReset)
+        ? systemIcons[static_cast<unsigned>(icon_)-static_cast<unsigned>(CPPEG::ToolIcon::SysReset)] :
         icon_ == CPPEG::ToolIcon::Resize ? resizeMask
         : icon_ == CPPEG::ToolIcon::Swap ? swapMask
         : static_cast<unsigned>(icon_) >= static_cast<unsigned>(CPPEG::ToolIcon::Decimal)

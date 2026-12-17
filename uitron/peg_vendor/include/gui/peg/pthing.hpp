@@ -135,6 +135,7 @@ class PegThing
         {
             mpMessageQueue = pq;
         }
+        static PegPresentationManager *SharedPresentation() { return mpPresentation; }
         static void SetPresentationManagerPtr(PegPresentationManager *pm)
         {
             mpPresentation = pm;

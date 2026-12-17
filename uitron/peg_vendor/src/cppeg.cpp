@@ -68,10 +68,10 @@ void CPPEG::SetClipboardText(const TCHAR *text, unsigned length) {
     if (length>1024) length=1024;
     for(unsigned i=0;i<length;++i) clipboardText[i]=text[i];
     clipboardText[length]=0;
-    PegThing::Presentation()->SetScratchPad(clipboardText);
+    PegThing::SharedPresentation()->SetScratchPad(clipboardText);
 }
 const TCHAR *CPPEG::GetClipboardText() {
-    const TCHAR *value=PegThing::Presentation()->GetScratchPad();
+    const TCHAR *value=PegThing::SharedPresentation()->GetScratchPad();
     return value?value:u"";
 }
 unsigned CPPEG::ClipboardLength() {

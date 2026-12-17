@@ -30,7 +30,19 @@ enum class ToolIcon {
     InsRow,
     InsCol,
     Fill,
-    Sort
+    Sort,
+    SysReset,
+    SysInit,
+    SysDisplay,
+    SysPower,
+    SysLang,
+    SysKeyboard,
+    SysShift,
+    SysMemory,
+    SysEnding,
+    SysTouch,
+    SysBattery,
+    SysAbout
 };
 }
 
@@ -121,4 +133,25 @@ class CPScrollBar : public PegThing {
     SIGNED offset_ = 0;
     PegRect Thumb() const;
     void Change(unsigned value);
+};
+
+class PegResizableNotebook : public PegWindow {
+  public:
+    static constexpr unsigned MaxTabs=8;
+    PegResizableNotebook(const PegRect &rect, WORD id, unsigned count);
+    ~PegResizableNotebook() override;
+    void SetTabString(unsigned index,const TCHAR *text);
+    void SetPageClient(unsigned index,PegThing *page);
+    void SelectTab(unsigned index);
+    unsigned SelectedTab() const { return selected_; }
+    PegRect PageRectangle() const;
+    void Resize(PegRect rect) override;
+    void Draw() override;
+    SIGNED Message(const PegMessage &message) override;
+  private:
+    const TCHAR *labels_[MaxTabs]{};
+    PegThing *pages_[MaxTabs]{};
+    unsigned count_,selected_=0;
+    PegRect TabRect(unsigned i);
+    void DrawTab(unsigned i);
 };

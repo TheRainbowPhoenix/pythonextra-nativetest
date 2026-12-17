@@ -19,7 +19,6 @@ PegBitmap menuCloseImages[] = {
     {BMF_HAS_TRANS, 16, 24, 24, 0x410, reinterpret_cast<UCHAR *>(const_cast<COLORVAL *>(menuCloseOn))},
 };
 TCHAR clipboardText[1025]{};
-unsigned clipboardLength=0;
 PegBitmap warningImage = {
     BMF_HAS_TRANS, 16, 75, 75, 0x410, reinterpret_cast<UCHAR *>(warningPixels)};
 
@@ -69,10 +68,18 @@ void CPPEG::SetClipboardText(const TCHAR *text, unsigned length) {
     if (length>1024) length=1024;
     for(unsigned i=0;i<length;++i) clipboardText[i]=text[i];
     clipboardText[length]=0;
-    clipboardLength=length;
+    PegThing::Presentation()->SetScratchPad(clipboardText);
 }
-const TCHAR *CPPEG::GetClipboardText() { return clipboardText; }
-unsigned CPPEG::ClipboardLength() { return clipboardLength; }
+const TCHAR *CPPEG::GetClipboardText() {
+    const TCHAR *value=PegThing::Presentation()->GetScratchPad();
+    return value?value:u"";
+}
+unsigned CPPEG::ClipboardLength() {
+    const TCHAR *value=GetClipboardText();
+    unsigned length=0;
+    while(length<1024 && value[length]) ++length;
+    return length;
+}
 
 // FUN_800f9e5a: white CPPEG text-button face, raised and selected palettes.
 void CPPEG::DrawButtonPattern(PegThing &thing, const PegRect &rect, bool pressed) {
@@ -1120,6 +1127,7 @@ SIGNED CPMainFrame::Message(const PegMessage &message) {
         }
         if(command==CPPEG::SystemClose) {
             menu_->CloseMenu(false);
+            trace("PEG system close\n");
             PegMessage close(this,PM_CLOSE);
             MessageQueue()->Push(close);
             return 0;

@@ -58,3 +58,8 @@ class CPDialog : public CPMainFrame {
 };
 
 void StartFirstBootSetup(PegPresentationManager *presentation);
+
+namespace CPPEG {
+unsigned SetupSelection(unsigned item);
+void SetSetupSelection(unsigned item,unsigned value);
+}

@@ -8,6 +8,7 @@ constexpr WORD DialogAccept = 1002;
 constexpr WORD DialogCancel = 1003;
 constexpr WORD SetupNext = FIRST_USER_MESSAGE + 1;
 constexpr WORD ChoiceBase = 120;
+unsigned systemSelections[3]={1,0,0};
 #include "cppeg_radio.inc"
 
 PegBitmap radioImages[] = {
@@ -359,6 +360,7 @@ class SetupHost : public PegWindow {
             ++stage_;
         }
         if (stage_ == 4) {
+            for(unsigned i=0;i<3;++i) systemSelections[i]=selections_[i];
             trace(selections_[2] ? "PEG first boot complete Ni-MH\n"
                                  : "PEG first boot complete alkaline\n");
             if (Parent()) {
@@ -388,4 +390,10 @@ class SetupHost : public PegWindow {
 
 void StartFirstBootSetup(PegPresentationManager *presentation) {
     presentation->Add(new SetupHost(presentation->mClient));
+}
+
+unsigned CPPEG::SetupSelection(unsigned item) { return item<3?systemSelections[item]:0; }
+void CPPEG::SetSetupSelection(unsigned item,unsigned value) {
+    static constexpr unsigned limits[]={5,4,2};
+    if(item<3 && value<limits[item]) systemSelections[item]=value;
 }

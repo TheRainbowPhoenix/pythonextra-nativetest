@@ -39,7 +39,7 @@ class PegTextEditor : public PegThing {
     }
 
     void Clear() {
-        size_ = cursor_ = top_ = 0;
+        size_ = cursor_ = top_ = anchor_ = 0;
         text_[0] = 0;
         Refresh();
     }
@@ -54,17 +54,53 @@ class PegTextEditor : public PegThing {
         while (text_[size_]) {
             ++size_;
         }
-        cursor_ = top_ = 0;
+        cursor_ = top_ = anchor_ = 0;
         Refresh();
+    }
+
+    bool Clipboard(WORD command) {
+        if (command==CPPEG::SystemSelectAll) {
+            anchor_=0;cursor_=size_;
+            Refresh();
+            trace("PEG clipboard select all\n");
+            return true;
+        }
+        if (command==CPPEG::SystemCopy || command==CPPEG::SystemCut ||
+            command==PM_COPY || command==PM_CUT) {
+            if(anchor_==cursor_) return true;
+            unsigned begin=SelectionStart(),end=SelectionEnd();
+            CPPEG::SetClipboardText(text_+begin,end-begin);
+            bool cut=command==CPPEG::SystemCut||command==PM_CUT;
+            if(cut) { DeleteSelection(); Refresh(); }
+            trace(cut?"PEG clipboard cut\n":"PEG clipboard copy\n");
+            return true;
+        }
+        if(command==CPPEG::SystemPaste || command==PM_PASTE) {
+            unsigned count=CPPEG::ClipboardLength();
+            if(!count) return true;
+            DeleteSelection();
+            if(count>Capacity-size_) count=Capacity-size_;
+            if(!count) return true;
+            for(unsigned i=size_+1;i>cursor_;--i) text_[i+count-1]=text_[i-1];
+            const TCHAR *value=CPPEG::GetClipboardText();
+            for(unsigned i=0;i<count;++i) text_[cursor_+i]=value[i];
+            cursor_+=count;size_+=count;anchor_=cursor_;
+            Refresh();
+            trace("PEG clipboard paste\n");
+            return true;
+        }
+        return false;
     }
 
     __attribute__((noinline)) bool Input(WORD key) {
         if (key == CursorLeft) {
-            if (cursor_) {
+            if(anchor_!=cursor_) cursor_=SelectionStart();
+            else if (cursor_) {
                 --cursor_;
             }
         } else if (key == CursorRight) {
-            if (cursor_ < size_) {
+            if(anchor_!=cursor_) cursor_=SelectionEnd();
+            else if (cursor_ < size_) {
                 ++cursor_;
             }
         } else if (key == CursorUp || key == CursorDown) {
@@ -79,7 +115,8 @@ class PegTextEditor : public PegThing {
                 }
             }
         } else if (key == 8) {
-            if (cursor_) {
+            if(anchor_!=cursor_) { DeleteSelection(); trace("PEG editor erase\n"); }
+            else if (cursor_) {
                 --cursor_;
                 for (unsigned i = cursor_; i < size_; ++i) {
                     text_[i] = text_[i + 1];
@@ -88,6 +125,7 @@ class PegTextEditor : public PegThing {
                 trace("PEG editor erase\n");
             }
         } else if (key == 10 || (key >= 32 && key < 0xf000)) {
+            DeleteSelection();
             if (size_ == Capacity) {
                 return true;
             }
@@ -105,6 +143,7 @@ class PegTextEditor : public PegThing {
         } else {
             return false;
         }
+        anchor_=cursor_;
         Refresh();
         return true;
     }
@@ -115,24 +154,33 @@ class PegTextEditor : public PegThing {
     }
 
     SIGNED Message(const PegMessage &message) override {
-        if (message.wType == PM_LBUTTONDOWN) {
-            SIGNED y = mReal.wTop + 4;
-            unsigned row = top_;
-            while (row + 1 < rows_ && y + Height() <= message.Point.y) {
-                ++row;
-                y += Height();
-            }
-            cursor_ = starts_[row];
-            SIGNED x = mReal.wLeft + 4;
-            while (cursor_ < EndOf(row) && x + WidthOf(text_[cursor_]) / 2 < message.Point.x) {
-                x += WidthOf(text_[cursor_++]);
-            }
+        if (Clipboard(message.wType)) return 0;
+        if (message.wType==PM_LBUTTONDOWN) {
+            cursor_=IndexAt(message.Point);
+            anchor_=cursor_;
+            selecting_=true;
+            CapturePointer();
             Refresh();
             return 0;
         }
-        if (message.wType == PM_KEY && Input(message.iData)) {
+        if (message.wType==PM_POINTER_MOVE && selecting_) {
+            cursor_=IndexAt(message.Point);
+            Refresh();
             return 0;
         }
+        if (message.wType==PM_LBUTTONUP && selecting_) {
+            cursor_=IndexAt(message.Point);
+            selecting_=false;
+            ReleasePointer();
+            Refresh();
+            if(anchor_!=cursor_) trace("PEG clipboard selection\n");
+            return 0;
+        }
+        if (message.wType==PM_HIDE && selecting_) {
+            selecting_=false;
+            if(StatusIs(PSF_OWNS_POINTER)) ReleasePointer();
+        }
+        if (message.wType==PM_KEY && Input(message.iData)) return 0;
         return PegThing::Message(message);
     }
 
@@ -146,11 +194,20 @@ class PegTextEditor : public PegThing {
         for (unsigned row = top_; row < rows_ && y + height <= mReal.wBottom;
              ++row, y += height) {
             unsigned end = EndOf(row);
+            unsigned from=starts_[row]>SelectionStart()?starts_[row]:SelectionStart();
+            unsigned to=end<SelectionEnd()?end:SelectionEnd();
+            if(from<to) {
+                SIGNED x=mReal.wLeft+4,right=x;
+                for(unsigned i=starts_[row];i<from;++i) x+=WidthOf(text_[i]);
+                right=x;
+                for(unsigned i=from;i<to;++i) right+=WidthOf(text_[i]);
+                Rectangle({x,y,SIGNED(right-1),SIGNED(y+height-2)},PegColor(0x9edf,0x9edf,CF_FILL),0);
+            }
             if (end > starts_[row]) {
                 DrawText({SIGNED(mReal.wLeft + 4), y}, text_ + starts_[row], ink, &StockFont1,
                          end - starts_[row]);
             }
-            if (row == cursorRow) {
+            if (row == cursorRow && anchor_==cursor_) {
                 SIGNED x = mReal.wLeft + 4;
                 for (unsigned i = starts_[row]; i < cursor_ && i < end; ++i) {
                     x += WidthOf(text_[i]);
@@ -165,7 +222,25 @@ class PegTextEditor : public PegThing {
     static constexpr unsigned Capacity = 1024;
     TCHAR text_[Capacity + 1]{};
     unsigned starts_[Capacity + 2]{};
-    unsigned size_ = 0, cursor_ = 0, rows_ = 1, top_ = 0;
+    unsigned size_ = 0, cursor_ = 0, rows_ = 1, top_ = 0, anchor_=0;
+    bool selecting_=false;
+    unsigned SelectionStart() const { return anchor_<cursor_?anchor_:cursor_; }
+    unsigned SelectionEnd() const { return anchor_>cursor_?anchor_:cursor_; }
+    void DeleteSelection() {
+        unsigned begin=SelectionStart(),end=SelectionEnd();
+        if(begin==end) return;
+        for(unsigned i=end;i<=size_;++i) text_[begin+i-end]=text_[i];
+        size_-=end-begin;cursor_=anchor_=begin;
+    }
+    unsigned IndexAt(const PegPoint &point) {
+        SIGNED y=mReal.wTop+4;
+        unsigned row=top_;
+        while(row+1<rows_ && y+Height()<=point.y) { ++row;y+=Height(); }
+        unsigned index=starts_[row];
+        SIGNED x=mReal.wLeft+4;
+        while(index<EndOf(row) && x+WidthOf(text_[index])/2<point.x) x+=WidthOf(text_[index++]);
+        return index;
+    }
 
     SIGNED Height() {
         return TextHeight(u"A", &StockFont1) + 3;
@@ -525,6 +600,7 @@ const PegMenuDescription editMenu[] = {
     {u"Cut", CmdCut, AF_ENABLED, nullptr},
     {u"Copy", CmdCopy, AF_ENABLED, nullptr},
     {u"Paste", CmdPaste, AF_ENABLED, nullptr},
+    {u"Select All", CPPEG::SystemSelectAll, AF_ENABLED, nullptr},
     {nullptr, 0, 0, nullptr},
 };
 const PegMenuDescription runMenu[] = {
@@ -858,6 +934,8 @@ class ProgramFrame : public CPMainFrame {
         return Target()->Input(translated);
     }
 
+    bool ClipboardCommand(WORD command) override { return Target()->Clipboard(command); }
+
     SIGNED Message(const PegMessage &message) override {
         if (message.wType == DialogResult && dialog_) {
             MCS::File *created = dialog_->Created();
@@ -959,21 +1037,8 @@ class ProgramFrame : public CPMainFrame {
             trace("PEG program run requested (stub)\n");
             return true;
         }
-        if (id == CmdCopy || id == CmdCut || id == CmdPaste) {
-            if (editing_) {
-                auto *body = editor_->Body();
-                if (id == CmdPaste) {
-                    for (unsigned i = 0; clipboard_[i]; ++i) {
-                        body->Input(clipboard_[i]);
-                    }
-                } else {
-                    MCS::Copy(clipboard_, body->Value(), MCS::MaxText);
-                    if (id == CmdCut) {
-                        body->Clear();
-                    }
-                }
-            }
-            return true;
+        if (id==CmdCopy || id==CmdCut || id==CmdPaste) {
+            return ClipboardCommand(id==CmdCopy?CPPEG::SystemCopy:id==CmdCut?CPPEG::SystemCut:CPPEG::SystemPaste);
         }
         if (id == CmdClose) {
             PegMessage close(this, PM_CLOSE);
@@ -991,7 +1056,6 @@ class ProgramFrame : public CPMainFrame {
     CPSoftKeyboard *keyboard_;
     ProgInputDialog *dialog_ = nullptr;
     bool editing_ = false;
-    TCHAR clipboard_[MCS::MaxText + 1]{};
 
     PegTextEditor *Target() {
         if (dialog_) {
@@ -1098,6 +1162,10 @@ class KeyboardTestFrame : public CPMainFrame {
         return false;
     }
 
+    bool ClipboardCommand(WORD command) override {
+        return dialog_ && dialog_->Field()->Clipboard(command);
+    }
+
     SIGNED Message(const PegMessage &m) override {
         if (m.wType == TestDone && dialog_) {
             if (keyboard_->Parent()) {
@@ -1119,6 +1187,8 @@ class KeyboardTestFrame : public CPMainFrame {
 
   protected:
     bool OnCommand(WORD id) override {
+        if(id==CmdCut || id==CmdCopy || id==CmdPaste)
+            return ClipboardCommand(id==CmdCopy?CPPEG::SystemCopy:id==CmdCut?CPPEG::SystemCut:CPPEG::SystemPaste);
         if (id == CmdNew && !dialog_) {
             dialog_ = new KeyboardTestDialog;
             dialog_->AddStatus(PSF_ALWAYS_ON_TOP | PSF_NONCLIENT | PSF_VIEWPORT);
@@ -1172,9 +1242,10 @@ const PegMenuDescription sheetEdit[] = {
     {u"Insert Columns", 0xa2a, AF_ENABLED, nullptr},
     {u"Delete Rows", 0xa2b, AF_ENABLED, nullptr},
     {u"Delete Columns", 0xa2c, AF_ENABLED, nullptr},
-    {u"Cut", 0x402, 0, nullptr},
-    {u"Copy", 0x403, 0, nullptr},
-    {u"Paste", 0x404, 0, nullptr},
+    {u"Cut", CmdCut, AF_ENABLED, nullptr},
+    {u"Copy", CmdCopy, AF_ENABLED, nullptr},
+    {u"Paste", CmdPaste, AF_ENABLED, nullptr},
+    {u"Select All", CPPEG::SystemSelectAll, AF_ENABLED, nullptr},
     {u"Fill", 0xa44, 0, nullptr},
     {u"Sort/Search", 0xa49, 0, nullptr},
     {u"Clear All", SheetClearAll, AF_ENABLED, nullptr},
@@ -1585,6 +1656,8 @@ class SpreadsheetFrame : public CPMainFrame {
         return sheet_->Field()->Input(key == 0x97 ? 8 : key);
     }
 
+    bool ClipboardCommand(WORD command) override { return sheet_->Field()->Clipboard(command); }
+
     SIGNED Message(const PegMessage &m) override {
         if (m.wType == PM_CLOSE) {
             if (keyboard_->Parent()) {
@@ -1601,6 +1674,9 @@ class SpreadsheetFrame : public CPMainFrame {
     bool OnCommand(WORD id) override {
         if (id == CmdKeyboard) {
             Toggle();
+        } else if (id==CmdCut || id==CmdCopy || id==CmdPaste) {
+            ClipboardCommand(id==CmdCopy?CPPEG::SystemCopy:id==CmdCut?CPPEG::SystemCut:CPPEG::SystemPaste);
+            if(id!=CmdCopy) sheet_->Commit();
         } else if (id == SheetSave) {
             sheet_->Commit();
         } else if (id == SheetClear) {

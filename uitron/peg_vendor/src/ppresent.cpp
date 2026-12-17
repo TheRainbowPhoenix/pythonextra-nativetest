@@ -329,7 +329,7 @@ void PegPresentationManager::SetScratchPad(TCHAR *pText)
 {
     if (mpScratchPad)
     {
-        delete mpScratchPad;
+        delete [] mpScratchPad;
         mpScratchPad = NULL;
     }
 
@@ -350,7 +350,7 @@ void PegPresentationManager::ClearScratchPad(void)
 {
     if (mpScratchPad)
     {
-        delete(mpScratchPad);
+        delete [] mpScratchPad;
         mpScratchPad = NULL;
     }
 }

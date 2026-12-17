@@ -1066,7 +1066,10 @@ class ProgramFrame : public CPMainFrame {
             Back();
             return true;
         }
-        if(id==CmdVariable){OpenMCSBrowser(Presentation());return true;}
+        if (id == CmdVariable) {
+            OpenMCSBrowser(Presentation());
+            return true;
+        }
         if (id == CmdRun || id == CmdOutput) {
             if (editing_) {
                 Back();
@@ -1292,108 +1295,151 @@ class KeyboardTestFrame : public CPMainFrame {
 
 KeyboardTestFrame *testFrame = nullptr;
 
-constexpr WORD BrowseFind=0x3ee,BrowseNext=0x3ef,BrowseAll=0x4c0,
-               BrowseFolder=0x9c6,BrowseScroll=0x9c5,BrowseView=0x9c8,
-               BrowseKeyboard=0x4c1,BrowseDone=FIRST_USER_MESSAGE+61;
-const PegMenuDescription browseSearch[]={
-    {u"Search",BrowseFind,AF_ENABLED,nullptr},
-    {u"Next",BrowseNext,AF_ENABLED,nullptr},
-    {u"All",BrowseAll,AF_ENABLED,nullptr},
-    {u"Keyboard",BrowseKeyboard,AF_ENABLED,nullptr},
-    {nullptr,0,0,nullptr},
+constexpr WORD BrowseFind = 0x3ee, BrowseNext = 0x3ef, BrowseAll = 0x4c0, BrowseFolder = 0x9c6,
+               BrowseScroll = 0x9c5, BrowseView = 0x9c8, BrowseKeyboard = 0x4c1,
+               BrowseDone = FIRST_USER_MESSAGE + 61;
+const PegMenuDescription browseSearch[] = {
+    {u"Search", BrowseFind, AF_ENABLED, nullptr},
+    {u"Next", BrowseNext, AF_ENABLED, nullptr},
+    {u"All", BrowseAll, AF_ENABLED, nullptr},
+    {u"Keyboard", BrowseKeyboard, AF_ENABLED, nullptr},
+    {nullptr, 0, 0, nullptr},
 };
-const PegMenuDescription browseMenus[]={
-    {u"Search",0,AF_ENABLED,browseSearch},
-    {nullptr,0,0,nullptr},
+const PegMenuDescription browseMenus[] = {
+    {u"Search", 0, AF_ENABLED, browseSearch},
+    {nullptr, 0, 0, nullptr},
 };
 
 class MCSBrowserList : public PegWindow {
   public:
-    explicit MCSBrowserList(const PegRect &r):PegWindow(r,FF_NONE) {
-        SetColor(PCI_NORMAL,WHITE);
+    explicit MCSBrowserList(const PegRect &r) : PegWindow(r, FF_NONE) {
+        SetColor(PCI_NORMAL, WHITE);
         AddStatus(PSF_SELECTABLE);
-        scroll_=new CPScrollBar({r.wRight-24,r.wTop+21,r.wRight,r.wBottom},BrowseScroll,0,3);
-        Add(scroll_,FALSE);
+        scroll_ = new CPScrollBar({r.wRight - 24, r.wTop + 21, r.wRight, r.wBottom},
+                                  BrowseScroll, 0, 2);
+        Add(scroll_, FALSE);
     }
 
-    MCS::File *Selected() const { return count_?records_[selected_]:nullptr; }
+    MCS::File *Selected() const {
+        return count_ ? records_[selected_] : nullptr;
+    }
 
-    void Filter(unsigned folder,const TCHAR *query) {
-        count_=selected_=0;preview_=false;
-        for(unsigned f=0;f<MCS::FolderCount();++f) {
-            if(folder && folder!=f+1) continue;
-            for(unsigned n=0;n<MCS::FileCount(f);++n) {
-                auto *file=MCS::Find(f,n);
-                if(file && Matches(file->name,query) && count_<MCS::MaxFiles)
-                    records_[count_++]=file;
+    void Filter(unsigned folder, const TCHAR *query) {
+        count_ = selected_ = 0;
+        preview_ = false;
+        for (unsigned f = 0; f < MCS::FolderCount(); ++f) {
+            if (folder && folder != f + 1) {
+                continue;
+            }
+            for (unsigned n = 0; n < MCS::FileCount(f); ++n) {
+                auto *file = MCS::Find(f, n);
+                if (file && Matches(file->name, query) && count_ < MCS::MaxFiles) {
+                    records_[count_++] = file;
+                }
             }
         }
-        scroll_->SetRange(count_,3,0);
+        scroll_->SetRange(count_, 2, 0);
         Redraw(*this);
     }
 
     void Next() {
-        if(count_) {
-            if(++selected_>=count_) selected_=0;
-            unsigned offset=scroll_->Value();
-            if(selected_<offset) offset=selected_;
-            else if(selected_>=offset+3) offset=selected_-2;
-            scroll_->SetRange(count_,3,offset);
-            preview_=false;
+        if (count_) {
+            if (++selected_ >= count_) {
+                selected_ = 0;
+            }
+            unsigned offset = scroll_->Value();
+            if (selected_ < offset) {
+                offset = selected_;
+            } else if (selected_ >= offset + 2) {
+                offset = selected_ - 1;
+            }
+            scroll_->SetRange(count_, 3, offset);
+            preview_ = false;
             Redraw(*this);
         }
     }
 
     void Preview() {
-        preview_=Selected() && !preview_;
+        preview_ = Selected() && !preview_;
         Redraw(*this);
-        if(preview_) trace("PEG MCS browser preview\n");
+        if (preview_) {
+            trace("PEG MCS browser preview\n");
+        }
     }
 
     void Draw() override {
         BeginDraw();
-        Rectangle(mReal,PegColor(0x8410,WHITE,CF_FILL),1);
-        CPPEG::DrawMenuPattern(*this,{SIGNED(mReal.wLeft+1),SIGNED(mReal.wTop+1),
-            SIGNED(mReal.wRight-1),SIGNED(mReal.wTop+20)});
-        CPPEG::DrawShadowText(*this,{SIGNED(mReal.wLeft+5),SIGNED(mReal.wTop+2)},
-                              preview_?u"Source preview":u"Name          Type       Folder",&StockFont3);
-        if(preview_ && Selected()) {
-            const TCHAR *value=Selected()->text;
-            PegColor ink(BLACK,WHITE,CF_NONE);
-            SIGNED y=mReal.wTop+24;
-            for(unsigned row=0;row<3 && *value;++row,y+=18) {
-                unsigned n=0;while(value[n] && value[n]!=u'\n' && n<28) ++n;
-                if(n) DrawText({SIGNED(mReal.wLeft+5),y},value,ink,&StockFont1,n);
-                value+=n;if(*value==u'\n') ++value;
+        Rectangle(mReal, PegColor(0x8410, WHITE, CF_FILL), 1);
+        CPPEG::DrawMenuPattern(*this, {SIGNED(mReal.wLeft + 1), SIGNED(mReal.wTop + 1),
+                                       SIGNED(mReal.wRight - 1), SIGNED(mReal.wTop + 20)});
+        CPPEG::DrawShadowText(*this, {SIGNED(mReal.wLeft + 5), SIGNED(mReal.wTop + 2)},
+                              preview_ ? u"Source preview" : u"Name          Type       Folder",
+                              &StockFont3);
+        if (preview_ && Selected()) {
+            const TCHAR *value = Selected()->text;
+            PegColor ink(BLACK, WHITE, CF_NONE);
+            SIGNED y = mReal.wTop + 24;
+            for (unsigned row = 0; row < 3 && *value; ++row, y += 18) {
+                unsigned n = 0;
+                while (value[n] && value[n] != u'\n' && n < 28) {
+                    ++n;
+                }
+                if (n) {
+                    DrawText({SIGNED(mReal.wLeft + 5), y}, value, ink, &StockFont1, n);
+                }
+                value += n;
+                if (*value == u'\n') {
+                    ++value;
+                }
             }
         } else {
-            SIGNED y=mReal.wTop+21;
-            for(unsigned i=scroll_->Value();i<count_ && y+23<=mReal.wBottom;++i,y+=24) {
-                PegRect row={SIGNED(mReal.wLeft+1),y,SIGNED(mReal.wRight-25),SIGNED(y+23)};
-                if(i==selected_) CPPEG::DrawSelectionPattern(*this,row);
-                const auto *f=records_[i];
-                CPPEG::DrawShadowText(*this,{SIGNED(row.wLeft+4),SIGNED(y+3)},f->name,&StockFont3,
-                                       i==selected_?BLACK:0x5acb,i!=selected_);
-                CPPEG::DrawShadowText(*this,{SIGNED(row.wLeft+95),SIGNED(y+3)},
-                                      shortTypes[f->type],&StockFont3,0x5acb,false);
-                CPPEG::DrawShadowText(*this,{SIGNED(row.wLeft+156),SIGNED(y+3)},
-                                      MCS::FolderName(f->folder),&StockFont3,0x5acb,false);
-                Line(row.wLeft,y+23,row.wRight,y+23,PegColor(0xef7d,0,CF_NONE));
+            SIGNED y = mReal.wTop + 21;
+            for (unsigned i = scroll_->Value(); i < count_ && y + 23 <= mReal.wBottom;
+                 ++i, y += 24) {
+                PegRect row = {SIGNED(mReal.wLeft + 1), y, SIGNED(mReal.wRight - 25),
+                               SIGNED(y + 23)};
+                if (i == selected_) {
+                    CPPEG::DrawSelectionPattern(*this, row);
+                }
+                const auto *f = records_[i];
+                CPPEG::DrawShadowText(*this, {SIGNED(row.wLeft + 4), SIGNED(y + 3)}, f->name,
+                                      &StockFont3, i == selected_ ? BLACK : 0x5acb,
+                                      i != selected_);
+                CPPEG::DrawShadowText(*this, {SIGNED(row.wLeft + 95), SIGNED(y + 3)},
+                                      shortTypes[f->type], &StockFont3, 0x5acb, false);
+                CPPEG::DrawShadowText(*this, {SIGNED(row.wLeft + 156), SIGNED(y + 3)},
+                                      MCS::FolderName(f->folder), &StockFont3, 0x5acb, false);
+                Line(row.wLeft, y + 23, row.wRight, y + 23, PegColor(0xef7d, 0, CF_NONE));
             }
-            if(!count_) CPPEG::DrawShadowText(*this,{SIGNED(mReal.wLeft+6),SIGNED(mReal.wTop+28)},
-                                             u"No matching files",&StockFont3);
+            if (!count_) {
+                CPPEG::DrawShadowText(*this, {SIGNED(mReal.wLeft + 6), SIGNED(mReal.wTop + 28)},
+                                      u"No matching files", &StockFont3);
+            }
         }
         DrawChildren();
         EndDraw();
     }
 
     SIGNED Message(const PegMessage &m) override {
-        if(m.wType==SIGNAL(BrowseScroll,PSF_CLICKED)) {preview_=false;Redraw(*this);return 0;}
-        if(m.wType==PM_LBUTTONDOWN && m.Point.x<mReal.wRight-24 &&
-           m.Point.y>=mReal.wTop+21) {
-            unsigned n=scroll_->Value();SIGNED y=m.Point.y-mReal.wTop-21;
-            while(y>=24){++n;y-=24;}
-            if(n<count_) {selected_=n;preview_=false;Redraw(*this);trace("PEG MCS browser selected\n");}
+        if (m.wType == SIGNAL(BrowseScroll, PSF_CLICKED)) {
+            preview_ = false;
+            Redraw(*this);
+            return 0;
+        }
+        if (m.wType == PM_LBUTTONDOWN && m.Point.x < mReal.wRight - 24 &&
+            m.Point.y >= mReal.wTop + 21) {
+            unsigned n = scroll_->Value();
+            SIGNED y = m.Point.y - mReal.wTop - 21;
+            while (y >= 24) {
+                ++n;
+                y -= 24;
+            }
+            if (n < count_) {
+                selected_ = n;
+                preview_ = false;
+                Redraw(*this);
+                trace("PEG MCS browser selected\n");
+            }
             return 0;
         }
         return PegWindow::Message(m);
@@ -1401,15 +1447,26 @@ class MCSBrowserList : public PegWindow {
 
   private:
     MCS::File *records_[MCS::MaxFiles]{};
-    unsigned count_=0,selected_=0;
-    bool preview_=false;
+    unsigned count_ = 0, selected_ = 0;
+    bool preview_ = false;
     CPScrollBar *scroll_;
-    static TCHAR Fold(TCHAR c){return c>=u'A'&&c<=u'Z'?TCHAR(c+32):c;}
-    static bool Matches(const TCHAR *name,const TCHAR *query) {
-        if(!*query) return true;
-        for(unsigned i=0;name[i];++i) {
-            unsigned n=0;while(query[n]&&name[i+n]&&Fold(query[n])==Fold(name[i+n]))++n;
-            if(!query[n])return true;
+
+    static TCHAR Fold(TCHAR c) {
+        return c >= u'A' && c <= u'Z' ? TCHAR(c + 32) : c;
+    }
+
+    static bool Matches(const TCHAR *name, const TCHAR *query) {
+        if (!*query) {
+            return true;
+        }
+        for (unsigned i = 0; name[i]; ++i) {
+            unsigned n = 0;
+            while (query[n] && name[i + n] && Fold(query[n]) == Fold(name[i + n])) {
+                ++n;
+            }
+            if (!query[n]) {
+                return true;
+            }
         }
         return false;
     }
@@ -1417,53 +1474,81 @@ class MCSBrowserList : public PegWindow {
 
 class MCSBrowserDialog : public CPDialog {
   public:
-    MCSBrowserDialog():CPDialog({3,0,316,283},u"Variable Manager") {
-        auto *bar=new PegMenuBar({8,32,311,56},browseMenus);
-        Add(bar,FALSE);
-        auto *tools=new PegToolBar({8,58,311,93});
-        tools->AddButton(BrowseView,CPPEG::ToolIcon::Open);
-        tools->AddButton(BrowseFind,CPPEG::ToolIcon::Common);
-        tools->AddButton(BrowseNext,CPPEG::ToolIcon::Transmit);
-        tools->AddButton(BrowseAll,CPPEG::ToolIcon::Close);
-        Add(tools,FALSE);
-        Add(new PegPrompt({13,96,81,120},u"Folder:"),FALSE);
-        folders_[0]=u"All folders";
-        for(unsigned f=0;f<MCS::FolderCount();++f) folders_[f+1]=MCS::FolderName(f);
-        folder_=new PegComboBox({84,96,307,121},BrowseFolder,folders_,MCS::FolderCount()+1,0);
-        Add(folder_,FALSE);
-        Add(new PegPrompt({13,124,80,149},u"Search:"),FALSE);
-        query_=new PegTextEditor({84,124,307,149});
-        Add(query_,FALSE);
-        list_=new MCSBrowserList({13,151,307,230});
-        Add(list_,FALSE);
-        AddActions(u"View",u"Close");
-        list_->Filter(0,u"");
+    MCSBrowserDialog() : CPDialog({3, 0, 316, 283}, u"Variable Manager") {
+        auto *bar = new PegMenuBar({8, 32, 311, 56}, browseMenus);
+        Add(bar, FALSE);
+        auto *tools = new PegToolBar({8, 58, 311, 93});
+        tools->AddButton(BrowseView, CPPEG::ToolIcon::Open);
+        tools->AddButton(BrowseFind, CPPEG::ToolIcon::Common);
+        tools->AddButton(BrowseNext, CPPEG::ToolIcon::Transmit);
+        tools->AddButton(BrowseAll, CPPEG::ToolIcon::Close);
+        Add(tools, FALSE);
+        Add(new PegPrompt({13, 96, 81, 120}, u"Folder:"), FALSE);
+        folders_[0] = u"All folders";
+        for (unsigned f = 0; f < MCS::FolderCount(); ++f) {
+            folders_[f + 1] = MCS::FolderName(f);
+        }
+        folder_ = new PegComboBox({84, 96, 307, 121}, BrowseFolder, folders_,
+                                  MCS::FolderCount() + 1, 0);
+        Add(folder_, FALSE);
+        Add(new PegPrompt({13, 124, 80, 149}, u"Search:"), FALSE);
+        query_ = new PegTextEditor({84, 124, 307, 149});
+        Add(query_, FALSE);
+        list_ = new MCSBrowserList({13, 151, 307, 230});
+        Add(list_, FALSE);
+        AddActions(u"View", u"Close");
+        list_->Filter(0, u"");
     }
 
-    PegTextEditor *Query(){return query_;}
-    void Search(){OnCommand(BrowseFind);}
+    PegTextEditor *Query() {
+        return query_;
+    }
+
+    void Search() {
+        OnCommand(BrowseFind);
+    }
 
   protected:
     bool OnCommand(WORD id) override {
-        if(id==BrowseFolder || id==BrowseFind) {
-            list_->Filter(folder_->SelectedIndex(),query_->Value());
+        if (id == BrowseFolder || id == BrowseFind) {
+            list_->Filter(folder_->SelectedIndex(), query_->Value());
             trace("PEG MCS browser search\n");
             return true;
         }
-        if(id==BrowseNext){list_->Next();trace("PEG MCS browser next\n");return true;}
-        if(id==BrowseAll){query_->Clear();folder_->Select(0);list_->Filter(0,u"");return true;}
-        if(id==BrowseView){list_->Preview();return true;}
-        if(id==BrowseKeyboard){
-            PegMessage m(Parent(),CPPEG::SystemKeyboard);MessageQueue()->Push(m);return true;
+        if (id == BrowseNext) {
+            list_->Next();
+            trace("PEG MCS browser next\n");
+            return true;
+        }
+        if (id == BrowseAll) {
+            query_->Clear();
+            folder_->Select(0);
+            list_->Filter(0, u"");
+            return true;
+        }
+        if (id == BrowseView) {
+            list_->Preview();
+            return true;
+        }
+        if (id == BrowseKeyboard) {
+            PegMessage m(Parent(), CPPEG::SystemKeyboard);
+            MessageQueue()->Push(m);
+            return true;
         }
         return CPDialog::OnCommand(id);
     }
-    void Complete(bool accepted)override {
-        if(accepted){list_->Preview();return;}
-        PegMessage m(Parent(),BrowseDone);MessageQueue()->Push(m);
+
+    void Complete(bool accepted) override {
+        if (accepted) {
+            list_->Preview();
+            return;
+        }
+        PegMessage m(Parent(), BrowseDone);
+        MessageQueue()->Push(m);
     }
+
   private:
-    const TCHAR *folders_[MCS::MaxFolders+1]{};
+    const TCHAR *folders_[MCS::MaxFolders + 1]{};
     PegComboBox *folder_;
     PegTextEditor *query_;
     MCSBrowserList *list_;
@@ -1471,40 +1556,69 @@ class MCSBrowserDialog : public CPDialog {
 
 class MCSBrowserFrame : public CPMainFrame {
   public:
-    explicit MCSBrowserFrame(const PegRect &r):CPMainFrame(r,nullptr,menus,u"MCS Browser") {
-        SetColor(PCI_NORMAL,WHITE);
-        dialog_=new MCSBrowserDialog;
-        dialog_->AddStatus(PSF_NONCLIENT|PSF_ALWAYS_ON_TOP|PSF_VIEWPORT);
-        Add(dialog_,FALSE);
-        keyboard_=new CPSoftKeyboard({2,285,317,495},dialog_->Query());
+    explicit MCSBrowserFrame(const PegRect &r)
+        : CPMainFrame(r, nullptr, menus, u"MCS Browser") {
+        SetColor(PCI_NORMAL, WHITE);
+        dialog_ = new MCSBrowserDialog;
+        dialog_->AddStatus(PSF_NONCLIENT | PSF_ALWAYS_ON_TOP | PSF_VIEWPORT);
+        Add(dialog_, FALSE);
+        keyboard_ = new CPSoftKeyboard({2, 285, 317, 495}, dialog_->Query());
     }
-    bool Active(){return Parent()&&Parent()->First()==this;}
-    bool Hardware(unsigned key,unsigned direction) {
-        if(key==0xb3){if(direction==1)Toggle();return true;}
-        if(direction==3)return false;
-        if(key==0x94){dialog_->Search();return true;}
-        return dialog_->Query()->Input(key==0x97?8:key);
+
+    bool Active() {
+        return Parent() && Parent()->First() == this;
     }
-    bool ClipboardCommand(WORD command)override{return dialog_->Query()->Clipboard(command);}
-    SIGNED Message(const PegMessage &m)override {
-        if(m.wType==BrowseDone || m.wType==PM_CLOSE) {
-            if(keyboard_->Parent())Toggle();
+
+    bool Hardware(unsigned key, unsigned direction) {
+        if (key == 0xb3) {
+            if (direction == 1) {
+                Toggle();
+            }
+            return true;
+        }
+        if (direction == 3) {
+            return false;
+        }
+        if (key == 0x94) {
+            dialog_->Search();
+            return true;
+        }
+        return dialog_->Query()->Input(key == 0x97 ? 8 : key);
+    }
+
+    bool ClipboardCommand(WORD command) override {
+        return dialog_->Query()->Clipboard(command);
+    }
+
+    SIGNED Message(const PegMessage &m) override {
+        if (m.wType == BrowseDone || m.wType == PM_CLOSE) {
+            if (keyboard_->Parent()) {
+                Toggle();
+            }
             trace("PEG MCS browser closed\n");
-            PegMessage close(this,PM_CLOSE);
+            PegMessage close(this, PM_CLOSE);
             return CPMainFrame::Message(close);
         }
         return CPMainFrame::Message(m);
     }
+
   private:
     MCSBrowserDialog *dialog_;
     CPSoftKeyboard *keyboard_;
+
     void Toggle() {
-        if(keyboard_->Parent()){Remove(keyboard_,FALSE);trace("PEG keyboard hidden\n");}
-        else {Add(keyboard_,FALSE);trace("PEG keyboard shown\n");}
+        if (keyboard_->Parent()) {
+            Remove(keyboard_, FALSE);
+            trace("PEG keyboard hidden\n");
+        } else {
+            Add(keyboard_, FALSE);
+            trace("PEG keyboard shown\n");
+        }
         Redraw(*this);
     }
 };
-MCSBrowserFrame *browserFrame=nullptr;
+
+MCSBrowserFrame *browserFrame = nullptr;
 
 constexpr WORD SheetSave = 0x411, SheetLeft = 0x381, SheetRight = 0x382, SheetScroll = 0x383,
                SheetClear = 0x405, SheetHScroll = 0x385;
@@ -2052,7 +2166,9 @@ void OpenKeyboardTest(PegPresentationManager *presentation) {
 }
 
 bool HandleAuxHardwareKey(unsigned key, unsigned direction) {
-    if(browserFrame && browserFrame->Active()) return browserFrame->Hardware(key,direction);
+    if (browserFrame && browserFrame->Active()) {
+        return browserFrame->Hardware(key, direction);
+    }
     if (testFrame && testFrame->Active()) {
         return testFrame->Hardware(key, direction);
     }
@@ -2070,7 +2186,11 @@ void OpenSpreadsheet(PegPresentationManager *presentation) {
 }
 
 void OpenMCSBrowser(PegPresentationManager *presentation) {
-    if(!browserFrame)browserFrame=new MCSBrowserFrame(presentation->mClient);
-    if(!browserFrame->Parent())presentation->Add(browserFrame);
+    if (!browserFrame) {
+        browserFrame = new MCSBrowserFrame(presentation->mClient);
+    }
+    if (!browserFrame->Parent()) {
+        presentation->Add(browserFrame);
+    }
     trace("PEG MCS browser opened\n");
 }

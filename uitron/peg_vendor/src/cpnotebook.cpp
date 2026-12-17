@@ -13,43 +13,60 @@ void Repaint(PegThing &thing) {
 
 // Manager PegNotebook::DrawBk (442079): r.wRight+1 is the shared edge.
 void CPPEG::DrawNotebookTab(PegThing &thing, const PegRect &r, bool active) {
-    const SIGNED l=r.wLeft,t=r.wTop,rr=r.wRight,b=r.wBottom;
-    const COLORVAL shade=active?0xffdf:0xf79e;
-    auto h=[&](SIGNED x1,SIGNED x2,SIGNED y,COLORVAL c) {
-        thing.Line(x1,y,x2,y,PegColor(c,0,CF_NONE));
+    const SIGNED l = r.wLeft, t = r.wTop, rr = r.wRight, b = r.wBottom;
+    const COLORVAL shade = active ? 0xffdf : 0xf79e;
+    auto h = [&](SIGNED x1, SIGNED x2, SIGNED y, COLORVAL c) {
+        thing.Line(x1, y, x2, y, PegColor(c, 0, CF_NONE));
     };
-    auto v=[&](SIGNED x,SIGNED y1,SIGNED y2,COLORVAL c) {
-        thing.Line(x,y1,x,y2,PegColor(c,0,CF_NONE));
+    auto v = [&](SIGNED x, SIGNED y1, SIGNED y2, COLORVAL c) {
+        thing.Line(x, y1, x, y2, PegColor(c, 0, CF_NONE));
     };
-    auto dot=[&](SIGNED x,SIGNED y,COLORVAL c) { h(x,x,y,c); };
-    if(b-t<10) return;
-    h(l+5,rr-4,t,0x8410);
-    h(l+3,rr-2,t+1,0xdedb);
-    h(l+2,rr-1,t+2,0xffdf);
-    h(l+1,rr,t+3,WHITE);
-    h(l,rr+1,t+4,0xef7d);h(l,rr+1,t+5,0xef7d);
-    h(l,rr+1,t+6,0xf7be);h(l,rr+1,t+7,shade);
-    thing.Rectangle({l,SIGNED(t+8),SIGNED(rr+1),SIGNED(b-2)},
-                    PegColor(active?WHITE:0xf7be,active?WHITE:0xf7be,CF_FILL),0);
-    v(l,t+5,b,0x8410);
-    v(l+1,t+6,b,0xef5d);
-    v(l+2,t+6,b,0xf7be);
-    v(l+3,t+6,b-2,0xffdf);
-    v(rr-1,t+6,b,shade);
-    v(rr,t+6,b,0xf7be);
-    v(rr+1,t+5,b,0x8410);
-    if(!active) {
-        h(l+4,rr,b-2,0xef7d);h(l+3,rr,b-1,0xef7d);h(l+3,rr,b,0xef5d);
-        v(l+1,t+5,b,0xdefb);v(l+2,t+3,b,0xdefb);
-        v(l+3,t+6,b-2,0xf7be);v(l+4,t+6,b-4,0xf79e);
-    } else {
-        h(l+1,rr,b,WHITE);h(l+1,rr,b+1,WHITE);
+    auto dot = [&](SIGNED x, SIGNED y, COLORVAL c) { h(x, x, y, c); };
+    if (b - t < 10) {
+        return;
     }
-    dot(l+1,t+3,0x8410);dot(l+1,t+4,0x8410);dot(l+2,t+2,0x8410);
-    dot(l+3,t+1,0x8410);dot(l+4,t+1,0x8410);dot(l+3,t+2,0xef7d);
-    dot(rr,t+3,0x8410);dot(rr,t+4,0x8410);dot(rr-1,t+2,0x8410);
-    dot(rr-2,t+1,0x8410);dot(rr-3,t+1,0x8410);
-    dot(rr-2,t+2,0xef7d);dot(rr-1,t+3,0xef7d);
+    h(l + 5, rr - 4, t, 0x8410);
+    h(l + 3, rr - 2, t + 1, 0xdedb);
+    h(l + 2, rr - 1, t + 2, 0xffdf);
+    h(l + 1, rr, t + 3, WHITE);
+    h(l, rr + 1, t + 4, 0xef7d);
+    h(l, rr + 1, t + 5, 0xef7d);
+    h(l, rr + 1, t + 6, 0xf7be);
+    h(l, rr + 1, t + 7, shade);
+    thing.Rectangle({l, SIGNED(t + 8), SIGNED(rr + 1), SIGNED(b - 2)},
+                    PegColor(active ? WHITE : 0xf7be, active ? WHITE : 0xf7be, CF_FILL), 0);
+    v(l, t + 5, b, 0x8410);
+    v(l + 1, t + 6, b, 0xef5d);
+    v(l + 2, t + 6, b, 0xf7be);
+    v(l + 3, t + 6, b - 2, 0xffdf);
+    v(rr - 1, t + 6, b, shade);
+    v(rr, t + 6, b, 0xf7be);
+    v(rr + 1, t + 5, b, 0x8410);
+    if (!active) {
+        h(l + 4, rr, b - 2, 0xef7d);
+        h(l + 3, rr, b - 1, 0xef7d);
+        h(l + 3, rr, b, 0xef5d);
+        v(l + 1, t + 5, b, 0xdefb);
+        v(l + 2, t + 3, b, 0xdefb);
+        v(l + 3, t + 6, b - 2, 0xf7be);
+        v(l + 4, t + 6, b - 4, 0xf79e);
+    } else {
+        h(l + 1, rr, b, WHITE);
+        h(l + 1, rr, b + 1, WHITE);
+    }
+    dot(l + 1, t + 3, 0x8410);
+    dot(l + 1, t + 4, 0x8410);
+    dot(l + 2, t + 2, 0x8410);
+    dot(l + 3, t + 1, 0x8410);
+    dot(l + 4, t + 1, 0x8410);
+    dot(l + 3, t + 2, 0xef7d);
+    dot(rr, t + 3, 0x8410);
+    dot(rr, t + 4, 0x8410);
+    dot(rr - 1, t + 2, 0x8410);
+    dot(rr - 2, t + 1, 0x8410);
+    dot(rr - 3, t + 1, 0x8410);
+    dot(rr - 2, t + 2, 0xef7d);
+    dot(rr - 1, t + 3, 0xef7d);
 }
 
 PegResizableNotebook::PegResizableNotebook(const PegRect &rect, WORD id, unsigned count)
@@ -128,8 +145,7 @@ PegRect PegResizableNotebook::TabRect(unsigned index) {
         ++width;
     }
     SIGNED x = mReal.wLeft + 2 + width * index;
-    return {x, mReal.wTop, SIGNED(x + width - 2),
-            SIGNED(mReal.wTop + 29)};
+    return {x, mReal.wTop, SIGNED(x + width - 2), SIGNED(mReal.wTop + 29)};
 }
 
 void PegResizableNotebook::DrawTab(unsigned index) {
@@ -142,7 +158,8 @@ void PegResizableNotebook::DrawTab(unsigned index) {
             x = r.wLeft + 3;
         }
         SIGNED y = r.wTop + (r.Height() - TextHeight(labels_[index], &StockFont3)) / 2;
-        CPPEG::DrawShadowText(*this, {x, SIGNED(y + 1)}, labels_[index], &StockFont3, 0x5acb, false);
+        CPPEG::DrawShadowText(*this, {x, SIGNED(y + 1)}, labels_[index], &StockFont3, 0x5acb,
+                              false);
     }
 }
 

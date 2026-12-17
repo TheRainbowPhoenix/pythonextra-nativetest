@@ -408,7 +408,7 @@ class FinancialModuleWindow : public CPModuleWindow {
             valid = Read(0, a) && Read(1, b) && Read(2, c) && a >= 0;
             value = -c * (a / (basis_ ? 360 : 365)) * (b / 100);
             if (index == 4) {
-                value -= c;
+                value = value - c;
             }
         } else if (page_ == 5) {
             if (index == 0) {

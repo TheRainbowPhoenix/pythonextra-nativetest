@@ -91,7 +91,7 @@ N/I%/PV/SI/SFV and 360/365-day basis (_simp_calc_si and _simp_calc_sfv,
 Break-Even Point (517395) supplies the seven field IDs 0x2e..0x34.
 The current graph is a calculated revenue/cost preview, not stock plot
 fidelity. Other catalog entries are disabled. The numeric backend uses
-bounded binary floating point, not the original OBCD engine; only the
+bounded four-place decimal fixed point, not the original OBCD engine; only the
 explicit solve operations in econ.cpp are supported. Data is session-only
 and reset on page navigation. The format dialog implements day basis only.
 

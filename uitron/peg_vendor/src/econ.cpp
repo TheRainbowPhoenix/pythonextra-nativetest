@@ -45,9 +45,130 @@ void Repaint(PegThing &thing) {
     }
 }
 
-// Bounded decimal conversion; the original CPOBCDEdit uses a decimal CAS type.
-// This small numeric backend is independent of the UI and rejects malformed input.
-bool ReadNumber(const TCHAR *p, double &out) {
+// SH4A no-FPU build: decimal fixed point (four fractional digits). Avoid
+// compiler runtime divide/floating-point calls. Out-of-range operations fail.
+using Wide = unsigned long long;
+constexpr int Scale = 10000, Limit = 1000000000;
+
+Wide DivideUnsigned(Wide n, Wide d, Wide &remainder) {
+    Wide q = 0;
+    remainder = 0;
+    for (unsigned i = 0; i < 64; ++i) {
+        remainder = (remainder << 1) | ((n & (1ULL << 63)) ? 1 : 0);
+        n <<= 1;
+        q <<= 1;
+        if (remainder >= d) {
+            remainder -= d;
+            q |= 1;
+        }
+    }
+    return q;
+}
+
+Wide Magnitude(long long n) {
+    return n < 0 ? Wide(-n) : Wide(n);
+}
+
+long long Product(int a, int b) {
+    Wide x = Magnitude(a), y = Magnitude(b), result = 0;
+    while (y) {
+        if (y & 1) {
+            result += x;
+        }
+        x <<= 1;
+        y >>= 1;
+    }
+    return (a < 0) != (b < 0) ? -static_cast<long long>(result)
+                               : static_cast<long long>(result);
+}
+
+long long RoundedDivide(long long n, long long d) {
+    Wide remainder = 0, divisor = Magnitude(d);
+    Wide q = DivideUnsigned(Magnitude(n), divisor, remainder);
+    if ((remainder << 1) >= divisor) {
+        ++q;
+    }
+    return (n < 0) != (d < 0) ? -static_cast<long long>(q) : static_cast<long long>(q);
+}
+
+class Decimal {
+  public:
+    Decimal(int whole = 0) : raw_(0), valid_(false) {
+        *this = FromRaw(Product(whole, Scale));
+    }
+
+    static Decimal FromRaw(long long raw) {
+        return raw < -Limit || raw > Limit ? Decimal(0, false)
+                                            : Decimal(static_cast<int>(raw), true);
+    }
+
+    bool Valid() const {
+        return valid_;
+    }
+
+    int Raw() const {
+        return raw_;
+    }
+
+    SIGNED Integer() const {
+        Wide remainder;
+        Wide whole = DivideUnsigned(Magnitude(raw_), Scale, remainder);
+        return raw_ < 0 ? -SIGNED(whole) : SIGNED(whole);
+    }
+
+    Decimal operator-() const {
+        return valid_ ? FromRaw(-raw_) : Decimal(0, false);
+    }
+
+    Decimal operator+(Decimal b) const {
+        return valid_ && b.valid_ ? FromRaw(static_cast<long long>(raw_) + b.raw_)
+                                   : Decimal(0, false);
+    }
+
+    Decimal operator-(Decimal b) const {
+        return *this + -b;
+    }
+
+    Decimal operator*(Decimal b) const {
+        return valid_ && b.valid_ ? FromRaw(RoundedDivide(Product(raw_, b.raw_), Scale))
+                                   : Decimal(0, false);
+    }
+
+    Decimal operator/(Decimal b) const {
+        return valid_ && b.valid_ && b.raw_
+                   ? FromRaw(RoundedDivide(Product(raw_, Scale), b.raw_))
+                   : Decimal(0, false);
+    }
+
+    bool operator<(Decimal b) const {
+        return valid_ && b.valid_ && raw_ < b.raw_;
+    }
+
+    bool operator>(Decimal b) const {
+        return b < *this;
+    }
+
+    bool operator<=(Decimal b) const {
+        return valid_ && b.valid_ && raw_ <= b.raw_;
+    }
+
+    bool operator>=(Decimal b) const {
+        return b <= *this;
+    }
+
+    bool operator!=(Decimal b) const {
+        return valid_ && b.valid_ && raw_ != b.raw_;
+    }
+
+  private:
+    Decimal(int raw, bool valid) : raw_(raw), valid_(valid) {
+    }
+
+    int raw_;
+    bool valid_;
+};
+
+bool ReadNumber(const TCHAR *p, Decimal &out) {
     if (!p || !*p) {
         return false;
     }
@@ -55,7 +176,7 @@ bool ReadNumber(const TCHAR *p, double &out) {
     if (minus || *p == u'+') {
         ++p;
     }
-    double v = 0, factor = 1;
+    int whole = 0, fraction = 0, places = 0;
     bool decimal = false, digit = false;
     for (; *p; ++p) {
         if (*p == u'.' && !decimal) {
@@ -63,50 +184,56 @@ bool ReadNumber(const TCHAR *p, double &out) {
         } else if (*p >= u'0' && *p <= u'9') {
             digit = true;
             if (decimal) {
-                factor *= 0.1;
-                v += (*p - u'0') * factor;
+                if (places == 4) {
+                    return false;
+                }
+                fraction = fraction * 10 + (*p - u'0');
+                ++places;
             } else {
-                v = v * 10 + (*p - u'0');
-            }
-            if (v > 100000000.0) {
-                return false;
+                whole = whole * 10 + (*p - u'0');
+                if (whole > 100000) {
+                    return false;
+                }
             }
         } else {
             return false;
         }
     }
-    out = minus ? -v : v;
-    return digit;
+    while (places++ < 4) {
+        fraction *= 10;
+    }
+    long long raw = Product(whole, Scale) + fraction;
+    out = Decimal::FromRaw(minus ? -raw : raw);
+    return digit && out.Valid();
 }
 
-bool FormatNumber(double value, TCHAR *buffer) {
-    if (!(value >= -100000000.0 && value <= 100000000.0)) {
+bool FormatNumber(Decimal value, TCHAR *buffer) {
+    if (!value.Valid()) {
         return false;
     }
-    if (value < 0) {
+    if (value.Raw() < 0) {
         *buffer++ = u'-';
-        value = -value;
     }
-    unsigned whole = static_cast<unsigned>(value);
-    unsigned fraction = static_cast<unsigned>((value - whole) * 10000 + 0.5);
-    if (fraction == 10000) {
-        ++whole;
-        fraction = 0;
-    }
+    Wide fraction;
+    Wide whole = DivideUnsigned(Magnitude(value.Raw()), Scale, fraction);
     TCHAR reverse[12];
     unsigned count = 0;
     do {
-        reverse[count++] = u'0' + whole % 10;
-        whole /= 10;
+        Wide digit;
+        whole = DivideUnsigned(whole, 10, digit);
+        reverse[count++] = u'0' + unsigned(digit);
     } while (whole);
     while (count) {
         *buffer++ = reverse[--count];
     }
     if (fraction) {
         *buffer++ = u'.';
-        for (unsigned place = 1000; place; place /= 10) {
-            *buffer++ = u'0' + fraction / place;
-            fraction %= place;
+        constexpr unsigned places[] = {1000, 100, 10, 1};
+        for (unsigned place : places) {
+            Wide rest;
+            Wide digit = DivideUnsigned(fraction, place, rest);
+            *buffer++ = u'0' + unsigned(digit);
+            fraction = rest;
             if (!fraction) {
                 break;
             }
@@ -154,12 +281,13 @@ class FinancialPlot : public PegThing {
         RemoveStatus(PSF_SELECTABLE | PSF_ACCEPTS_FOCUS);
     }
 
-    void Update(double price, double cost, double fixed, double quantity) {
+    void Update(Decimal price, Decimal cost, Decimal fixed, Decimal quantity) {
         price_ = price;
         cost_ = cost;
         fixed_ = fixed;
         quantity_ = quantity;
-        valid_ = true;
+        Decimal xmax = quantity_ > 0 ? quantity_ * 3 / 2 : Decimal(1);
+        valid_ = xmax.Valid() && (price_ * xmax).Valid() && (fixed_ + cost_ * xmax).Valid();
         Repaint(*this);
     }
 
@@ -171,8 +299,8 @@ class FinancialPlot : public PegThing {
         if (valid_) {
             const SIGNED l = mReal.wLeft + 12, r = mReal.wRight - 10;
             const SIGNED t = mReal.wTop + 27, b = mReal.wBottom - 12;
-            const double xmax = quantity_ > 0 ? quantity_ * 1.5 : 1;
-            double ymax = price_ * xmax;
+            const Decimal xmax = quantity_ > 0 ? quantity_ * 3 / 2 : Decimal(1);
+            Decimal ymax = price_ * xmax;
             if (fixed_ + cost_ * xmax > ymax) {
                 ymax = fixed_ + cost_ * xmax;
             }
@@ -181,20 +309,20 @@ class FinancialPlot : public PegThing {
             }
             Line(l, t, l, b, PegColor(0x8410, 0, CF_NONE));
             Line(l, b, r, b, PegColor(0x8410, 0, CF_NONE));
-            const SIGNED revenueY = b - SIGNED(price_ * xmax / ymax * (b - t));
-            const SIGNED costStart = b - SIGNED(fixed_ / ymax * (b - t));
-            const SIGNED costEnd = b - SIGNED((fixed_ + cost_ * xmax) / ymax * (b - t));
+            const SIGNED revenueY = b - (price_ * xmax / ymax * (b - t)).Integer();
+            const SIGNED costStart = b - (fixed_ / ymax * (b - t)).Integer();
+            const SIGNED costEnd = b - ((fixed_ + cost_ * xmax) / ymax * (b - t)).Integer();
             Line(l, b, r, revenueY, PegColor(0x001f, 0, CF_NONE), 2);
             Line(l, costStart, r, costEnd, PegColor(0xf800, 0, CF_NONE), 2);
-            const SIGNED x = l + SIGNED(quantity_ / xmax * (r - l));
-            const SIGNED y = b - SIGNED(price_ * quantity_ / ymax * (b - t));
+            const SIGNED x = l + (quantity_ / xmax * (r - l)).Integer();
+            const SIGNED y = b - (price_ * quantity_ / ymax * (b - t)).Integer();
             Rectangle({x - 2, y - 2, x + 2, y + 2}, PegColor(0x0000, 0x0000, CF_FILL), 0);
         }
         EndDraw();
     }
 
   private:
-    double price_ = 0, cost_ = 0, fixed_ = 0, quantity_ = 0;
+    Decimal price_ = 0, cost_ = 0, fixed_ = 0, quantity_ = 0;
     bool valid_ = false;
 };
 
@@ -274,37 +402,37 @@ class FinancialModuleWindow : public CPModuleWindow {
     }
 
     void Solve(unsigned index) {
-        double a = 0, b = 0, c = 0, value = 0;
+        Decimal a = 0, b = 0, c = 0, value = 0;
         bool valid = false;
         if (page_ == 0 && (index == 3 || index == 4)) {
             valid = Read(0, a) && Read(1, b) && Read(2, c) && a >= 0;
-            value = -c * a * b / (100 * (basis_ ? 360 : 365));
+            value = -c * (a / (basis_ ? 360 : 365)) * (b / 100);
             if (index == 4) {
                 value -= c;
             }
         } else if (page_ == 5) {
             if (index == 0) {
                 valid = Read(1, b) && Read(2, c);
-                value = b * (1 - c / 100);
+                value = b * (Decimal(1) - c / 100);
             } else if (index == 1) {
                 valid = Read(0, a) && Read(2, c) && c != 100;
                 if (valid) {
-                    value = a / (1 - c / 100);
+                    value = a / (Decimal(1) - c / 100);
                 }
             } else if (index == 2) {
                 valid = Read(0, a) && Read(1, b) && b != 0;
                 if (valid) {
-                    value = (b - a) * 100 / b;
+                    value = ((b - a) / b) * 100;
                 }
             }
         } else if (page_ == 9 && (index == 4 || index == 5)) {
-            double profit = 0;
+            Decimal profit = 0;
             valid = Read(0, a) && Read(1, b) && Read(2, c) && Read(3, profit) && a > b &&
                     a > 0 && b >= 0 && c >= 0 && c + profit >= 0;
             if (valid) {
                 value = (c + profit) / (a - b);
                 if (index == 5) {
-                    value *= a;
+                    value = value * a;
                 }
             }
         }
@@ -329,9 +457,9 @@ class FinancialModuleWindow : public CPModuleWindow {
     }
 
     void ShowPlot() {
-        double price, cost, fixed;
+        Decimal price, cost, fixed;
         if (page_ != 9 || !Read(0, price) || !Read(1, cost) || !Read(2, fixed) ||
-            price <= cost || cost < 0 || fixed < 0) {
+            price <= cost || cost < 0 || fixed < 0 || !(fixed / (price - cost)).Valid()) {
             Status(u"Enter PRC, VCU and FC first");
             return;
         }
@@ -352,7 +480,7 @@ class FinancialModuleWindow : public CPModuleWindow {
     PegPrompt *status_ = nullptr;
     FinancialPlot *plot_ = nullptr;
 
-    bool Read(unsigned i, double &v) {
+    bool Read(unsigned i, Decimal &v) {
         return fields_[i] && ReadNumber(fields_[i]->DataGet(), v);
     }
 

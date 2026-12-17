@@ -74,3 +74,32 @@ variant; MCS Browser is an explicit port extension. User Name remains
 disabled, not a fake implementation. One cascading level is implemented
 with nested pointer capture and cleanup; keyboard menu navigation and
 arbitrary-depth cascades remain future work.
+
+## Econ / Financial application
+
+SH FUN_8026b5dc (523155) and Manager FinancialCalculationMenuPage (519333)
+provide the 15 labels (English language IDs 0x6c3..0x6d1), button IDs
+0xb54..0xb62 and 20-pixel margins. The current 24-pixel row spacing is an
+intentional readability adaptation to the existing CPPEG button renderer.
+Manager FinancialModuleWindow::AddUI (510977) establishes back, forward,
+cut/copy/paste and a drop-down toolbar. The port uses existing toolbar icons
+as substitutes; the original history/CPDropDownButton is not yet ported.
+FinancialPage::AddField (513411) establishes left labels or solve buttons
+and numeric edits starting near x=100. Simple Interest (514116) uses
+N/I%/PV/SI/SFV and 360/365-day basis (_simp_calc_si and _simp_calc_sfv,
+504350/504407). Cost/Sell/Margin (516007) uses three solve fields.
+Break-Even Point (517395) supplies the seven field IDs 0x2e..0x34.
+The current graph is a calculated revenue/cost preview, not stock plot
+fidelity. Other catalog entries are disabled. The numeric backend uses
+bounded binary floating point, not the original OBCD engine; only the
+explicit solve operations in econ.cpp are supported. Data is session-only
+and reset on page navigation. The format dialog implements day basis only.
+
+UI catalog to port next: CPOBCDEdit and CPIntEdit (Manager 931006 and
+FinancialPage::AddField); CPDropDownButton/CPButtonGrid (341843/340787);
+PegButtonStatusBar (510941); FinancialCalenderTabPage and AddDateField
+(513603/513778); Cash Flow list editor (514825); page history and persistence
+(FinancialDocument 508731 onward); compound interest, amortization, interest
+conversion, day count, depreciation, bond calculation, margin of safety,
+operating/financial/combined leverage, quantity conversion. Existing PEG
+text fields and dialogs are reused instead of duplicating a second toolkit.

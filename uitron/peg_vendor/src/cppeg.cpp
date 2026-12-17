@@ -716,8 +716,8 @@ void PegMenuBar::OpenSubMenu(const PegMenuDescription *desc, const PegRect &anch
     if (y + height - 1 > bounds.wBottom) {
         y = bounds.wBottom - height + 1;
     }
-    submenu_ =
-        new PegMenu({x, y, SIGNED(x + width - 1), SIGNED(y + height - 1)}, desc, this, application_);
+    submenu_ = new PegMenu({x, y, SIGNED(x + width - 1), SIGNED(y + height - 1)}, desc, this,
+                           application_);
     Parent()->Add(submenu_, FALSE);
     submenu_->CapturePointer();
     Redraw(*Parent());

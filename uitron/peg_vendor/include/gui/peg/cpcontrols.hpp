@@ -160,3 +160,8 @@ class PegResizableNotebook : public PegWindow {
     PegRect TabRect(unsigned i);
     void DrawTab(unsigned i);
 };
+
+namespace CPPEG {
+void DrawNotebookTab(PegThing &thing, const PegRect &rect, bool active);
+}
+void OpenMCSBrowser(PegPresentationManager *presentation);

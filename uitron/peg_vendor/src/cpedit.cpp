@@ -482,19 +482,10 @@ class CPKeyboardTab : public PegButton {
     void Draw() override {
         BeginDraw();
         const auto r = mReal;
-        Rectangle(r, PegColor(0x8410, selected_ ? WHITE : 0xf7be, CF_FILL), 1);
-        for (SIGNED y = 0; y < 8; ++y) {
-            const COLORVAL colors[] = {
-                0x8410, 0xdedb, 0xffdf, WHITE,
-                0xef7d, 0xef7d, 0xf7be, COLORVAL(selected_ ? 0xffdf : 0xf79e)};
-            static constexpr SIGNED insets[] = {5, 3, 2, 1, 0, 0, 0, 0};
-            Line(r.wLeft + insets[y], r.wTop + y, r.wRight - insets[y], r.wTop + y,
-                 PegColor(colors[y], 0, CF_NONE));
-        }
+        CPPEG::DrawNotebookTab(*this, r, selected_);
         SIGNED x = r.wLeft + (r.Width() - TextWidth(label_, &StockFont3)) / 2;
         SIGNED y = r.wTop + (r.Height() - TextHeight(label_, &StockFont3)) / 2;
-        CPPEG::DrawShadowText(*this, {x, y}, label_, &StockFont3, selected_ ? BLACK : 0x5acb,
-                              !selected_);
+        CPPEG::DrawShadowText(*this, {x, SIGNED(y + 1)}, label_, &StockFont3, 0x5acb, false);
         EndDraw();
     }
 

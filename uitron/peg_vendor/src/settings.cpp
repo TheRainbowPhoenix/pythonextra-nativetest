@@ -10,20 +10,28 @@ constexpr WORD Lang = 0x451, Keyboard = 0x452, Battery = 0x457, Memory = 0x450, 
 const TCHAR *const langs[] = {u"Deutsch", u"English", u"Espa\ued12ol", u"Fran\ued08ais",
                               u"Suomi"};
 const TCHAR *const keys[] = {u"QWERTY", u"AZERTY", u"QWERTZ", u"ABC"};
+constexpr WORD Power=0x44f, Ending=0x454, Launcher=0x458, Browser=0x459;
+const TCHAR *const apoOptions[]={u"10 min",u"60 min"};
+const TCHAR *const backlightOptions[]={u"30 sec",u"1 min",u"3 min",u"10 min"};
+const TCHAR *const endingOptions[]={u"Default",u"(Undefined)",u"Select Picture File\uee8f"};
+const TCHAR *const imaginaryOptions[]={u"\uee01",u"\ueeaf"};
+unsigned apo=0,backlight=1,ending=0,imaginary=0;
 const TCHAR *const batteries[] = {u"Alkaline", u"Ni-MH"};
 const PegMenuDescription sysMenu[] = {
     {u"About", About, AF_ENABLED, nullptr},
     {u"Touch Panel Alignment", 0x44d, 0, nullptr},
-    {u"Ending Screen", 0x454, 0, nullptr},
+    {u"Ending Screen", Ending, AF_ENABLED, nullptr},
     {u"Memory Management", Memory, AF_ENABLED, nullptr},
     {u"Shift Keys", 0x456, 0, nullptr},
     {u"Keyboard", Keyboard, AF_ENABLED, nullptr},
     {u"Language", Lang, AF_ENABLED, nullptr},
-    {u"Power Properties", 0x44f, 0, nullptr},
+    {u"Power Properties", Power, AF_ENABLED, nullptr},
     {u"Display Settings", 0x455, 0, nullptr},
     {u"Battery Settings", Battery, AF_ENABLED, nullptr},
     {u"Initialize", 0x453, 0, nullptr},
     {u"Reset", 0x44e, 0, nullptr},
+    {u"Hollyhock Launcher", Launcher, AF_ENABLED, nullptr},
+    {u"MCS Browser", Browser, AF_ENABLED, nullptr},
     {nullptr, 0, 0, nullptr},
 };
 const PegMenuDescription menus[] = {{u"System", 0, AF_ENABLED, sysMenu},
@@ -164,14 +172,41 @@ class SystemModule : public CPModuleWindow {
 class SettingDialog : public CPDialog {
   public:
     SettingDialog(unsigned item, bool confirm = false, unsigned selected = 0)
-        : CPDialog({10, 0, 308, SIGNED(item == 0 || confirm ? 358 : 258)},
+        : CPDialog({10, 0, 308, SIGNED(item == 4 ? 499 : item == 5 ? 383 : item == 6 ? 283 : item == 0 || confirm ? 358 : 258)},
                    confirm     ? u"Warning"
                    : item == 0 ? u"Language"
                    : item == 1 ? u"Keyboard"
                    : item == 2 ? u"Battery Settings"
+                   : item == 4 ? u"Power Properties"
+                   : item == 5 ? u"Ending Screen"
+                   : item == 6 ? u"Hollyhock Launcher"
                                : u"About"),
           item_(item), confirm_(confirm), selected_(selected) {
-        if (item == 3) {
+        if (item == 4) {
+            Add(new PegPrompt({20,49,295,75},u"Auto Power Off"),FALSE);
+            first_=new PegComboBox({125,78,295,103},200,apoOptions,2,apo);
+            Add(first_,FALSE);
+            Text({20,112,295,176},u"After the selected time, power is turned off automatically.");
+            Add(new PegPrompt({20,182,295,207},u"Backlight Duration"),FALSE);
+            second_=new PegComboBox({125,212,295,237},201,backlightOptions,4,backlight);
+            Add(second_,FALSE);
+            Text({20,245,295,320},u"Backlight turns off when specified time elapses after last key operation.");
+            Text({20,345,295,400},u"Session settings only. Power hardware is not connected.");
+            AddActions();
+        } else if (item == 5) {
+            Text({20,50,295,110},u"Just before power is turned off, a selected picture appears on the screen.");
+            first_=new PegComboBox({30,120,285,145},200,endingOptions,3,ending);
+            Add(first_,FALSE);
+            Add(new PegTextButton({60,180,255,215},u"Select Picture File",Browser),FALSE);
+            Text({20,240,295,305},u"Picture storage and shutdown rendering are not yet connected.");
+            AddActions();
+        } else if (item == 6) {
+            Text({20,55,295,104},u"Select imaginary unit:");
+            choices_=new PegVertList({40,111,278,194});
+            choices_->AddChoices(imaginaryOptions,2,imaginary,120);
+            Add(choices_,FALSE);
+            AddActions();
+        } else if (item == 3) {
             Add(new PegPrompt({20, 57, 295, 85}, u"CPPEG / PVOS 7002"), FALSE);
             Add(new PegPrompt({20, 94, 295, 122}, u"Native SH4 diagnostic port"), FALSE);
             AddActions(u"OK", u"Cancel");
@@ -216,10 +251,15 @@ class SettingDialog : public CPDialog {
     }
 
     unsigned Selection() const {
-        return choices_ ? choices_->SelectedId() - 120 : selected_;
+        return choices_ ? choices_->SelectedId() - 120 : first_ ? first_->SelectedIndex() : selected_;
     }
 
+    unsigned Second() const { return second_?second_->SelectedIndex():0; }
   protected:
+    bool OnCommand(WORD id) override {
+        if(id==Browser) { OpenMCSBrowser(Presentation()); return true; }
+        return CPDialog::OnCommand(id);
+    }
     void Complete(bool accepted) override {
         if (!Parent() || finished_) {
             return;
@@ -236,6 +276,12 @@ class SettingDialog : public CPDialog {
     unsigned selected_;
     bool finished_ = false;
     PegVertList *choices_ = nullptr;
+    PegComboBox *first_=nullptr,*second_=nullptr;
+    void Text(const PegRect &r,const TCHAR *text) {
+        auto *box=new PegTextBox(r,0,FF_NONE|TJ_LEFT|EF_WRAP,text,1000);
+        box->SetFont(&StockFont3);box->SetColor(PCI_NTEXT,0x5acb);box->SetTextShadow(TRUE);
+        Add(box,FALSE);
+    }
 };
 
 class SystemFrame : public CPMainFrame {
@@ -247,12 +293,12 @@ class SystemFrame : public CPMainFrame {
         bar->AddButton(0x44e, ToolIcon::SysReset, false);
         bar->AddButton(0x453, ToolIcon::SysInit, false);
         bar->AddButton(0x455, ToolIcon::SysDisplay, false);
-        bar->AddButton(0x44f, ToolIcon::SysPower, false);
+        bar->AddButton(Power, ToolIcon::SysPower);
         bar->AddButton(Lang, ToolIcon::SysLang);
         bar->AddButton(Keyboard, ToolIcon::SysKeyboard);
         bar->AddButton(0x456, ToolIcon::SysShift, false);
         bar->AddButton(Memory, ToolIcon::SysMemory);
-        bar->AddButton(0x454, ToolIcon::SysEnding, false);
+        bar->AddButton(Ending, ToolIcon::SysEnding);
         bar->AddButton(0x44d, ToolIcon::SysTouch, false);
         bar->AddButton(Battery, ToolIcon::SysBattery);
         bar->AddButton(About, ToolIcon::SysAbout);
@@ -268,6 +314,7 @@ class SystemFrame : public CPMainFrame {
         if (m.wType == Result && dialog_) {
             unsigned item = dialog_->Item(), value = dialog_->Selection();
             bool confirm = dialog_->Confirm();
+            unsigned second=dialog_->Second();
             Remove(dialog_, FALSE);
             delete dialog_;
             dialog_ = nullptr;
@@ -277,6 +324,12 @@ class SystemFrame : public CPMainFrame {
                 CPPEG::SetSetupSelection(item, value);
                 SetStatusText(langs[CPPEG::SetupSelection(0)]);
                 trace("PEG settings selection saved\n");
+            }
+            if(m.iData && item>=4) {
+                if(item==4) {apo=value;backlight=second;}
+                else if(item==5) ending=value;
+                else if(item==6) imaginary=value;
+                trace("PEG settings options saved\n");
             }
             Repaint(*this);
             return 0;
@@ -297,6 +350,8 @@ class SystemFrame : public CPMainFrame {
         if (dialog_) {
             return true;
         }
+        if(id==Browser) {OpenMCSBrowser(Presentation());return true;}
+        if(id==Power || id==Ending || id==Launcher) {ShowDialog(id==Power?4:id==Ending?5:6);return true;}
         if (id == Lang || id == Keyboard || id == Battery || id == About) {
             ShowDialog(id == Lang ? 0 : id == Keyboard ? 1 : id == Battery ? 2 : 3);
             return true;

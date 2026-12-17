@@ -433,8 +433,7 @@ void PegTextButton::Draw() {
 
 PegMenuButton::PegMenuButton(const PegRect &rect, const PegMenuDescription &desc, WORD id,
                              bool inBar)
-    : PegTextButton(rect, desc.pText, id, desc.wStyle), inBar_(inBar),
-      submenu_(desc.pSubMenu) {
+    : PegTextButton(rect, desc.pText, id, desc.wStyle), inBar_(inBar), submenu_(desc.pSubMenu) {
     Type(TYPE_MENU_BUTTON);
     if (desc.wStyle & BF_SEPARATOR) {
         RemoveStatus(PSF_SELECTABLE);
@@ -717,8 +716,8 @@ void PegMenuBar::OpenSubMenu(const PegMenuDescription *desc, const PegRect &anch
     if (y + height - 1 > bounds.wBottom) {
         y = bounds.wBottom - height + 1;
     }
-    submenu_ = new PegMenu({x, y, SIGNED(x + width - 1), SIGNED(y + height - 1)}, desc,
-                           this, application_);
+    submenu_ =
+        new PegMenu({x, y, SIGNED(x + width - 1), SIGNED(y + height - 1)}, desc, this, application_);
     Parent()->Add(submenu_, FALSE);
     submenu_->CapturePointer();
     Redraw(*Parent());

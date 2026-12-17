@@ -317,7 +317,15 @@ class FinancialModuleWindow : public CPModuleWindow {
         fields_[index]->DataSet(result);
         Repaint(*fields_[index]);
         Status(u"Calculated");
-        trace("PEG econ solved\n");
+        char line[24];
+        unsigned n = 0;
+        for (; result[n]; ++n) {
+            line[n] = static_cast<char>(result[n]);
+        }
+        line[n] = 0;
+        trace("PEG econ result ");
+        trace(line);
+        trace("\nPEG econ solved\n");
     }
 
     void ShowPlot() {

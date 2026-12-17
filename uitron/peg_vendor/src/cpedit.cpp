@@ -1110,6 +1110,9 @@ class KeyboardTestDialog : public CPDialog {
         Add(new PegPrompt({20, 52, 295, 80}, u"Enter text:"), FALSE);
         field_ = new PegTextEditor({20, 86, 296, 150});
         Add(field_, FALSE);
+        Add(new PegTextButton({20,160,103,195},u"Copy",CPPEG::SystemCopy),FALSE);
+        Add(new PegTextButton({110,160,193,195},u"Cut",CPPEG::SystemCut),FALSE);
+        Add(new PegTextButton({200,160,296,195},u"Paste",CPPEG::SystemPaste),FALSE);
         AddActions(u"OK");
     }
 
@@ -1118,6 +1121,11 @@ class KeyboardTestDialog : public CPDialog {
     }
 
   protected:
+    bool OnCommand(WORD id) override {
+        if(id==CPPEG::SystemCopy||id==CPPEG::SystemCut||id==CPPEG::SystemPaste)
+            return field_->Clipboard(id);
+        return CPDialog::OnCommand(id);
+    }
     void Complete(bool accepted) override {
         PegMessage result(Parent(), TestDone);
         result.iData = accepted;

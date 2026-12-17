@@ -11,7 +11,8 @@ constexpr SIGNED StatusHeight = 24;
 // Stock action-bar signals, translated to collision-free PEG 1.0 messages.
 constexpr WORD SystemOption = 0x318, SystemZoom = 0x328, SystemSwap = 0x338;
 constexpr WORD SystemClose = 0x3f8, SystemKeyboard = 0x368, SystemSettings = 0xf20;
-constexpr WORD SystemCut = 0xf40, SystemCopy = 0xf41, SystemPaste = 0xf42, SystemSelectAll = 0xf43;
+constexpr WORD SystemCut = 0xf40, SystemCopy = 0xf41, SystemPaste = 0xf42,
+               SystemSelectAll = 0xf43;
 void SetClipboardText(const TCHAR *text, unsigned length);
 const TCHAR *GetClipboardText();
 unsigned ClipboardLength();
@@ -174,8 +175,15 @@ class CPMainFrame : public PegDecoratedWindow {
     bool AttachToolBar(PegThing *toolbar);
     // Original frame-level HM_SYS_ZOOM / HM_SYS_SWAP commands.
     static constexpr WORD ResizeCommand = CPPEG::SystemZoom, SwapCommand = CPPEG::SystemSwap;
-    bool IsApplication() const { return !title_ && menu_ && !dialogChrome_; }
-    bool HasSecondWindow() const { return top_ && bottom_; }
+
+    bool IsApplication() const {
+        return !title_ && menu_ && !dialogChrome_;
+    }
+
+    bool HasSecondWindow() const {
+        return top_ && bottom_;
+    }
+
     virtual bool ClipboardCommand(WORD command);
     void AttachPanes(CPModuleWindow *top, CPModuleWindow *bottom, bool show = true);
     void AttachSecondWindow(CPModuleWindow *bottom);

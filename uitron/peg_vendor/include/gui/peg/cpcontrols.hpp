@@ -137,21 +137,26 @@ class CPScrollBar : public PegThing {
 
 class PegResizableNotebook : public PegWindow {
   public:
-    static constexpr unsigned MaxTabs=8;
+    static constexpr unsigned MaxTabs = 8;
     PegResizableNotebook(const PegRect &rect, WORD id, unsigned count);
     ~PegResizableNotebook() override;
-    void SetTabString(unsigned index,const TCHAR *text);
-    void SetPageClient(unsigned index,PegThing *page);
+    void SetTabString(unsigned index, const TCHAR *text);
+    void SetPageClient(unsigned index, PegThing *page);
     void SelectTab(unsigned index);
-    unsigned SelectedTab() const { return selected_; }
+
+    unsigned SelectedTab() const {
+        return selected_;
+    }
+
     PegRect PageRectangle() const;
     void Resize(PegRect rect) override;
     void Draw() override;
     SIGNED Message(const PegMessage &message) override;
+
   private:
     const TCHAR *labels_[MaxTabs]{};
     PegThing *pages_[MaxTabs]{};
-    unsigned count_,selected_=0;
+    unsigned count_, selected_ = 0;
     PegRect TabRect(unsigned i);
     void DrawTab(unsigned i);
 };

@@ -61,5 +61,5 @@ void StartFirstBootSetup(PegPresentationManager *presentation);
 
 namespace CPPEG {
 unsigned SetupSelection(unsigned item);
-void SetSetupSelection(unsigned item,unsigned value);
-}
+void SetSetupSelection(unsigned item, unsigned value);
+} // namespace CPPEG

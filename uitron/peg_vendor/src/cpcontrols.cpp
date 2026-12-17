@@ -132,12 +132,16 @@ void PegBitmapButton::Draw() {
     static const UCHAR *const sheetIcons[] = {iconDecimal, iconBold,   iconMath,   iconJustify,
                                               iconCell,    iconPlot,   iconDelRow, iconDelCol,
                                               iconInsRow,  iconInsCol, iconFill,   iconSort};
-    static const UCHAR *const systemIcons[] = {iconSysReset, iconSysInit, iconSysDisplay, iconSysPower, iconSysLang, iconSysKeyboard, iconSysShift, iconSysMemory, iconSysEnding, iconSysTouch, iconSysBattery, iconSysAbout};
+    static const UCHAR *const systemIcons[] = {iconSysReset, iconSysInit,    iconSysDisplay,
+                                               iconSysPower, iconSysLang,    iconSysKeyboard,
+                                               iconSysShift, iconSysMemory,  iconSysEnding,
+                                               iconSysTouch, iconSysBattery, iconSysAbout};
     const UCHAR *bits =
         static_cast<unsigned>(icon_) >= static_cast<unsigned>(CPPEG::ToolIcon::SysReset)
-        ? systemIcons[static_cast<unsigned>(icon_)-static_cast<unsigned>(CPPEG::ToolIcon::SysReset)] :
-        icon_ == CPPEG::ToolIcon::Resize ? resizeMask
-        : icon_ == CPPEG::ToolIcon::Swap ? swapMask
+            ? systemIcons[static_cast<unsigned>(icon_) -
+                          static_cast<unsigned>(CPPEG::ToolIcon::SysReset)]
+        : icon_ == CPPEG::ToolIcon::Resize ? resizeMask
+        : icon_ == CPPEG::ToolIcon::Swap   ? swapMask
         : static_cast<unsigned>(icon_) >= static_cast<unsigned>(CPPEG::ToolIcon::Decimal)
             ? sheetIcons[static_cast<unsigned>(icon_) -
                          static_cast<unsigned>(CPPEG::ToolIcon::Decimal)]

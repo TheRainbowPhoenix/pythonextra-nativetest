@@ -562,10 +562,10 @@ def test(qemu, elf, out, direct=False, action_strip=False):
                 plot_pixels = region(graph, 13, 356, 294, 113)
                 assert rgb565(0x001f) in plot_pixels and rgb565(0xf800) in plot_pixels
                 close_app()
-                down_at(45, 440)
-                up_at(45, 221)
+                tap(45, 440)
+                released = event_count("8 key up 0031")
                 call("send-key",{"keys":[{"type":"qcode","data":"1"}],"hold-time":100})
-                wait_log("8 key up 0031")
+                wait_log("8 key up 0031", released + 1)
                 edited = screenshot("02-edit")
                 assert region(desktop,33,427,90,25) != region(edited,33,427,90,25), "edit field did not change"
                 down_at(70, 70)

@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# The desktop workflow already publishes build/pegcpp-test. Export the two
+# missing Ubuntu ABI packages there for local ExQlem users, without installing.
+if [[ ${GITHUB_ACTIONS:-} == true && ${1:-} == tools/test_peg_cpp.py ]]; then
+    bash tools/fetch_exqlem_libs.sh build/pegcpp-test/runtime-libs || true
+fi
 exec docker run --rm --pull never --user "$(id -u):$(id -g)" \
   -v "$PWD/build:/test/build" -v "$PWD/tools:/test/tools:ro" -w /test \
   -e PYTHONPATH=/usr/share/exqlem/usb-tools \

@@ -433,13 +433,11 @@ void PegTextButton::Draw() {
 
 PegMenuButton::PegMenuButton(const PegRect &rect, const PegMenuDescription &desc, WORD id,
                              bool inBar)
-    : PegTextButton(rect, desc.pText, id, desc.wStyle), inBar_(inBar) {
+    : PegTextButton(rect, desc.pText, id, desc.wStyle), inBar_(inBar),
+      submenu_(desc.pSubMenu) {
     Type(TYPE_MENU_BUTTON);
     if (desc.wStyle & BF_SEPARATOR) {
         RemoveStatus(PSF_SELECTABLE);
-    }
-    if (!inBar && desc.pSubMenu) {
-        Disable(); // Cascading submenus are not ported yet.
     }
 }
 
@@ -456,6 +454,13 @@ void PegMenuButton::Draw() {
             Fill(*this, mReal, 0xffff);
         }
         DrawLabel(!inBar_);
+        if (!inBar_ && submenu_) {
+            SIGNED x = mReal.wRight - 9;
+            SIGNED y = (mReal.wTop + mReal.wBottom) / 2;
+            for (SIGNED i = 0; i < 5; ++i) {
+                Line(x + i, y - 4 + i, x + i, y + 4 - i, PegColor(0x5acb, 0, CF_NONE));
+            }
+        }
     }
     EndDraw();
 }
@@ -662,24 +667,62 @@ void PegMenuBar::OpenMenu(const PegMenuDescription *desc, SIGNED left) {
 }
 
 void PegMenuBar::CloseMenu(bool redraw) {
-    if (!popup_) {
-        return;
-    }
-    if (popup_->StatusIs(PSF_OWNS_POINTER)) {
-        popup_->ReleasePointer();
-    }
-    if (popup_->Parent()) {
-        popup_->Parent()->Remove(popup_, FALSE);
-    }
-    for (PegThing *child = popup_->First(); child; child = child->Next()) {
-        MessageQueue()->Purge(child);
-    }
-    MessageQueue()->Purge(popup_);
-    delete popup_;
-    popup_ = nullptr;
+    DestroyMenu(submenu_);
+    DestroyMenu(popup_);
     if (redraw && Parent()) {
         Redraw(*Parent());
     }
+}
+
+void PegMenuBar::DestroyMenu(PegMenu *&menu) {
+    if (!menu) {
+        return;
+    }
+    if (menu->StatusIs(PSF_OWNS_POINTER)) {
+        menu->ReleasePointer();
+    }
+    if (menu->Parent()) {
+        menu->Parent()->Remove(menu, FALSE);
+    }
+    for (PegThing *child = menu->First(); child; child = child->Next()) {
+        MessageQueue()->Purge(child);
+    }
+    MessageQueue()->Purge(menu);
+    delete menu;
+    menu = nullptr;
+}
+
+void PegMenuBar::OpenSubMenu(const PegMenuDescription *desc, const PegRect &anchor) {
+    DestroyMenu(submenu_);
+    SIGNED width = 36, height = 6;
+    for (auto *item = desc; item->pText; ++item) {
+        SIGNED need = TextWidth(item->pText, &StockFont3) + 36;
+        if (need > width) {
+            width = need;
+        }
+        height += MenuRowHeight(*item, application_);
+    }
+    const PegRect bounds = Parent()->mReal;
+    if (width > bounds.Width() || height > bounds.Height()) {
+        return;
+    }
+    SIGNED x = anchor.wRight + 1;
+    if (x + width - 1 > bounds.wRight) {
+        x = anchor.wLeft - width;
+    }
+    if (x < bounds.wLeft) {
+        x = bounds.wRight - width + 1;
+    }
+    SIGNED y = anchor.wTop - 1;
+    if (y + height - 1 > bounds.wBottom) {
+        y = bounds.wBottom - height + 1;
+    }
+    submenu_ = new PegMenu({x, y, SIGNED(x + width - 1), SIGNED(y + height - 1)}, desc,
+                           this, application_);
+    Parent()->Add(submenu_, FALSE);
+    submenu_->CapturePointer();
+    Redraw(*Parent());
+    trace("PEG submenu opened\n");
 }
 
 void PegMenuBar::ForwardCommand(WORD id) {
@@ -693,14 +736,38 @@ void PegMenuBar::ForwardCommand(WORD id) {
 }
 
 SIGNED PegMenuBar::Message(const PegMessage &message) {
-    if (popup_ && message.pSource == popup_) {
-        if (message.wType == MenuDismiss || Click(message)) {
-            bool clicked = Click(message);
+    if (submenu_ && message.pSource == submenu_) {
+        if (message.wType == MenuDismiss) {
+            DestroyMenu(submenu_);
+            Redraw(*Parent());
+            return 0;
+        }
+        if (Click(message)) {
             WORD id = message.iData;
             CloseMenu();
-            if (clicked) {
-                ForwardCommand(id);
+            ForwardCommand(id);
+            return 0;
+        }
+    }
+    if (popup_ && message.pSource == popup_) {
+        if (message.wType == MenuDismiss) {
+            CloseMenu();
+            return 0;
+        }
+        if (Click(message)) {
+            WORD id = message.iData;
+            for (PegThing *child = popup_->First(); child; child = child->Next()) {
+                if (child->Id() == id) {
+                    auto *button = static_cast<PegMenuButton *>(child);
+                    if (button->SubMenu()) {
+                        OpenSubMenu(button->SubMenu(), button->mReal);
+                        return 0;
+                    }
+                    break;
+                }
             }
+            CloseMenu();
+            ForwardCommand(id);
             return 0;
         }
     }

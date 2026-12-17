@@ -229,7 +229,8 @@ enum : WORD {
     CMD_TASK_MANAGER = 106,
     CMD_SHEET = 107,
     CMD_KEYBOARD_TEST = 108,
-    CMD_SETTINGS = 109
+    CMD_SETTINGS = 109,
+    CMD_ECON = 110
 };
 
 static const PegMenuDescription task_menu_entries[] = {
@@ -244,6 +245,7 @@ static const PegMenuDescription apps_menu_entries[] = {
     {u"Spreadsheet", CMD_SHEET, AF_ENABLED, nullptr},
     {u"Keyboard Test", CMD_KEYBOARD_TEST, AF_ENABLED, nullptr},
     {u"Settings", CMD_SETTINGS, AF_ENABLED, nullptr},
+    {u"Econ", CMD_ECON, AF_ENABLED, nullptr},
     {nullptr, 0, 0, nullptr},
 };
 static const PegMenuDescription task_menu[] = {
@@ -284,6 +286,9 @@ class DesktopFrame : public CPMainFrame {
             return true;
         case CMD_SETTINGS:
             OpenSettings(Presentation());
+            return true;
+        case CMD_ECON:
+            OpenEcon(Presentation());
             return true;
         case CMD_RESET_EDITOR:
             if (entry) {

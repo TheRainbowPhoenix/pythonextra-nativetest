@@ -17,20 +17,30 @@ const TCHAR *const endingOptions[] = {u"Default", u"(Undefined)", u"Select Pictu
 const TCHAR *const imaginaryOptions[] = {u"\uee01", u"\ueeaf"};
 unsigned apo = 0, backlight = 1, ending = 0, imaginary = 0;
 const TCHAR *const batteries[] = {u"Alkaline", u"Ni-MH"};
+// 7002 RAM menu tables 8c1a5d44, 8c1a5d14 and 8c1a5ce4.
+const PegMenuDescription aboutMenu[] = {
+    {u"User Name", 0x460, 0, nullptr},
+    {u"Version", About, AF_ENABLED, nullptr},
+    {nullptr, 0, 0, nullptr},
+};
+const PegMenuDescription powerMenu[] = {
+    {u"Battery", Battery, AF_ENABLED, nullptr},
+    {u"Power", Power, AF_ENABLED, nullptr},
+    {nullptr, 0, 0, nullptr},
+};
 const PegMenuDescription sysMenu[] = {
-    {u"About", About, AF_ENABLED, nullptr},
+    {u"About", 0x461, AF_ENABLED, aboutMenu},
     {u"Touch Panel Alignment", 0x44d, 0, nullptr},
     {u"Ending Screen", Ending, AF_ENABLED, nullptr},
     {u"Memory Management", Memory, AF_ENABLED, nullptr},
     {u"Shift Keys", 0x456, 0, nullptr},
     {u"Keyboard", Keyboard, AF_ENABLED, nullptr},
+    {u"Hollyhock Launcher", Launcher, AF_ENABLED, nullptr},
     {u"Language", Lang, AF_ENABLED, nullptr},
-    {u"Power Properties", Power, AF_ENABLED, nullptr},
+    {u"Power Properties", 0x462, AF_ENABLED, powerMenu},
     {u"Display Settings", 0x455, 0, nullptr},
-    {u"Battery Settings", Battery, AF_ENABLED, nullptr},
     {u"Initialize", 0x453, 0, nullptr},
     {u"Reset", 0x44e, 0, nullptr},
-    {u"Hollyhock Launcher", Launcher, AF_ENABLED, nullptr},
     {u"MCS Browser", Browser, AF_ENABLED, nullptr},
     {nullptr, 0, 0, nullptr},
 };

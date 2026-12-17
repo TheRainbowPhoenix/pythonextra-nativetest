@@ -73,8 +73,13 @@ class PegMenuButton : public PegTextButton {
     PegMenuButton(const PegRect &rect, const PegMenuDescription &desc, WORD id, bool inBar);
     void Draw() override;
 
+    const PegMenuDescription *SubMenu() const {
+        return submenu_;
+    }
+
   private:
     bool inBar_;
+    const PegMenuDescription *submenu_;
 };
 
 class PegMenu : public PegThing {
@@ -99,10 +104,12 @@ class PegMenuBar : public PegThing {
 
   private:
     const PegMenuDescription *desc_;
-    PegMenu *popup_ = nullptr;
+    PegMenu *popup_ = nullptr, *submenu_ = nullptr;
     bool application_ = false, generatedCog_ = false;
     void LayoutButtons();
     void OpenMenu(const PegMenuDescription *desc, SIGNED left);
+    void OpenSubMenu(const PegMenuDescription *desc, const PegRect &anchor);
+    void DestroyMenu(PegMenu *&menu);
     void ForwardCommand(WORD id);
 };
 

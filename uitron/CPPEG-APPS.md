@@ -61,3 +61,16 @@ the triggering button and y=27. FUN_80100662 supplies the popup width
 and separator geometry. Settings popup entries for unported functions
 remain disabled. The menu and tab screenshot assertions check these
 source-derived coordinates, not a stock-ROM screenshot comparison.
+
+## System menu hierarchy (7002)
+
+Firmware initialized RAM table 0x8c1a5ed4 points to 0x8c1a5d44;
+0x8c1a5ef4 points to the alternate 0x8c1a5e14. The Power Properties
+entry (language 0x3d6) points to 0x8c1a5ce4 with Battery (0xa9e,
+command 0x401) and Power (0xa9d, command 0x3f8). About (0xa64)
+points to 0x8c1a5d14 with User Name and Version. The English pointer
+table is at file offset 0x8c0aec. Menu order now follows the non-USA
+variant; MCS Browser is an explicit port extension. User Name remains
+disabled, not a fake implementation. One cascading level is implemented
+with nested pointer capture and cleanup; keyboard menu navigation and
+arbitrary-depth cascades remain future work.

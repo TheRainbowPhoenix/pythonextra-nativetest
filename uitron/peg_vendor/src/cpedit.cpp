@@ -504,7 +504,7 @@ class CPSoftKeyboard : public PegWindow {
         for (unsigned i = 0; i < 4; ++i) {
             SIGNED x = mReal.wLeft + 2 + i * 78;
             tabs_[i] =
-                new CPKeyboardTab({x, mReal.wTop, SIGNED(x + 76), SIGNED(mReal.wTop + 27)},
+                new CPKeyboardTab({x, mReal.wTop, SIGNED(x + 76), SIGNED(mReal.wTop + 30)},
                                   KeyAlphabet + 10 + i, tabs[i]);
             Add(tabs_[i], FALSE);
         }
@@ -1441,6 +1441,7 @@ class MCSBrowserDialog : public CPDialog {
     }
 
     PegTextEditor *Query(){return query_;}
+    void Search(){OnCommand(BrowseFind);}
 
   protected:
     bool OnCommand(WORD id) override {
@@ -1481,7 +1482,7 @@ class MCSBrowserFrame : public CPMainFrame {
     bool Hardware(unsigned key,unsigned direction) {
         if(key==0xb3){if(direction==1)Toggle();return true;}
         if(direction==3)return false;
-        if(key==0x94){PegMessage m(dialog_,SIGNAL(BrowseFind,PSF_CLICKED));m.iData=BrowseFind;m.pSource=dialog_;dialog_->Message(m);return true;}
+        if(key==0x94){dialog_->Search();return true;}
         return dialog_->Query()->Input(key==0x97?8:key);
     }
     bool ClipboardCommand(WORD command)override{return dialog_->Query()->Clipboard(command);}

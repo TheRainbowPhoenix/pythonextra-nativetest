@@ -41,3 +41,23 @@ Spreadsheet menu descriptions at ROM 0xb01930, File 0xb015b0, Edit 0xb01810, Gra
 ## Notebook, System settings and variable browser
 
 PegNotebook::DrawBk (Manager 442079-442242) supplies shared asymmetric corner pixels and side lines; DrawTabs (441949) places all tabs at the same top coordinate. CPHNotebook::CalculateTabPositions (370893) specifies height 31, four equal-width tabs for the inner ABC keyboard. ROM strings 0x13e/0x14f/0xa76/0xa77 are abc/Greek/Math/Symbol; outer nine-mode mathematics notebook is separate and is not yet fully ported. PowerPropertyPopup (772518), EndingScreenPopup (1162405), ImaginaryCharPopup (765748 and SH 279494) supply original menu text and choices. Hollyhock Launcher is the patched ROM title of ImaginaryCharPopup, not an actual add-in launcher in this port. Power and picture choices are session configuration only; no power-off or picture storage driver. VariableManagerMain (1084671) and SearchDialog (956463) guide the compact MCS browser; toolbar is a demo extension using existing PEG icons, not claimed stock bitmap order. Filter, next, preview, scroll and text keyboard use the existing bounded MCS store.
+
+## 7002 Settings geometry
+
+The SH notebook calculation (VFT_Class_0192::virtual_248, line 251763)
+and DrawTabs (VFT_Class_0103::virtual_230, 251441) establish the tab advance
+as max(24, longest text width) + 8 and height as font height + 8. The
+extracted StockFont3 has 16px height and a 91px Main Memory label; the
+Settings module starts at (3,69), so the three tabs advance by 99px and
+the selected seam is at y=93. Page clients start three pixels below
+that seam. The ROM palette at RAM 0x8c1a41bc / file 0xebbf68 is now
+included in tools/extract_cppeg_theme.py. Narrow notebooks temporarily
+compress tabs instead of implementing the original PegTabSpinButton.
+
+Application menu layout follows VFT_Class_0181::virtual_1c4 (246862),
+VFT_Class_0182::virtual_194 (247989) and FUN_80102eb6 (248373): x=3,
+y=2, text-width + 10 advance, 24px button height, submenu aligned to
+the triggering button and y=27. FUN_80100662 supplies the popup width
+and separator geometry. Settings popup entries for unported functions
+remain disabled. The menu and tab screenshot assertions check these
+source-derived coordinates, not a stock-ROM screenshot comparison.

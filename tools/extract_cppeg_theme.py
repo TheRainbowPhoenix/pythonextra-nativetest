@@ -10,6 +10,7 @@ ROM_OFFSET = 0xEBA7EC
 COPY_SIZE = 0x13658
 TABLES = {
     "popup": (0x8C1A4188, 6),
+    "notebook": (0x8C1A41BC, 9),
     "menu": (0x8C1A41E4, 9),
     "status": (0x8C1A41F6, 6),
     "title": (0x8C1A427C, 12),

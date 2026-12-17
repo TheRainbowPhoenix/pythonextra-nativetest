@@ -33,6 +33,11 @@ constexpr COLORVAL titlePalette[] = {0x6b4d, 0x0841, 0xa514, 0x18c3, 0x2104, 0x2
                                      0x3186, 0x39c7, 0x4a49, 0x528a, 0x5acb, 0x1082};
 constexpr COLORVAL popupPalette[] = {0x8410, 0xffff, 0x7bcf, 0x9cd3, 0xce59, 0xef5d};
 constexpr SIGNED RowHeight = 22;
+
+// SH PegMenuButton minimum rectangle is 0..23, or 0..0 for a separator.
+SIGNED MenuRowHeight(const PegMenuDescription &desc, bool native) {
+    return native ? (desc.wStyle & BF_SEPARATOR ? 1 : 24) : RowHeight;
+}
 constexpr WORD MenuDismiss = 0x7f;
 
 void Fill(PegThing &thing, const PegRect &rect, COLORVAL color) {
@@ -405,7 +410,7 @@ void PegTextButton::DrawLabel(bool leftAligned) {
             y += (height - TextHeight(text_, font_)) / 2;
         }
     }
-    if (Pressed()) {
+    if (Type() == TYPE_MENU_BUTTON || Pressed()) {
         ++y;
     }
     COLORVAL color =
@@ -445,7 +450,7 @@ void PegMenuButton::Draw() {
         if (Pressed()) {
             Fill(*this, mReal, 0x07ff);
         } else if (inBar_) {
-            CPPEG::DrawMenuPattern(*this, mReal);
+            CPPEG::DrawMenuPattern(*this, Parent() ? Parent()->mReal : mReal);
         } else {
             Fill(*this, mReal, 0xffff);
         }
@@ -454,17 +459,19 @@ void PegMenuButton::Draw() {
     EndDraw();
 }
 
-PegMenu::PegMenu(const PegRect &rect, const PegMenuDescription *desc, PegThing *owner)
+PegMenu::PegMenu(const PegRect &rect, const PegMenuDescription *desc, PegThing *owner,
+                 bool native)
     : PegThing(rect, 0, FF_NONE), owner_(owner) {
     Type(TYPE_MENU);
     AddStatus(PSF_ALWAYS_ON_TOP | PSF_NONCLIENT | PSF_VIEWPORT);
     RemoveStatus(PSF_ACCEPTS_FOCUS);
     SIGNED y = rect.wTop + 1;
     for (; desc->pText; ++desc) {
+        SIGNED height = MenuRowHeight(*desc, native);
         PegRect row = {SIGNED(rect.wLeft + 1), y, SIGNED(rect.wRight - 2),
-                       SIGNED(y + RowHeight - 1)};
+                       SIGNED(y + height - 1)};
         AddToEnd(new PegMenuButton(row, *desc, desc->wId, false), FALSE);
-        y += RowHeight;
+        y += height;
     }
 }
 
@@ -567,7 +574,8 @@ PegMenuBar::PegMenuBar(const PegRect &rect, const PegMenuDescription *desc, bool
 
 void PegMenuBar::LayoutButtons() {
     PegRect bar = mReal;
-    SIGNED x = bar.wLeft;
+    // VFT_Class_0181::virtual_1c4: first app button starts at (3, 2).
+    SIGNED x = bar.wLeft + (application_ ? 3 : 0);
     SIGNED limit = bar.wRight - (application_ ? 26 : 0);
     for (PegThing *child = First(); child; child = child->Next()) {
         if (application_ && child->Id() == CloseButton) {
@@ -577,12 +585,16 @@ void PegMenuBar::LayoutButtons() {
         }
         const TCHAR *label =
             child->Id() == CogButton ? cog.pText : desc_[child->Id() - 1].pText;
-        SIGNED width = TextWidth(label, &StockFont3) + 18;
+        // GetMinSize returns text width + 8 as an inclusive right coordinate;
+        // PositionButtons adds one more pixel before the next button.
+        SIGNED width = TextWidth(label, &StockFont3) + (application_ ? 10 : 18);
         SIGNED right = x + width - 1;
         if (right > limit) {
             right = limit;
         }
-        child->Resize({x, bar.wTop, right, bar.wBottom});
+        SIGNED top = bar.wTop + (application_ ? 2 : 0);
+        SIGNED bottom = application_ ? top + 23 : bar.wBottom;
+        child->Resize({x, top, right, bottom});
         x = right + 1;
     }
 }
@@ -599,7 +611,7 @@ void PegMenuBar::OpenSystemMenu() {
     const PegMenuDescription *entries =
         generatedCog_ ? (frame->HasSecondWindow() ? splitEntries : systemEntries)
                       : desc_[0].pSubMenu;
-    OpenMenu(entries, mReal.wLeft);
+    OpenMenu(entries, mReal.wLeft + 3);
 }
 
 void PegMenuBar::Draw() {
@@ -620,13 +632,14 @@ void PegMenuBar::OpenMenu(const PegMenuDescription *desc, SIGNED left) {
         return;
     }
     PegRect bar = mReal;
-    SIGNED width = 80, height = 6;
+    // FUN_80100662: text width + 32, inclusive rectangle, 3px frame.
+    SIGNED width = application_ ? 36 : 80, height = 6;
     for (auto *item = desc; item->pText; ++item) {
-        SIGNED need = TextWidth(item->pText, &StockFont3) + 20;
+        SIGNED need = TextWidth(item->pText, &StockFont3) + (application_ ? 36 : 20);
         if (need > width) {
             width = need;
         }
-        height += RowHeight;
+        height += MenuRowHeight(*item, application_);
     }
     if (width > bar.Width()) {
         width = bar.Width();
@@ -634,12 +647,13 @@ void PegMenuBar::OpenMenu(const PegMenuDescription *desc, SIGNED left) {
     if (left + width - 1 > bar.wRight) {
         left = bar.wRight - width + 1;
     }
-    SIGNED bottom = bar.wBottom + height;
+    // FUN_80102eb6 anchors an app popup two pixels below its button.
+    SIGNED top = bar.wBottom + (application_ ? 0 : 1);
+    SIGNED bottom = top + height - 1;
     if (bottom > Parent()->mReal.wBottom) {
         return;
     }
-    popup_ = new PegMenu({left, SIGNED(bar.wBottom + 1), SIGNED(left + width - 1), bottom},
-                         desc, this);
+    popup_ = new PegMenu({left, top, SIGNED(left + width - 1), bottom}, desc, this, application_);
     Parent()->Add(popup_, FALSE);
     popup_->CapturePointer();
     Redraw(*Parent());

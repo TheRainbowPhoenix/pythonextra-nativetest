@@ -122,9 +122,9 @@ def test(qemu, elf, out):
             wait("PEG communication settings applied")
             shot("01-configured")
 
-            tap(172, 14)
+            tap(150, 14)
             shot("02-link-menu")
-            tap(172, 107)
+            tap(172, 89)
             wait("PEG communication transmit")
             shot("03-transmit")
             tap(65, 230, starts_transfer=True)
@@ -135,8 +135,8 @@ def test(qemu, elf, out):
             assert bytes(log[start:end]) == PACKET, "unexpected bytes on SCIF TX wire"
             shot("04-transmitted")
 
-            tap(172, 14)
-            tap(172, 85)
+            tap(150, 14)
+            tap(172, 65)
             wait("PEG communication receive")
             shot("05-receive")
             tap(65, 230, starts_transfer=True)

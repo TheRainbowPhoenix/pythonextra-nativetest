@@ -148,7 +148,7 @@ class PegResizableNotebook : public PegWindow {
         return selected_;
     }
 
-    PegRect PageRectangle() const;
+    PegRect PageRectangle();
     void Resize(PegRect rect) override;
     void Draw() override;
     SIGNED Message(const PegMessage &message) override;
@@ -157,6 +157,7 @@ class PegResizableNotebook : public PegWindow {
     const TCHAR *labels_[MaxTabs]{};
     PegThing *pages_[MaxTabs]{};
     unsigned count_, selected_ = 0;
+    SIGNED TabHeight();
     PegRect TabRect(unsigned i);
     void DrawTab(unsigned i);
 };

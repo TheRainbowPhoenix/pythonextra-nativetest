@@ -79,7 +79,8 @@ class PegMenuButton : public PegTextButton {
 
 class PegMenu : public PegThing {
   public:
-    PegMenu(const PegRect &rect, const PegMenuDescription *desc, PegThing *owner);
+    PegMenu(const PegRect &rect, const PegMenuDescription *desc, PegThing *owner,
+            bool native = false);
     void Draw() override;
     SIGNED Message(const PegMessage &message) override;
 

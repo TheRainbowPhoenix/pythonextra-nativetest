@@ -428,26 +428,43 @@ def test(qemu, elf, out, direct=False, action_strip=False):
                 tap(105, 191)
                 wait_log("PEG settings opened")
                 storage = screenshot("01zl-settings-storage")
+
+                def verify_notebook(frame, selected):
+                    # FW 7002 VFT_Class_0192::virtual_248 / DrawTabs:
+                    # StockFont3 has height 16, longest label width 91, X pad 8.
+                    # FullAppRectangle starts at (3, 69). The unused tail is
+                    # intentional; the selected tab opens only its own seam.
+                    left, top, width, height = 3, 69, 99, 24
+                    for i in range(3):
+                        x = left + i * width
+                        assert region(frame, x + 5, top, 1, 1) == rgb565(0x8410)
+                        seam = 0xffff if i == selected else 0x8410
+                        assert region(frame, x + 20, top + height, 1, 1) == rgb565(seam)
+                    assert region(frame, 310, top + 12, 1, 1) == rgb565(0xffff)
+                    assert region(frame, 310, top + height, 1, 1) == rgb565(0x8410)
+
+                verify_notebook(storage, 0)
                 tap(155, 83)
                 wait_log("PEG notebook tab changed")
                 memory = screenshot("01zm-settings-memory")
+                verify_notebook(memory, 1)
                 assert region(storage,8,105,300,280) != region(memory,8,105,300,280)
                 tap(255,83)
                 wait_log("PEG notebook tab changed",2)
-                screenshot("01zn-settings-eactivity")
+                verify_notebook(screenshot("01zn-settings-eactivity"), 2)
                 tap(155,83)
                 wait_log("PEG notebook tab changed",3)
                 # Settings uses the original cog and a separate System menu.
                 tap(60,14)
-                screenshot("01zo-settings-menu")
-                tap(90,171)
+                menu = screenshot("01zo-settings-menu")
+                # System begins at x=35 (cog width 22 + 10, starting at x=3).
+                assert region(menu, 35, 27, 1, 1) == rgb565(0x8410)
+                tap(90,184)
                 wait_log("PEG settings dialog opened")
                 screenshot("01zp-settings-language")
                 tap(65,330)
                 wait_log("PEG settings selection saved")
-                # Shared DrawBk corners: the shoulder is dark and the untouched
-                # outside corner remains white, not a rectangular outline.
-                tabs=screenshot("01zr-notebook-corners")
+                verify_notebook(screenshot("01zr-notebook-corners"), 1)
                 tap(140,45)
                 wait_log("PEG settings dialog opened",2)
                 screenshot("01zs-power-properties")
@@ -463,13 +480,13 @@ def test(qemu, elf, out, direct=False, action_strip=False):
                 tap(65,354)
                 wait_log("PEG settings options saved",2)
                 tap(60,14)
-                tap(90,303)
+                tap(90,328)
                 wait_log("PEG settings dialog opened",4)
                 screenshot("01zv-hollyhock-launcher")
                 tap(65,254)
                 wait_log("PEG settings options saved",3)
                 tap(60,14)
-                tap(90,325)
+                tap(90,352)
                 wait_log("PEG MCS browser opened")
                 screenshot("01zw-mcs-browser")
                 tap(30,44)

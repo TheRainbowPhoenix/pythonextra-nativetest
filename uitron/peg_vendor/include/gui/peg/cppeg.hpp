@@ -8,6 +8,13 @@ namespace CPPEG {
 constexpr SIGNED TitleHeight = 31;
 constexpr SIGNED MenuHeight = 20;
 constexpr SIGNED StatusHeight = 24;
+// Stock action-bar signals, translated to collision-free PEG 1.0 messages.
+constexpr WORD SystemOption = 0x318, SystemZoom = 0x328, SystemSwap = 0x338;
+constexpr WORD SystemClose = 0x3f8, SystemKeyboard = 0x368, SystemSettings = 0xf20;
+constexpr WORD SystemCut = 0xf40, SystemCopy = 0xf41, SystemPaste = 0xf42, SystemSelectAll = 0xf43;
+void SetClipboardText(const TCHAR *text, unsigned length);
+const TCHAR *GetClipboardText();
+unsigned ClipboardLength();
 void DrawTitlePattern(PegThing &thing, const PegRect &rect);
 void DrawButtonPattern(PegThing &thing, const PegRect &rect, bool pressed);
 void DrawDialogPattern(PegThing &thing, const PegRect &rect, SIGNED titleHeight);
@@ -81,15 +88,17 @@ class PegMenu : public PegThing {
 
 class PegMenuBar : public PegThing {
   public:
-    PegMenuBar(const PegRect &rect, const PegMenuDescription *desc);
+    PegMenuBar(const PegRect &rect, const PegMenuDescription *desc, bool application = false);
     void Draw() override;
     void Resize(PegRect rect) override;
     SIGNED Message(const PegMessage &message) override;
     void CloseMenu(bool redraw = true);
+    void OpenSystemMenu();
 
   private:
     const PegMenuDescription *desc_;
     PegMenu *popup_ = nullptr;
+    bool application_ = false, generatedCog_ = false;
     void LayoutButtons();
     void OpenMenu(const PegMenuDescription *desc, SIGNED left);
     void ForwardCommand(WORD id);
@@ -164,7 +173,10 @@ class CPMainFrame : public PegDecoratedWindow {
     bool AttachModule(CPModuleWindow *module);
     bool AttachToolBar(PegThing *toolbar);
     // Original frame-level HM_SYS_ZOOM / HM_SYS_SWAP commands.
-    static constexpr WORD ResizeCommand = 0x328, SwapCommand = 0x338;
+    static constexpr WORD ResizeCommand = CPPEG::SystemZoom, SwapCommand = CPPEG::SystemSwap;
+    bool IsApplication() const { return !title_ && menu_ && !dialogChrome_; }
+    bool HasSecondWindow() const { return top_ && bottom_; }
+    virtual bool ClipboardCommand(WORD command);
     void AttachPanes(CPModuleWindow *top, CPModuleWindow *bottom, bool show = true);
     void AttachSecondWindow(CPModuleWindow *bottom);
     void DetachSecondWindow();
@@ -202,7 +214,6 @@ class CPMainFrame : public PegDecoratedWindow {
     void LayoutPanes();
     CPModuleWindow *top_ = nullptr, *bottom_ = nullptr, *active_ = nullptr;
     bool split_ = false;
-    PegTextButton *zoomControl_ = nullptr, *swapControl_ = nullptr;
 };
 
 #endif

@@ -2,14 +2,24 @@
 extern "C" void trace(const char *);
 
 extern PegFont StockFont3;
+void OpenSettings(PegPresentationManager *);
+bool HandleAuxHardwareKey(unsigned, unsigned);
+bool HandleEditorHardwareKey(unsigned, unsigned);
 
 namespace {
 #include "cppeg_chrome.inc"
+#include "cppeg_menu_close.inc"
 
 PegBitmap closeImages[] = {
     {BMF_HAS_TRANS, 16, 24, 24, 0x410, reinterpret_cast<UCHAR *>(closeOff)},
     {BMF_HAS_TRANS, 16, 24, 24, 0x410, reinterpret_cast<UCHAR *>(closeOn)},
 };
+PegBitmap menuCloseImages[] = {
+    {BMF_HAS_TRANS, 16, 24, 24, 0x410, reinterpret_cast<UCHAR *>(const_cast<COLORVAL *>(menuCloseOff))},
+    {BMF_HAS_TRANS, 16, 24, 24, 0x410, reinterpret_cast<UCHAR *>(const_cast<COLORVAL *>(menuCloseOn))},
+};
+TCHAR clipboardText[1025]{};
+unsigned clipboardLength=0;
 PegBitmap warningImage = {
     BMF_HAS_TRANS, 16, 75, 75, 0x410, reinterpret_cast<UCHAR *>(warningPixels)};
 
@@ -53,6 +63,16 @@ bool Click(const PegMessage &message) {
            message.wType == SIGNAL(message.iData, PSF_CLICKED);
 }
 } // namespace
+
+void CPPEG::SetClipboardText(const TCHAR *text, unsigned length) {
+    if (!text) return;
+    if (length>1024) length=1024;
+    for(unsigned i=0;i<length;++i) clipboardText[i]=text[i];
+    clipboardText[length]=0;
+    clipboardLength=length;
+}
+const TCHAR *CPPEG::GetClipboardText() { return clipboardText; }
+unsigned CPPEG::ClipboardLength() { return clipboardLength; }
 
 // FUN_800f9e5a: white CPPEG text-button face, raised and selected palettes.
 void CPPEG::DrawButtonPattern(PegThing &thing, const PegRect &rect, bool pressed) {
@@ -476,30 +496,69 @@ SIGNED PegMenu::Message(const PegMessage &message) {
     return PegThing::Message(message);
 }
 
-PegMenuBar::PegMenuBar(const PegRect &rect, const PegMenuDescription *desc)
-    : PegThing(rect, 0, FF_NONE), desc_(desc) {
+namespace {
+constexpr WORD CogButton = 0x76c, CloseButton = 0x37;
+const PegMenuDescription systemEntries[] = {
+    {u"Close", CPPEG::SystemClose, AF_ENABLED, nullptr},
+    {u"Keyboard", CPPEG::SystemKeyboard, AF_ENABLED, nullptr},
+    {u"Settings", CPPEG::SystemSettings, AF_ENABLED, nullptr},
+    {nullptr, 0, 0, nullptr},
+};
+const PegMenuDescription splitEntries[] = {
+    {u"Close", CPPEG::SystemClose, AF_ENABLED, nullptr},
+    {u"Keyboard", CPPEG::SystemKeyboard, AF_ENABLED, nullptr},
+    {u"Settings", CPPEG::SystemSettings, AF_ENABLED, nullptr},
+    {u"Resize", CPPEG::SystemZoom, AF_ENABLED, nullptr},
+    {u"Swap", CPPEG::SystemSwap, AF_ENABLED, nullptr},
+    {nullptr, 0, 0, nullptr},
+};
+const PegMenuDescription cog = {u"\ueea0", CogButton, AF_ENABLED, systemEntries};
+class PegMenuCloseButton : public PegButton {
+  public:
+    explicit PegMenuCloseButton(const PegRect &r) : PegButton(r,CloseButton) {}
+    void Draw() override {
+        BeginDraw();
+        Bitmap({mReal.wLeft,mReal.wTop},&menuCloseImages[Pressed()?1:0]);
+        EndDraw();
+    }
+};
+}
+PegMenuBar::PegMenuBar(const PegRect &rect, const PegMenuDescription *desc, bool application)
+    : PegThing(rect, 0, FF_NONE), desc_(desc), application_(application) {
     Type(TYPE_MENU_BAR);
     AddStatus(PSF_NONCLIENT | PSF_ALWAYS_ON_TOP);
     RemoveStatus(PSF_ACCEPTS_FOCUS);
-    WORD id = 1;
-    for (auto *item = desc_; item->pText; ++item, ++id) {
-        AddToEnd(new PegMenuButton(rect, *item, id, true), FALSE);
-    }
+    generatedCog_=application_ && desc_[0].pText && desc_[0].pText[0]!=0xeea0;
+    if (generatedCog_) AddToEnd(new PegMenuButton(rect,cog,CogButton,true),FALSE);
+    WORD id=1;
+    for (auto *item=desc_;item->pText;++item,++id)
+        AddToEnd(new PegMenuButton(rect,*item,id,true),FALSE);
+    if (application_) AddToEnd(new PegMenuCloseButton(rect),FALSE);
     LayoutButtons();
 }
-
 void PegMenuBar::LayoutButtons() {
-    PegRect bar = mReal;
-    SIGNED x = bar.wLeft;
-    for (PegThing *child = First(); child; child = child->Next()) {
-        SIGNED width = TextWidth(desc_[child->Id() - 1].pText, &StockFont3) + 18;
-        SIGNED right = x + width - 1;
-        if (right > bar.wRight) {
-            right = bar.wRight;
+    PegRect bar=mReal;
+    SIGNED x=bar.wLeft;
+    SIGNED limit=bar.wRight-(application_?26:0);
+    for(PegThing *child=First();child;child=child->Next()) {
+        if(application_ && child->Id()==CloseButton) {
+            child->Resize({SIGNED(bar.wRight-25),SIGNED(bar.wTop+2),SIGNED(bar.wRight-2),SIGNED(bar.wTop+25)});
+            continue;
         }
-        child->Resize({x, bar.wTop, right, bar.wBottom});
-        x = right + 1;
+        const TCHAR *label=child->Id()==CogButton ? cog.pText : desc_[child->Id()-1].pText;
+        SIGNED width=TextWidth(label,&StockFont3)+18;
+        SIGNED right=x+width-1;
+        if(right>limit) right=limit;
+        child->Resize({x,bar.wTop,right,bar.wBottom});
+        x=right+1;
     }
+}
+void PegMenuBar::OpenSystemMenu() {
+    if(!application_ || !Parent()) return;
+    if(popup_) { CloseMenu(); return; }
+    auto *frame=static_cast<CPMainFrame *>(Parent());
+    const PegMenuDescription *entries=generatedCog_ ? (frame->HasSecondWindow()?splitEntries:systemEntries) : desc_[0].pSubMenu;
+    OpenMenu(entries,mReal.wLeft);
 }
 
 void PegMenuBar::Draw() {
@@ -589,6 +648,15 @@ SIGNED PegMenuBar::Message(const PegMessage &message) {
         }
     }
     if (Click(message) && message.pSource->Parent() == this) {
+        if (application_ && message.iData==CloseButton) {
+            CloseMenu(false);
+            ForwardCommand(CPPEG::SystemClose);
+            return 0;
+        }
+        if (application_ && (message.iData==CogButton || (!generatedCog_ && message.iData==1))) {
+            OpenSystemMenu();
+            return 0;
+        }
         const auto &item = desc_[message.iData - 1];
         SIGNED left = message.pSource->mReal.wLeft;
         CloseMenu(false);
@@ -782,7 +850,7 @@ CPMainFrame::CPMainFrame(const PegRect &rect, const TCHAR *title,
     if (menu) {
         PegRect bar = mClient;
         bar.wBottom = bar.wTop + CPPEG::MenuHeight - 1;
-        menu_ = new PegMenuBar(bar, menu);
+        menu_ = new PegMenuBar(bar, menu, !title && !dialogChrome);
         Add(menu_, FALSE);
     }
     if (status) {
@@ -901,15 +969,6 @@ void CPMainFrame::AttachPanes(CPModuleWindow *top, CPModuleWindow *bottom, bool 
     if (!top_->Parent()) {
         Add(top_, FALSE);
     }
-    if (!zoomControl_) {
-        // Emulator-accessible frame controls; application toolbar is untouched.
-        zoomControl_ = new PegTextButton({220, 500, 267, 527}, u"Size", ResizeCommand);
-        swapControl_ = new PegTextButton({269, 500, 318, 527}, u"Swap", SwapCommand);
-        zoomControl_->AddStatus(PSF_NONCLIENT | PSF_ALWAYS_ON_TOP);
-        swapControl_->AddStatus(PSF_NONCLIENT | PSF_ALWAYS_ON_TOP);
-        Add(zoomControl_, FALSE);
-        Add(swapControl_, FALSE);
-    }
     LayoutPanes();
 }
 
@@ -938,13 +997,6 @@ void CPMainFrame::DetachSecondWindow() {
     split_ = false;
     module_ = primary;
     primary->Resize(FullAppRectangle(mReal));
-    if (zoomControl_) {
-        Remove(zoomControl_, FALSE);
-        Remove(swapControl_, FALSE);
-        delete zoomControl_;
-        delete swapControl_;
-        zoomControl_ = swapControl_ = nullptr;
-    }
     Redraw(*this);
 }
 
@@ -1048,7 +1100,43 @@ void CPMainFrame::Draw() {
     EndDraw();
 }
 
+bool CPMainFrame::ClipboardCommand(WORD command) {
+    PegThing *focus=Presentation()->GetCurrentThing();
+    if(!focus) return false;
+    PegThing *owner=focus;
+    while(owner && owner!=this) owner=owner->Parent();
+    if(owner!=this) return false;
+    WORD type=command==CPPEG::SystemCut?PM_CUT:command==CPPEG::SystemCopy?PM_COPY:command==CPPEG::SystemPaste?PM_PASTE:command;
+    PegMessage m(focus,type);
+    focus->Message(m);
+    return true;
+}
 SIGNED CPMainFrame::Message(const PegMessage &message) {
+    WORD command=Click(message)?message.iData:message.wType;
+    if(IsApplication()) {
+        if(command==CPPEG::SystemOption) {
+            menu_->OpenSystemMenu();
+            return 0;
+        }
+        if(command==CPPEG::SystemClose) {
+            menu_->CloseMenu(false);
+            PegMessage close(this,PM_CLOSE);
+            MessageQueue()->Push(close);
+            return 0;
+        }
+        if(command==CPPEG::SystemKeyboard) {
+            HandleAuxHardwareKey(0xb3,1) || HandleEditorHardwareKey(0xb3,1);
+            return 0;
+        }
+        if(command==CPPEG::SystemSettings) {
+            OpenSettings(Presentation());
+            return 0;
+        }
+        if(command>=CPPEG::SystemCut && command<=CPPEG::SystemSelectAll) {
+            ClipboardCommand(command);
+            return 0;
+        }
+    }
     // Stock HM_SYS_ZOOM=42, HM_SYS_SWAP=43. The upstream PEG 1.0 PM_*
     // namespace overlaps these values; the native bridge uses the 0x328/338
     // alternate command messages instead.

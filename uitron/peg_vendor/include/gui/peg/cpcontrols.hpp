@@ -84,6 +84,7 @@ bool HandleEditorHardwareKey(unsigned key, unsigned direction);
 void OpenTaskManager(PegPresentationManager *presentation);
 void OpenSpreadsheet(PegPresentationManager *presentation);
 void OpenKeyboardTest(PegPresentationManager *presentation);
+void OpenSettings(PegPresentationManager *presentation);
 bool HandleAuxHardwareKey(unsigned key, unsigned direction);
 
 // Compatibility name for existing clients; the split state belongs to CPMainFrame.

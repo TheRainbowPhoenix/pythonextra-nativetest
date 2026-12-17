@@ -228,7 +228,8 @@ enum : WORD {
     CMD_PROGRAM = 105,
     CMD_TASK_MANAGER = 106,
     CMD_SHEET = 107,
-    CMD_KEYBOARD_TEST = 108
+    CMD_KEYBOARD_TEST = 108,
+    CMD_SETTINGS = 109
 };
 
 static const PegMenuDescription task_menu_entries[] = {
@@ -242,6 +243,7 @@ static const PegMenuDescription apps_menu_entries[] = {
     {u"Task Manager", CMD_TASK_MANAGER, AF_ENABLED, nullptr},
     {u"Spreadsheet", CMD_SHEET, AF_ENABLED, nullptr},
     {u"Keyboard Test", CMD_KEYBOARD_TEST, AF_ENABLED, nullptr},
+    {u"Settings", CMD_SETTINGS, AF_ENABLED, nullptr},
     {nullptr, 0, 0, nullptr},
 };
 static const PegMenuDescription task_menu[] = {
@@ -279,6 +281,9 @@ class DesktopFrame : public CPMainFrame {
             return true;
         case CMD_KEYBOARD_TEST:
             OpenKeyboardTest(Presentation());
+            return true;
+        case CMD_SETTINGS:
+            OpenSettings(Presentation());
             return true;
         case CMD_RESET_EDITOR:
             if (entry) {
@@ -377,13 +382,61 @@ static unsigned cal(unsigned raw, unsigned off, unsigned slope, unsigned max) {
     return lo;
 }
 
+// The action strip is outside the LCD: seven touch regions, as in Neptune
+// drivers/osk.c. Preserve contact ownership until pen-up; never turn a strip
+// touch into an LCD button click.
+static int ActionStrip(unsigned x) {
+    static constexpr unsigned edges[] = {0,46,91,137,183,229,274,320};
+    for(int i=0;i<7;++i) if(x>=edges[i] && x<edges[i+1]) return i;
+    return -1;
+}
+static void DispatchActionStrip(int icon) {
+    PegThing *front=pm->First();
+    CPMainFrame *frame=front && front->Type()==CPMainFrame::TypeId ? static_cast<CPMainFrame *>(front) : nullptr;
+    if(!frame || !frame->IsApplication()) {
+        if(icon==0 && frame) OpenSettings(pm);
+        return;
+    }
+    WORD command=0;
+    switch(icon) {
+    case 0: command=CPPEG::SystemOption; trace("PEG actbar settings\n"); break;
+    case 1: case 2: command=CPPEG::SystemClose; trace("PEG actbar main/menu\n"); break;
+    case 3: command=CPPEG::SystemZoom; trace("PEG actbar resize\n"); break;
+    case 4: command=CPPEG::SystemSwap; trace("PEG actbar swap\n"); break;
+    case 5: trace("PEG actbar rotate unsupported\n"); return;
+    case 6: { PegMessage key(PM_KEY); key.iData=27; queue->Push(key); return; }
+    }
+    if(command) {
+        PegMessage message(frame,command);
+        queue->Push(message);
+    }
+}
 extern "C" void peg_desktop_pen(unsigned x, unsigned y, int down) {
-    static bool was;
-    PegMessage m(down ? (was ? PM_POINTER_MOVE : PM_LBUTTONDOWN) : PM_LBUTTONUP);
-    m.Point.x = cal(x, 0x1b8, 0x9e5, 319);
-    m.Point.y = cal(y, 0x104, 0x660, 527);
-    m.iData = down ? 1 : 0;
-    was = down;
+    static bool was=false, strip=false;
+    static int start=-1,last=-1;
+    unsigned px=cal(x,0x1b8,0x9e5,319);
+    unsigned py=cal(y,0x104,0x660,575);
+    if(down && !was) {
+        strip=py>=528;
+        start=last=strip?ActionStrip(px):-1;
+    } else if(down && strip) {
+        last=py>=528?ActionStrip(px):-1;
+    }
+    if(strip) {
+        if(!down && was) {
+            if(start>=0 && start==last) DispatchActionStrip(start);
+            strip=false;
+            start=last=-1;
+        }
+        was=down;
+        drain();
+        return;
+    }
+    PegMessage m(down?(was?PM_POINTER_MOVE:PM_LBUTTONDOWN):PM_LBUTTONUP);
+    m.Point.x=px;
+    m.Point.y=py>527?527:py;
+    m.iData=down?1:0;
+    was=down;
     queue->Push(m);
     drain();
 }

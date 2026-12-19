@@ -85,10 +85,22 @@ def boot(mode, tmp):
 
     try:
         wait(b"cITRON " + mode.upper().encode())
-        wait(b"ROTATE OK")
-        wait(b"DISPATCH OK")
-        wait(b"PREEMPT OK")
         wait(b"\nREADY\n")
+        expected = [
+            b"IRQ MASK OK",
+            b"AND WAIT OK",
+            b"LOCATE HANDOFF OK",
+            b"FLAG DELETE OK",
+            b"ROTATE OK",
+            b"DISPATCH OK",
+            b"FLAGS OK",
+            b"PREEMPT OK",
+            b"READY",
+        ]
+        lines = serial.read_bytes().splitlines()
+        start = lines.index(b"cITRON " + mode.upper().encode()) + 1
+        if lines[start:] != expected:
+            raise RuntimeError(f"{mode} unexpected boot sequence {lines!r}")
         control.connect(str(hmp))
         proc.stdin.write(b"Z9")
         proc.stdin.flush()

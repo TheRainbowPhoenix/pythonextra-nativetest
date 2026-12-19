@@ -146,7 +146,13 @@ static int deferred_wake(int id) {
     return rc || stage != 1;
 }
 
+#include "boot_tests.inc"
+
 static void poll_devices(void) {
+    if (!boot_tests()) {
+        trace("BOOT FAIL\n");
+        return;
+    }
     int id;
     if (CRE_MBX(4, 1, 1, MOVE, &check_box) || CRE_TSK(3, check_waiter, 0, 1, &id) ||
         STA_TSK(id) || stage != 1 || deferred_wake(id) || stage != 2 || DEL_MBX(check_box) ||

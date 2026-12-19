@@ -19,3 +19,10 @@ jobs:
         with:
           name: citron-bare
           path: build/
+
+      - name: Upload citron.elf
+        uses: actions/upload-artifact@v4
+        with:
+          name: citron-elf
+          path: build/citron.elf
+          if-no-files-found: error

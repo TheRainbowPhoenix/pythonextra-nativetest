@@ -40,3 +40,10 @@ jobs:
         with:
           entrypoint: python3
           args: test.py qemu-system-sh4eb
+
+      - name: Upload citron.elf
+        uses: https://data.forgejo.org/actions/upload-artifact@v3
+        with:
+          name: citron-elf
+          path: build/citron.elf
+          if-no-files-found: error

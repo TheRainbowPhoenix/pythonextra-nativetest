@@ -53,11 +53,22 @@ counter stand in for a wait queue and remove the need for an idle task.
 This is a teaching model of uITRON scheduling. For general task creation,
 message boxes and event flags, see the [full cITRON branch](https://github.com/TheRainbowPhoenix/pythonextra-nativetest/tree/citron).
 
+## Run a CI build
+
+On GitHub or Forgejo, open Actions and pick a successful cITRON bare run.
+Download `citron-elf` under Artifacts. Unzip it and run ExQlem from the
+directory containing `citron.elf`.
+
+```sh
+qemu-system-sh4eb -M classpad -kernel citron.elf -display none -serial mon:stdio
+```
+
 ## Forgejo
 
 [boot.yml](.forgejo/workflows/boot.yml) uses the same two GHCR images
 and boot test as GitHub. Forgejo checks out the commit with git and
 starts both images as container steps in the same workspace. The runner
 needs the `docker` label, container step support and access to ghcr.io.
+The upload step needs Node.js and access to data.forgejo.org.
 No Docker CLI is needed inside the job. See the job log for the serial
 output and TMU0 count.

@@ -1,4 +1,5 @@
 """Capture raw observations for two independently linked SH4 guests."""
+
 import argparse
 from pathlib import Path
 import subprocess
@@ -9,8 +10,19 @@ def boot(qemu, root, target, timeout):
     image = root / f"kit-{target}.elf"
     log = image.with_suffix(".serial")
     log.write_bytes(b"")
-    cmd = [qemu, "-M", "classpad", "-display", "none", "-monitor", "none",
-           "-serial", f"file:{log}", "-kernel", str(image)]
+    cmd = [
+        qemu,
+        "-M",
+        "classpad",
+        "-display",
+        "none",
+        "-monitor",
+        "none",
+        "-serial",
+        f"file:{log}",
+        "-kernel",
+        str(image),
+    ]
     with subprocess.Popen(cmd) as proc:
         try:
             deadline = time.monotonic() + timeout
@@ -18,7 +30,7 @@ def boot(qemu, root, target, timeout):
                 data = log.read_bytes()
                 if f"END {target}\n".encode() in data or b"PANIC" in data:
                     break
-                time.sleep(.025)
+                time.sleep(0.025)
         finally:
             proc.terminate()
             try:

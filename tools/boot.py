@@ -1,4 +1,5 @@
 """Exercise both ClassPad entry paths with ExQlem."""
+
 from pathlib import Path
 import json
 import socket
@@ -34,7 +35,9 @@ class Bridge:
         body = self.read_exact(size)
         print("device", (header + body).hex(), file=self.trace, flush=True)
         if reply != kind or body != bytes([endpoint]) + data:
-            raise RuntimeError(f"USB expected {kind:#x} ep{endpoint} {data!r}, got {reply:#x} {body!r}")
+            raise RuntimeError(
+                f"USB expected {kind:#x} ep{endpoint} {data!r}, got {reply:#x} {body!r}"
+            )
 
 
 def boot(mode, tmp):
@@ -44,10 +47,27 @@ def boot(mode, tmp):
     hmp = tmp / (mode + "-hmp")
     qmp = tmp / (mode + "-qmp")
     irq = tmp / (mode + "-irq")
-    cmd = ["qemu-system-sh4eb", "-d", "int", "-D", str(irq), "-M", "classpad,usbbridge=bridge",
-           "-chardev", f"socket,id=bridge,path={link},server=on,wait=off",
-           "-kernel", str(image), "-display", "none", "-monitor", f"unix:{hmp},server=on,wait=off",
-           "-qmp", f"unix:{qmp},server=on,wait=off", "-serial", "stdio"]
+    cmd = [
+        "qemu-system-sh4eb",
+        "-d",
+        "int",
+        "-D",
+        str(irq),
+        "-M",
+        "classpad,usbbridge=bridge",
+        "-chardev",
+        f"socket,id=bridge,path={link},server=on,wait=off",
+        "-kernel",
+        str(image),
+        "-display",
+        "none",
+        "-monitor",
+        f"unix:{hmp},server=on,wait=off",
+        "-qmp",
+        f"unix:{qmp},server=on,wait=off",
+        "-serial",
+        "stdio",
+    ]
     with serial.open("wb") as stream:
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=stream)
     control = socket.socket(socket.AF_UNIX)
@@ -57,7 +77,7 @@ def boot(mode, tmp):
         while proc.poll() is None and time.monotonic() < deadline:
             if serial.exists() and marker in serial.read_bytes():
                 return
-            time.sleep(.02)
+            time.sleep(0.02)
         raise RuntimeError(f"{mode}: missing {marker}, got {serial.read_bytes()[:500]}")
 
     def monitor(command):
@@ -80,72 +100,112 @@ def boot(mode, tmp):
             pen.connect(str(qmp))
             with pen.makefile("rb") as stream:
                 assert "QMP" in json.loads(stream.readline())
+
                 def call(name, **args):
-                    pen.sendall(json.dumps({"execute": name, "arguments": args}).encode() + b"\n")
+                    pen.sendall(
+                        json.dumps({"execute": name, "arguments": args}).encode()
+                        + b"\n"
+                    )
                     while True:
                         reply = json.loads(stream.readline())
                         if "event" not in reply:
                             assert "return" in reply, reply
                             return
+
                 call("qmp_capabilities")
                 # Position first so an in-flight ADC read cannot mix the old
                 # coordinates with the new contact bit. Keep one press per test.
-                call("input-send-event", events=[
-                    {"type":"abs","data":{"axis":"x","value":16*32768//320}},
-                    {"type":"abs","data":{"axis":"y","value":445*32768//528}}])
-                time.sleep(.1)
-                call("input-send-event", events=[
-                    {"type":"btn","data":{"button":"left","down":True}}])
+                call(
+                    "input-send-event",
+                    events=[
+                        {
+                            "type": "abs",
+                            "data": {"axis": "x", "value": 16 * 32768 // 320},
+                        },
+                        {
+                            "type": "abs",
+                            "data": {"axis": "y", "value": 445 * 32768 // 528},
+                        },
+                    ],
+                )
+                time.sleep(0.1)
+                call(
+                    "input-send-event",
+                    events=[{"type": "btn", "data": {"button": "left", "down": True}}],
+                )
                 wait(b"PEN Q")
-                call("input-send-event", events=[
-                    {"type":"btn","data":{"button":"left","down":False}}])
+                call(
+                    "input-send-event",
+                    events=[{"type": "btn", "data": {"button": "left", "down": False}}],
+                )
         monitor(f"screendump build/{mode}.ppm")
-        with socket.socket(socket.AF_UNIX) as usb, image.with_suffix(".usb").open("w") as log:
+        with (
+            socket.socket(socket.AF_UNIX) as usb,
+            image.with_suffix(".usb").open("w") as log,
+        ):
             usb.settimeout(4)
             usb.connect(str(link))
             bridge = Bridge(usb, log)
             bridge.send(1)
-            time.sleep(.1)
+            time.sleep(0.1)
+
             def setup(kind, req, value=0, size=0, expected=b""):
                 bridge.send(2, struct.pack("<BBHHH", kind, req, value, 0, size))
-                time.sleep(.04)
+                time.sleep(0.04)
                 if size:
                     bridge.send(4, struct.pack(">BH", 0, 64))
                     bridge.expect(0x81, expected)
                 bridge.expect(0x83)
-            setup(0,5,7)
-            setup(0x80,6,0x100,18,bytes.fromhex("1201000200000040feca01c1000100000001"))
-            setup(0x80,6,0x200,255,bytes.fromhex("0902200001010080320904000002ff0000000705810240000007050202400000"))
-            setup(0,9,1)
-            setup(0x80,8,0,1,b"\x01")
-            setup(0x80,0,0,2,b"\0\0")
-            setup(0xc0,2,0,2,b"\x02Q")
-            setup(0x40,1,ord("@"))
+
+            setup(0, 5, 7)
+            setup(
+                0x80,
+                6,
+                0x100,
+                18,
+                bytes.fromhex("1201000200000040feca01c1000100000001"),
+            )
+            setup(
+                0x80,
+                6,
+                0x200,
+                255,
+                bytes.fromhex(
+                    "0902200001010080320904000002ff0000000705810240000007050202400000"
+                ),
+            )
+            setup(0, 9, 1)
+            setup(0x80, 8, 0, 1, b"\x01")
+            setup(0x80, 0, 0, 2, b"\0\0")
+            setup(0xC0, 2, 0, 2, b"\x02Q")
+            setup(0x40, 1, ord("@"))
             wait(b"@")
-            time.sleep(.25)
+            time.sleep(0.25)
             monitor("sendkey 2 80")
             wait(b"KEY 2")
-            bridge.send(4,struct.pack(">BH",1,64))
-            bridge.expect(0x81,b"2",1)
-            for msg in (b"BULK-OUT",b"0123456789ABCDEF"*4,b"END-OF-TEST"):
-                bridge.send(3,b"\x02"+msg)
+            bridge.send(4, struct.pack(">BH", 1, 64))
+            bridge.expect(0x81, b"2", 1)
+            for msg in (b"BULK-OUT", b"0123456789ABCDEF" * 4, b"END-OF-TEST"):
+                bridge.send(3, b"\x02" + msg)
                 wait(msg)
-                bridge.send(4,struct.pack(">BH",1,64))
-                bridge.expect(0x81,msg,1)
-            setup(0,9,0)
-            setup(0x80,8,0,1,b"\x00")
-            setup(0,9,1)
-            bridge.send(3,b"\x02REOPEN")
+                bridge.send(4, struct.pack(">BH", 1, 64))
+                bridge.expect(0x81, msg, 1)
+            setup(0, 9, 0)
+            setup(0x80, 8, 0, 1, b"\x00")
+            setup(0, 9, 1)
+            bridge.send(3, b"\x02REOPEN")
             wait(b"REOPEN")
-            bridge.send(4,struct.pack(">BH",1,64))
-            bridge.expect(0x81,b"REOPEN",1)
+            bridge.send(4, struct.pack(">BH", 1, 64))
+            bridge.expect(0x81, b"REOPEN", 1)
         header, pixels = image.with_suffix(".ppm").read_bytes().split(b"255\n", 1)
         assert header.split() == [b"P6", b"320", b"528"]
         assert len(pixels) == 320 * 528 * 3
         background = pixels[:3]
+
         def ink(x, y):
             i = (320 * y + x) * 3
-            return pixels[i:i+3] != background
+            return pixels[i : i + 3] != background
+
         # First row of C in the title and Z from the SCIF.
         assert [ink(x, 2) for x in range(5)] == [False, True, True, True, False]
         assert all(ink(x, 14) for x in range(5))

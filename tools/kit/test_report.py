@@ -16,7 +16,9 @@ class ReportTests(unittest.TestCase):
         self.spec.write_text("poll 21 -50 M29 4.4.4 Timeout\nonly 1 - M30 - Lookup\n")
         self.c = self.root / "kit-citron.serial"
         self.r = self.root / "kit-rush.serial"
-        self.c.write_text("BEGIN citron\nK poll 00000015\nK only 00000001\nEND citron\n")
+        self.c.write_text(
+            "BEGIN citron\nK poll 00000015\nK only 00000001\nEND citron\n"
+        )
         self.good = "BEGIN rush\nK poll ffffffce\nEND rush\n"
         self.r.write_text(self.good)
 
@@ -30,8 +32,12 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(report["targets"]["citron"]["shared"], 1)
         self.assertIn("-50 / -50", markdown(report))
         write(self.root, report)
-        self.assertEqual(json.loads((self.root / "comparison.json").read_text()), report)
-        self.assertEqual(len(ET.parse(self.root / "comparison.xml").findall(".//testcase")), 3)
+        self.assertEqual(
+            json.loads((self.root / "comparison.json").read_text()), report
+        )
+        self.assertEqual(
+            len(ET.parse(self.root / "comparison.xml").findall(".//testcase")), 3
+        )
 
     def test_wrong_code(self):
         self.r.write_text(self.good.replace("ffffffce", "00000015"))
@@ -41,16 +47,28 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(report["paired"]["both_passed"], 0)
         self.assertEqual(report["paired"]["disagreements"], ["poll"])
         write(self.root, report)
-        self.assertEqual(len(ET.parse(self.root / "comparison.xml").findall(".//failure")), 1)
+        self.assertEqual(
+            len(ET.parse(self.root / "comparison.xml").findall(".//failure")), 1
+        )
 
     def test_bad_evidence(self):
-        for extra in ("K poll ffffffce", "K only 00000001", "K new 00000001",
-                      "K poll 123", "PANIC", "END rush"):
+        for extra in (
+            "K poll ffffffce",
+            "K only 00000001",
+            "K new 00000001",
+            "K poll 123",
+            "PANIC",
+            "END rush",
+        ):
             with self.subTest(extra=extra):
                 self.r.write_text(self.good.replace("END rush", extra + "\nEND rush"))
                 self.assertFalse(clean(evaluate(self.root, self.spec)))
-        for data in ("", "BEGIN rush\nEND rush\n", self.good[:-10],
-                     self.good.replace("rush", "citron")):
+        for data in (
+            "",
+            "BEGIN rush\nEND rush\n",
+            self.good[:-10],
+            self.good.replace("rush", "citron"),
+        ):
             self.r.write_text(data)
             self.assertFalse(clean(evaluate(self.root, self.spec)))
         self.r.unlink()

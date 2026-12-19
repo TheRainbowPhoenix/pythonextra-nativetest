@@ -46,3 +46,13 @@ compare:
 	$(MAKE) -B kit
 	python3 tools/kit/run.py --qemu "$(or $(QEMU),qemu-system-sh4eb)"
 	python3 tools/kit/report.py
+CLANG_FORMAT ?= clang-format
+RUFF ?= ruff
+C_FILES := $(wildcard firmware/*.[ch] src/*.[ch] src/*.inc tools/*.c tools/kit/*.c)
+.PHONY: format format-check
+format:
+	$(CLANG_FORMAT) -i $(C_FILES)
+	$(RUFF) format tools
+format-check:
+	$(CLANG_FORMAT) --dry-run --Werror $(C_FILES)
+	$(RUFF) format --check tools

@@ -1,4 +1,4 @@
-/* Two static tasks, one system call, one timer. No C library. */
+/* Bare OS (no libC). Test with two static tasks, one system call, one timer */
 #define REG8(a)  (*(volatile unsigned char *)(a))
 #define REG16(a) (*(volatile unsigned short *)(a))
 #define REG32(a) (*(volatile unsigned *)(a))
@@ -28,13 +28,13 @@ static void halt(const char *message) {
     for (;;) __asm__ volatile("sleep");
 }
 
-/* Called on the interrupted task's stack. A outranks B whenever ready. */
+/* Still on the old stack here. B runs only while A sleeps */
 Frame *schedule(Frame *frame, unsigned event) {
     saved[current] = frame;
     if (event == 0x160 && current == 0) {
-        delay = frame->r[4];             /* A called dly_tsk */
+        delay = frame->r[4];             /* dly_tsk(ticks) */
     } else if (event == 0x400) {
-        REG16(0xa4490010) = 0x23;        /* acknowledge TMU0 */
+        REG16(0xa4490010) = 0x23;        /* clear UNF */
         if (delay) --delay;
     } else {
         halt("FAULT\n");
@@ -43,7 +43,7 @@ Frame *schedule(Frame *frame, unsigned event) {
     return saved[current];
 }
 
-/* B never yields. Its local counter must survive every preemption. */
+/* Leave count local. B never gives up the CPU on its own */
 static volatile unsigned request, reply;
 
 static void task_b(void) {
@@ -67,19 +67,19 @@ static void task_a(void) {
 }
 
 void boot(void) {
-    REG16(0xa4410008) = 0x20;           /* SCIF transmit */
+    REG16(0xa4410008) = 0x20;           /* SCIF Tx on */
     print("cITRON\n");
 
-    /* A uses the boot stack. Give B a fake interrupt return frame. */
+    /* A keeps the boot stack. Set up B as if it had been interrupted */
     saved[1] = &task_b_stack.initial;
     saved[1]->pc = (unsigned)task_b;
     saved[1]->sr = 0x40000000;
 
     REG8(0xa4490004) = 0;
-    REG32(0xa4490008) = 244;            /* reload */
-    REG32(0xa449000c) = 244;            /* counter */
-    REG16(0xa4490010) = 0x23;           /* interrupt enabled, P/256 */
-    REG16(0xa4080000) = 0xd000;         /* priority 13 */
+    REG32(0xa4490008) = 244;            /* TCOR0 */
+    REG32(0xa449000c) = 244;            /* TCNT0 */
+    REG16(0xa4490010) = 0x23;           /* P/256, IRQ on underflow */
+    REG16(0xa4080000) = 0xd000;         /* TMU0 priority 13 */
     REG8(0xa40800d0) = 0x10;            /* unmask TMU0 */
     REG8(0xa4490004) = 1;
     __asm__ volatile("ldc %0,sr" : : "r"(0x40000000u) : "memory");

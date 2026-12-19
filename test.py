@@ -1,4 +1,4 @@
-"""Check the exact guest transcript and independent emulator interrupt trace."""
+# Three delays of three ticks. Check SCIF output and TMU0 in the QEMU log.
 from pathlib import Path
 import subprocess
 import sys

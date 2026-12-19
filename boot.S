@@ -1,4 +1,4 @@
-/* SH4, big endian. VBR is the image base. */
+/* SH4AL-DSP (BE) / VBR is the image base */
 .section .text.start,"ax"
 .global _start
 _start:
@@ -26,7 +26,7 @@ _start:
 .Lend:   .long stack_top
 .Lboot:  .long boot
 
-/* The only system call. Its argument is in r4. */
+/* Only one system call, ticks in r4 */
 .global dly_tsk
 dly_tsk:
     trapa #32
@@ -41,7 +41,7 @@ dly_tsk:
 .align 2
 .Lex: .long 0xff000024
 
-/* The CPU selected bank 1 on exception entry. Save the task's bank 0. */
+/* CPU uses bank 1 on entry. Task r0-r7 are still in bank 0 */
 save:
     stc.l ssr,@-r15
     stc.l spc,@-r15
@@ -59,7 +59,7 @@ save:
     jsr @r0
     nop
 
-    /* This single assignment changes tasks. */
+    /* switch stacks here */
     mov r0,r15
     .irp n,0,1,2,3,4,5,6,7
     ldc.l @r15+,r\n\()_bank
@@ -78,7 +78,7 @@ save:
 .Lschedule: .long schedule
 
 .org 0x400
-1:  bra 1b       /* Unexpected TLB miss. */
+1:  bra 1b       /* TLB miss, shouldn't get here */
     nop
 
 .org 0x600

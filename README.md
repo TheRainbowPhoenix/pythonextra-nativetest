@@ -50,5 +50,12 @@ Try changing the delay to five ticks and raising the test minimum to 15.
 
 Only A may delay. B must always be runnable. These two rules let one
 counter stand in for a wait queue and remove the need for an idle task.
-This is a teaching model of µITRON scheduling. For general task creation,
+This is a teaching model of uITRON scheduling. For general task creation,
 message boxes and event flags, see the [full cITRON branch](https://github.com/TheRainbowPhoenix/pythonextra-nativetest/tree/citron).
+
+## Forgejo
+
+[boot.yml](.forgejo/workflows/boot.yml) uses the same two GHCR images
+and boot test as GitHub. The runner label here is `docker`. The job needs
+the Docker CLI and a daemon that can bind-mount the checkout at `$PWD`.
+Change `runs-on` to match your runner.

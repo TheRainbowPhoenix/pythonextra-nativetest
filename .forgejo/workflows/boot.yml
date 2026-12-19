@@ -1,18 +1,42 @@
 name: cITRON bare
 on: [push, workflow_dispatch]
+
 jobs:
   boot:
     runs-on: docker
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - uses: https://data.forgejo.org/actions/checkout@v4
+      - name: Fetch the exact revision from Forgejo
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          if ! command -v git >/dev/null; then
+            apt-get update -qq
+            apt-get install -y -qq git ca-certificates
+          fi
+          cd "$GITHUB_WORKSPACE"
+          git init -q
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          export GIT_TERMINAL_PROMPT=0
+          if ! git fetch -q --depth=1 "$url" "$GITHUB_SHA"; then
+            test -n "${TOKEN:-}"
+            auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+            export GIT_AUTH_HEADER="Authorization: Basic $auth"
+            git --config-env=http.extraHeader=GIT_AUTH_HEADER fetch -q --depth=1 "$url" "$GITHUB_SHA"
+          fi
+          git checkout -q --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Build SH4 ELF
+        uses: docker://ghcr.io/classpaddev/hollyhock-3:v2.2.2
         with:
-          persist-credentials: false
-      - run: |
-          docker run --rm --entrypoint make -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src ghcr.io/classpaddev/hollyhock-3:v2.2.2
-          docker run --rm --entrypoint python3 -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src ghcr.io/therainbowphoenix/exqlem:latest test.py qemu-system-sh4eb
-      - uses: https://data.forgejo.org/actions/upload-artifact@v3
-        if: always()
+          entrypoint: make
+          args: build/citron.elf
+
+      - name: Boot on ExQlem
+        uses: docker://ghcr.io/therainbowphoenix/exqlem:latest
         with:
-          name: citron-bare
-          path: build/
+          entrypoint: python3
+          args: test.py qemu-system-sh4eb

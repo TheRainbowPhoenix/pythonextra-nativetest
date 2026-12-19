@@ -56,6 +56,8 @@ message boxes and event flags, see the [full cITRON branch](https://github.com/T
 ## Forgejo
 
 [boot.yml](.forgejo/workflows/boot.yml) uses the same two GHCR images
-and boot test as GitHub. The runner label here is `docker`. The job needs
-the Docker CLI and a daemon that can bind-mount the checkout at `$PWD`.
-Change `runs-on` to match your runner.
+and boot test as GitHub. Forgejo checks out the commit with git and
+starts both images as container steps in the same workspace. The runner
+needs the `docker` label, container step support and access to ghcr.io.
+No Docker CLI is needed inside the job. See the job log for the serial
+output and TMU0 count.

@@ -1,0 +1,21 @@
+name: cITRON bare
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  boot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          docker run --rm --entrypoint make -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src ghcr.io/classpaddev/hollyhock-3:v2.2.2
+          docker run --rm --entrypoint python3 -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src ghcr.io/therainbowphoenix/exqlem:latest test.py qemu-system-sh4eb
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: citron-bare
+          path: build/

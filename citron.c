@@ -9,7 +9,10 @@ typedef struct {
 
 static Frame *saved[2];
 static unsigned current, delay;
-static unsigned stack_b[128] __attribute__((aligned(8)));
+static struct {
+    unsigned stack[108];
+    Frame initial;
+} task_b_stack __attribute__((aligned(8)));
 
 extern void dly_tsk(unsigned ticks);
 
@@ -68,7 +71,7 @@ void boot(void) {
     print("cITRON\n");
 
     /* A uses the boot stack. Give B a fake interrupt return frame. */
-    saved[1] = (Frame *)(stack_b + 128) - 1;
+    saved[1] = &task_b_stack.initial;
     saved[1]->pc = (unsigned)task_b;
     saved[1]->sr = 0x40000000;
 

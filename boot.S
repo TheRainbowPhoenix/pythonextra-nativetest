@@ -77,7 +77,11 @@ save:
 .align 2
 .Lschedule: .long schedule
 
-.section .irq,"ax"
+.org 0x400
+1:  bra 1b       /* Unexpected TLB miss. */
+    nop
+
+.org 0x600
     mov.l .Lint,r0
     mov.l @r0,r5
     bra save

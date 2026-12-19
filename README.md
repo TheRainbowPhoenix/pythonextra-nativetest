@@ -1,5 +1,7 @@
 # cITRON for ClassPad
 
+Start with the [Introduction to Kernel Programming](docs/primer.md). The first experiment shows how a waiting task changes a word from 41 to 42 during a send.
+
 cITRON is a small freestanding SH4A port of selected CTRON micro-C services.
 TMU0 preempts running tasks. Foreground tasks use fixed priorities and
 background peers share four-tick time slices. Two tasks run the terminal. The device task polls the SH7305 peripherals.
@@ -64,3 +66,9 @@ observations against [profile-specific expectations](tools/kit/cases.txt).
 Open the GitHub Actions job summary for the comparison table. The citron
 artifact includes both test ELFs, serial logs, JSON, Markdown and JUnit results.
 Run `make compare` locally with the SH4A toolchain and ExQlem.
+
+## Source formatting
+
+Use `make format` to apply the repository style or `make format-check` to
+verify it. This edition uses clang-format 23.1.8 for C and Ruff 0.17.8 for
+Python. The historical references and hand-written assembly are excluded.

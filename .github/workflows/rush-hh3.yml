@@ -93,8 +93,7 @@ jobs:
           python3 tools/pack.py --firmware build/rush-hh3.elf \
             --hh3 build/PythonExtra.hh3 --root build/pythonextra-root --writable \
             --out build/rush-pythonextra.elf
-      - name: Exploratory PythonExtra native gint touch boot (diagnostic, not gate)
-        continue-on-error: true
+      - name: Verify native gint touch drawing in the actual PythonExtra interpreter
         run: |
           set -euxo pipefail
           docker run --rm --entrypoint python3 -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src \
@@ -103,9 +102,23 @@ jobs:
               --out build/rush-pythonextra-test --startup 4 \
               --action sendkey:ret --action wait:2 \
               --action drag:70:170:170:340 --action wait:1 \
-              --expect-log 'PE: ABI_READY' --expect-log 'RUSH: TOUCH dispatched' \
-              --require-render
+              --expect-log 'PE: ABI_READY' --expect-log 'PE: File_Open' \
+              --require-screen-change --require-render
           cat build/rush-pythonextra-test/serial.log
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0,"tools")
+          from app_run import pixels
+          p=Path("build/rush-pythonextra-test")
+          frame=pixels(p/"final.ppm")
+          def color(x,y):
+              i=3*(y*320+x)
+              return frame[i:i+3]
+          for x,y in [(69,169),(120,255),(169,339)]:
+              assert color(x,y)==bytes((0,0,0)),f"PythonExtra gint dline missing black pixel at {x},{y}"
+          assert color(210,280)==bytes((255,255,255)),"unexpected drawing outside gesture"
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:

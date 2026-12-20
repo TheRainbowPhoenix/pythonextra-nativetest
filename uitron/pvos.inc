@@ -567,6 +567,10 @@ void timer_tick(void) {
     if (++divider == 16) {
         divider = 0;
         if (KEY_STATE) {
+#ifdef RUSH_HH3
+            /* The ClassPad PVOS release scan is timer-backed. */
+            trace("RUSH: timer key rescan\n");
+#endif
             iset_flg(1, KEY_SCAN);
         }
     }

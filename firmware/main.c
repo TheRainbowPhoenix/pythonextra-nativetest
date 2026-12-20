@@ -69,7 +69,7 @@ void firmware_fault(uint32_t spc,uint32_t ssr,uint32_t evt,uint32_t tea){
 
 #ifdef RUSH_HH3
 extern int dly_tsk(unsigned);
-static char choices[128][128];
+static char choices[64][128];
 static unsigned count;
 static unsigned lower(unsigned c){return c>='A'&&c<='Z'?c+32:c;}
 static int compare(const char *a,const char *b){
@@ -184,7 +184,7 @@ static int launcher(uint32_t *entry,uint32_t *heap){
                 os_findclose(handle);
                 return load_app(entry,heap);
             }
-            if(count==128)continue;
+            if(count==64)continue;
             unsigned i=count++;
             while(i&&compare(choices[i-1],s)>0){
                 copy(choices[i],choices[i-1],128);i--;

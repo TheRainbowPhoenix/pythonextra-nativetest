@@ -90,7 +90,7 @@ jobs:
               set -euxo pipefail
               make -C evidence/hollyhock-upstream/sdk -j2
               make -C evidence/hollyhock-upstream/demos/tetris SDK_DIR=/src/evidence/hollyhock-upstream/sdk -j2
-              make -C evidence/hexeditor-upstream SDK_DIR=/src/evidence/hollyhock-upstream/sdk -j2
+              make -C evidence/hexeditor-upstream SDK_DIR=/src/evidence/hollyhock-upstream/sdk -j2 WARNINGS='-Wall -Wextra -pedantic -Wno-error=switch'
               test -s evidence/hollyhock-upstream/demos/tetris/tetris.hh3
               test -s evidence/hexeditor-upstream/dist/CPapp.hh3
             '

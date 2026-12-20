@@ -37,8 +37,8 @@ jobs:
           docker run --rm --entrypoint python3 -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src \
             ghcr.io/therainbowphoenix/exqlem:latest tools/app_run.py \
               --qemu /usr/bin/qemu-system-sh4eb --kernel build/rush-tetris.elf \
-              --out build/rush-tetris-test --startup 4 --action key:1 \
-              --action key:2 --action key:3 --action key:4 \
+              --out build/rush-tetris-test --startup 4 --action sendkey:1 \
+              --action sendkey:2 --action sendkey:3 --action sendkey:4 \
               --action wait:2 --require-render --expect-log 'PE: ABI_READY'
           cat build/rush-tetris-test/serial.log
           python3 - <<'PY'

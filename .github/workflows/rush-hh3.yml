@@ -66,11 +66,22 @@ jobs:
             ghcr.io/therainbowphoenix/exqlem:latest tools/app_run.py \
               --qemu /usr/bin/qemu-system-sh4eb --kernel build/rush-hexeditor.elf \
               --out build/rush-hexeditor-test --startup 3 \
-              --action tap:250:500 --action wait:1 --require-render \
+              --action drag:70:170:170:340 --action wait:1 --require-render \
               --expect-log 'PE: ABI_READY' \
               --expect-log 'RUSH: TOUCH queued' \
               --expect-log 'RUSH: TOUCH dispatched'
           cat build/rush-hexeditor-test/serial.log
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          log=Path("build/rush-hexeditor-test/serial.log").read_text()
+          records=[tuple(int(v,16) for v in m) for m in re.findall(
+              r"RUSH: TOUCH dir=([0-9a-f]{8}) x=([0-9a-f]{8}) y=([0-9a-f]{8})",log)]
+          assert records, "no decoded native touchscreen coordinates"
+          assert any(d==1 and abs(x-70)<4 and abs(y-170)<4 for d,x,y in records), records
+          assert any(d==2 and abs(x-170)<4 and abs(y-340)<4 for d,x,y in records), records
+          assert any(d==64 for d,x,y in records), records
+          PY
       - name: Package actual PythonExtra HH3 with user's touch-draw Python script
         run: |
           set -euxo pipefail

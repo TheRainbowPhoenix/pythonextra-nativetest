@@ -15,9 +15,11 @@ FS_LIMIT=0x83821000
 APP_LIMIT=0x8c200000
 HIGH_APP_START=0x8cc80000
 HIGH_APP_LIMIT=0x8ce80000
+HEAP_START=0x8c280000
+HEAP_END=0x8ce80000
 DEBUG_FONT=0x8c252800
 ROM_FONT_OFFSET=0x633f50
-def parse_elf(path,lo,hi):
+def parse_elf(path,lo,hi,allowed=None):
     raw=Path(path).read_bytes()
     if len(raw)<E.size: raise ValueError("short ELF")
     ident,typ,mach,ver,entry,phoff,_,flags,ehsize,phsize,phnum,*_=E.unpack_from(raw)
@@ -29,7 +31,8 @@ def parse_elf(path,lo,hi):
         typ,off,vaddr,paddr,filesz,memsz,perm,align=P.unpack_from(raw,phoff+i*P.size)
         if typ in (2,3):raise ValueError("dynamic/interpreted ELF unsupported")
         if typ!=1 or not memsz:continue
-        if not lo<=vaddr<hi or memsz>hi-vaddr or filesz>memsz or off+filesz>len(raw) or perm&~7:
+        regions=allowed if allowed is not None else [(lo,hi)]
+        if not any(start<=vaddr<end and memsz<=end-vaddr for start,end in regions) or filesz>memsz or off+filesz>len(raw) or perm&~7:
             raise ValueError(f"invalid segment {vaddr:#x}")
         segments.append((vaddr,raw[off:off+filesz],memsz,perm))
     if entry&1 or not any(a<=entry<a+n and f&1 for a,b,n,f in segments):raise ValueError("entry outside executable segment")
@@ -125,8 +128,19 @@ def main():
     raw=Path(a.hh3).read_bytes()
     if len(raw)<E.size: raise ValueError("short HH3")
     entry=E.unpack_from(raw)[4]
-    lo,hi=(HIGH_APP_START,HIGH_APP_LIMIT) if HIGH_APP_START<=entry<HIGH_APP_LIMIT else (0x8c052800,APP_LIMIT)
-    entry,flags,app=parse_elf(a.hh3,lo,hi)
+    # As in YAL, honor every PT_LOAD rather than assuming a single section
+    # or deriving the location of all segments from the entry point.
+    # Exclude reserved launcher, VRAM, debug font, and LCD backup ranges.
+    allowed=[(0x8c052800,APP_LIMIT),(HEAP_START,HIGH_APP_LIMIT),(0x8cff0000,0x8d000000)]
+    entry,flags,app=parse_elf(a.hh3,0,HIGH_APP_LIMIT,allowed=allowed)
+    # Reserve the *lowest* loaded segment in the heap address space. A
+    # secondary PT_LOAD below a high-loaded entry must not be overwritten
+    # by the synthetic allocator before the app even starts.
+    heap_end=min([HEAP_END]+[start for start,_,_,_ in app
+                           if HEAP_START<=start<HEAP_END])
+    if heap_end<=HEAP_START+4*1024*1024+8192:
+        raise ValueError(f"HH3 PT_LOAD at {heap_end:#x} leaves less than the 4 MiB test heap")
+
     fw,_,firmware=parse_elf(a.firmware,FW,0x8cff0000)
     fs=filesystem(a.root)
     guard=b"2023.0209.1500\0";version=b"02.01.7002.0001\0"
@@ -136,7 +150,8 @@ def main():
         raise ValueError("app name must be an ASCII filename")
     guest_name=("\\fls0\\"+name).encode("ascii")
     if len(guest_name)>=128:raise ValueError("app name too long")
-    boot=struct.pack(">II128sI",0x50454254,entry,guest_name,0x464c5357 if a.writable else 0)
+    boot=struct.pack(">II128sII",0x50454254,entry,guest_name,
+                     0x464c5357 if a.writable else 0,heap_end)
     extras=[(BOOT,boot,len(boot),6),
             (FS,fs,len(fs),4),(0x814fffe0,guard,len(guard),4),
             (0x80020020,version,len(version),4),
@@ -152,7 +167,7 @@ def main():
                        (0xa4150050,struct.pack(">I",0x4384),4,6)])
     write_elf(a.out,fw,flags,app+firmware+extras)
     print(json.dumps({"hh3_sha256":hashlib.sha256(Path(a.hh3).read_bytes()).hexdigest(),
-        "entry":hex(entry),"firmware_entry":hex(fw),"filesystem_bytes":len(fs),
+        "entry":hex(entry),"firmware_entry":hex(fw),"heap_end":hex(heap_end),"filesystem_bytes":len(fs),
         "guest_app_name":guest_name.decode("ascii"),
         "app_segments":[{"address":hex(x),"file_bytes":len(b),"memory_bytes":n} for x,b,n,_ in app]},indent=2))
 if __name__=="__main__":main()

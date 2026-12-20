@@ -1,0 +1,165 @@
+name: rush7002 µITRON HH3 mini OS
+on:
+  push:
+    branches: [feat/rush7002-hh3-minios]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+jobs:
+  native-hh3:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build standalone uITRON HH3 kernel using HollyHock cross compiler
+        run: |
+          set -euxo pipefail
+          mkdir -p build
+          image=ghcr.io/classpaddev/hollyhock-3:v2.2.2
+          docker pull "$image"
+          docker image inspect "$image" --format '{{json .RepoDigests}}' > build/toolchain-digest.json
+          docker run --rm --entrypoint /bin/bash -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src "$image" \
+            -c 'set -euxo pipefail; make rush-hh3; sh4a_nofpueb-elf-readelf -l build/rush-hh3.elf'
+      - name: Package reusable Minitron launcher
+        run: |
+          python3 tools/pack.py --firmware build/rush-hh3.elf --writable --out build/minitron.elf
+          test -s build/minitron.elf
+      - name: Upload Minitron ELF
+        uses: actions/upload-artifact@v4
+        with:
+          name: minitron
+          path: build/minitron.elf
+          if-no-files-found: error
+      - name: Build unmodified upstream Tetris HH3
+        run: |
+          set -euxo pipefail
+          git clone --depth 1 https://github.com/ClasspadDev/hollyhock-3.git build/hollyhock
+          docker run --rm --entrypoint /bin/bash -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src \
+            ghcr.io/classpaddev/hollyhock-3:v2.2.2 \
+            -c 'set -euxo pipefail; make -C build/hollyhock/sdk -j2; make -C build/hollyhock/demos/tetris SDK_DIR=/src/build/hollyhock/sdk -j2'
+          python3 tools/pack.py --firmware build/rush-hh3.elf \
+            --hh3 build/hollyhock/demos/tetris/tetris.hh3 --root fixtures/root \
+            --writable --out build/rush-tetris.elf
+      - name: Build native HH3 fls0 read-write smoke app
+        run: |
+          set -euxo pipefail
+          docker run --rm --entrypoint /bin/bash -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src \
+            ghcr.io/classpaddev/hollyhock-3:v2.2.2 \
+            -c 'set -euxo pipefail; make -C fixtures/fls0-smoke SDK_DIR=/src/build/hollyhock/sdk -j2'
+          cp fixtures/fls0-smoke/fsprobe.hh3 build/fsprobe.hh3
+      - name: Boot real HH3 on µITRON, exercise keyboard and capture framebuffer
+        run: |
+          set -euxo pipefail
+          docker run --rm --entrypoint python3 -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src \
+            ghcr.io/therainbowphoenix/exqlem:latest tools/app_run.py \
+              --qemu /usr/bin/qemu-system-sh4eb --kernel build/rush-tetris.elf \
+              --out build/rush-tetris-test --startup 4 --action sendkey:1 \
+              --action sendkey:2 --action sendkey:3 --action sendkey:4 \
+              --action wait:2 --require-render --expect-log 'PE: ABI_READY'
+          cat build/rush-tetris-test/serial.log
+          python3 - <<'PY'
+          from pathlib import Path
+          root=Path("build/rush-tetris-test")
+          serial=(root/"serial.log").read_text()
+          assert serial.count("RUSH: KEY dispatched")>=4, "native key input did not reach HH3 GetInput"
+          assert (root/"startup.ppm").read_bytes()!=(root/"final.ppm").read_bytes(), "Tetris never advanced past seed prompt"
+          PY
+      - name: Build original CPHexEditor against upstream HH3 SDK
+        run: |
+          set -euxo pipefail
+          git clone --depth 1 https://github.com/PyCSharp/CPHexEditor-For-HHK3.git build/hexeditor
+          docker run --rm --entrypoint /bin/bash -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src \
+            ghcr.io/classpaddev/hollyhock-3:v2.2.2 \
+            -c 'set -euxo pipefail; make -C build/hexeditor SDK_DIR=/src/build/hollyhock/sdk WARNINGS="-Wall -Wextra -pedantic -Wno-error=switch" -j2'
+          test -s build/hexeditor/dist/CPapp.hh3
+          python3 tools/pack.py --firmware build/rush-hh3.elf \
+            --hh3 build/hexeditor/dist/CPapp.hh3 --root fixtures/root \
+            --writable --out build/rush-hexeditor.elf
+      - name: Prove native touch screen events reach original CPHexEditor
+        run: |
+          set -euxo pipefail
+          docker run --rm --entrypoint python3 -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src \
+            ghcr.io/therainbowphoenix/exqlem:latest tools/app_run.py \
+              --qemu /usr/bin/qemu-system-sh4eb --kernel build/rush-hexeditor.elf \
+              --out build/rush-hexeditor-test --startup 3 \
+              --action drag:70:170:170:340 --action wait:1 --require-render \
+              --expect-log 'PE: ABI_READY' \
+              --expect-log 'RUSH: TOUCH queued' \
+              --expect-log 'RUSH: TOUCH dispatched'
+          cat build/rush-hexeditor-test/serial.log
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          log=Path("build/rush-hexeditor-test/serial.log").read_text()
+          records=[tuple(int(v,16) for v in m) for m in re.findall(
+              r"RUSH: TOUCH dir=([0-9a-f]{8}) x=([0-9a-f]{8}) y=([0-9a-f]{8})",log)]
+          assert records, "no decoded native touchscreen coordinates"
+          assert any(d==1 and abs(x-70)<4 and abs(y-170)<4 for d,x,y in records), records
+          assert any(d==2 and abs(x-170)<4 and abs(y-340)<4 for d,x,y in records), records
+          assert any(d==64 for d,x,y in records), records
+          PY
+      - name: Package actual PythonExtra HH3 with user's touch-draw Python script
+        run: |
+          set -euxo pipefail
+          mkdir -p build/pythonextra-root
+          cp fixtures/pythonextra-touch-draw.py build/pythonextra-root/touch_draw.py
+          curl --fail --location --retry 3 \
+            https://raw.githubusercontent.com/ClasspadDev/python/main/PythonExtra.hh3 \
+            -o build/PythonExtra.hh3
+          python3 tools/pack.py --firmware build/rush-hh3.elf \
+            --hh3 build/PythonExtra.hh3 --root build/pythonextra-root --writable \
+            --out build/rush-pythonextra.elf
+      - name: Verify native gint touch drawing in the actual PythonExtra interpreter
+        run: |
+          set -euxo pipefail
+          docker run --rm --entrypoint python3 -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src \
+            ghcr.io/therainbowphoenix/exqlem:latest tools/app_run.py \
+              --qemu /usr/bin/qemu-system-sh4eb --kernel build/rush-pythonextra.elf \
+              --out build/rush-pythonextra-test --startup 4 \
+              --action sendkey:ret --action wait:2 \
+              --action drag:70:170:170:340 --action wait:2 \
+              --expect-log 'PE: ABI_READY' --expect-log 'PE: File_Open' \
+              --require-screen-change --require-render
+          cat build/rush-pythonextra-test/serial.log
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0,"tools")
+          from app_run import pixels
+          p=Path("build/rush-pythonextra-test")
+          frame=pixels(p/"final.ppm")
+          def color(x,y):
+              i=3*(y*320+x)
+              return frame[i:i+3]
+          black=bytes((0,0,0))
+          def nearby(x,y):
+              return any(color(xx,yy)==black for yy in range(y-4,y+5)
+                         for xx in range(x-4,x+5))
+          assert nearby(69,169), "touch start was not drawn"
+          assert nearby(169,339), "touch end was not drawn"
+          corridor=sum(color(x,y)==black for y in range(170,340)
+                       for x in range(max(60,70+(y-170)*100//170-6),
+                                      min(180,70+(y-170)*100//170+7)))
+          assert corridor>=20, f"no actual diagonal stroke (only {corridor} pixels)"
+          assert color(210,280)==bytes((255,255,255)),"unexpected drawing outside gesture"
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rush7002-hh3-minios-evidence
+          path: |
+            build/rush-hh3.elf
+            build/rush-hh3.map
+            build/toolchain-digest.json
+            build/rush-tetris.elf
+            build/rush-hexeditor.elf
+            build/rush-pythonextra.elf
+            build/PythonExtra.hh3
+            build/fsprobe.hh3
+            build/rush-pythonextra-test/
+            build/pythonextra-root/
+            build/hexeditor/dist/CPapp.hh3
+            build/rush-hexeditor-test/
+            build/rush-tetris-test/
+            build/hollyhock/demos/tetris/tetris.hh3

@@ -85,12 +85,34 @@ def main():
                     for down in (True,False):
                         q.call("input-send-event",events=[{"type":"key","data":{"down":down,"key":{"type":"qcode","data":fields[1]}}}])
                         time.sleep(.2)
+                elif kind=="sendkey" and len(fields)==2:
+                    # ExQlem's native PVOS keyboard tests use QMP send-key,
+                    # which drives both press and release via its KIU timer.
+                    q.call("send-key",keys=[{"type":"qcode","data":fields[1]}],**{"hold-time":100})
+                    time.sleep(.5)
                 elif kind=="tap" and len(fields)==3:
                     x,y=map(int,fields[1:])
                     if not 0<=x<320 or not 0<=y<528:raise ValueError("tap outside screen")
                     q.call("input-send-event",events=[{"type":"abs","data":{"axis":"x","value":round(x*32767/319)}},{"type":"abs","data":{"axis":"y","value":round(y*32767/527)}},{"type":"btn","data":{"button":"left","down":True}}])
                     time.sleep(.25)
                     q.call("input-send-event",events=[{"type":"btn","data":{"button":"left","down":False}}])
+                    time.sleep(.25)
+                elif kind=="drag" and len(fields)==5:
+                    x0,y0,x1,y1=map(int,fields[1:])
+                    if not all(0<=x<320 and 0<=y<528 for x,y in ((x0,y0),(x1,y1))):
+                        raise ValueError("drag outside screen")
+                    def move(x,y,down=None):
+                        ev=[{"type":"abs","data":{"axis":"x","value":round(x*32767/319)}},
+                            {"type":"abs","data":{"axis":"y","value":round(y*32767/527)}}]
+                        if down is not None:
+                            ev.append({"type":"btn","data":{"button":"left","down":down}})
+                        q.call("input-send-event",events=ev)
+                    move(x0,y0,True)
+                    time.sleep(.2)
+                    for n in range(1,7):
+                        move(round(x0+(x1-x0)*n/6),round(y0+(y1-y0)*n/6))
+                        time.sleep(.18)
+                    move(x1,y1,False)
                     time.sleep(.25)
                 elif kind=="shot" and len(fields)==2 and re.fullmatch(r"[a-zA-Z0-9_-]+",fields[1]):
                     shot(f"{i:02d}-{fields[1]}")

@@ -2,7 +2,7 @@ CROSS ?= sh4-linux-gnu-
 CC = $(CROSS)gcc
 LD = $(CROSS)ld
 CFLAGS = -mb -m4-nofpu -O2 -ffreestanding -fno-builtin -fno-pic -fno-pie -fno-stack-protector -Wall -Wextra
-OBJS = build/start.o build/main.o build/services.o build/serial.o build/debug.o
+OBJS = build/start.o build/main.o build/services.o build/extra.o build/serial.o build/debug.o
 .PHONY: all clean pack run run-app
 all: build/firmware.elf
 build/%.o: firmware/%.c firmware/abi.h
@@ -51,3 +51,24 @@ test-fsi:
 	mkdir -p build
 	cc -std=c11 -O2 -Wall -Wextra -Werror uitron/test_fsi.c "$(SPU_CORE)" -o build/test-fsi
 	LD_LIBRARY_PATH="$(dir $(SPU_CORE))" build/test-fsi
+
+
+# Opt-in µITRON + native HH3 task. The PEG C/C++ application layer is
+# deliberately excluded; no Casio ROM is linked or embedded in this ELF.
+# Use HollyHock's sh4a_nofpueb-elf GCC (not distro sh4-linux-gnu).
+RUSH_CROSS ?= sh4a_nofpueb-elf-
+RUSH_CC = $(RUSH_CROSS)gcc
+RUSH_LD = $(RUSH_CROSS)ld
+RUSH_CFLAGS = -mb -fno-leading-underscore -DRUSH_HH3 -O2 -ffreestanding -fno-builtin -fno-pic -fno-pie -fno-stack-protector -Wall -Wextra
+RUSH_SRC = uitron/start.S uitron/kernel.c uitron/boot.c uitron/hh3_input.c uitron/hh3_lcd.c firmware/main.c firmware/services.c firmware/hostfs.c firmware/extra.c firmware/debug.c firmware/serial.c
+RUSH_OBJS = $(patsubst %.S,build/rush-%.o,$(filter %.S,$(RUSH_SRC))) $(patsubst %.c,build/rush-%.o,$(filter %.c,$(RUSH_SRC)))
+.PHONY: rush-hh3
+rush-hh3: build/rush-hh3.elf
+build/rush-%.o: %.S
+	@mkdir -p $(dir $@)
+	$(RUSH_CC) $(RUSH_CFLAGS) -c $< -o $@
+build/rush-%.o: %.c firmware/abi.h uitron/kernel.h
+	@mkdir -p $(dir $@)
+	$(RUSH_CC) $(RUSH_CFLAGS) -c $< -o $@
+build/rush-hh3.elf: $(RUSH_OBJS) firmware/link.ld
+	$(RUSH_LD) -EB --gc-sections -T firmware/link.ld -Map build/rush-hh3.map -o $@ $(RUSH_OBJS)

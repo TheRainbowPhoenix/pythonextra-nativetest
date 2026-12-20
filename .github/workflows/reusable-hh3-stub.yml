@@ -79,6 +79,53 @@ jobs:
             --expect-log 'PE: APP_NAME' \
             --expect-log 'PE: File_Read hello.txt bytes=00000005' \
             --action key:ret --action wait:2 --expect-return 0
+      - name: Build real upstream HollyHock Tetris and CPHexEditor add-ins
+        run: |
+          set -euxo pipefail
+          git clone --depth 1 https://github.com/ClasspadDev/hollyhock-3.git evidence/hollyhock-upstream
+          git clone --depth 1 https://github.com/PyCSharp/CPHexEditor-For-HHK3.git evidence/hexeditor-upstream
+          image=ghcr.io/classpaddev/hollyhock-3:v2.2.2
+          docker run --rm --entrypoint /bin/bash -u "$(id -u):$(id -g)" \
+            -v "$PWD:/src" -w /src "$image" -c '
+              set -euxo pipefail
+              make -C evidence/hollyhock-upstream/sdk -j2
+              make -C evidence/hollyhock-upstream/demos/tetris SDK_DIR=/src/evidence/hollyhock-upstream/sdk -j2
+              make -C evidence/hexeditor-upstream SDK_DIR=/src/evidence/hollyhock-upstream/sdk -j2
+              test -s evidence/hollyhock-upstream/demos/tetris/tetris.hh3
+              test -s evidence/hexeditor-upstream/dist/CPapp.hh3
+            '
+      - name: Execute actual Tetris and CPHexEditor HH3 instructions in ExQlem
+        run: |
+          set -euxo pipefail
+          image=ghcr.io/therainbowphoenix/exqlem:latest
+          docker run --rm --entrypoint python3 \
+            -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src "$image" \
+            tools/run_hh3.py --firmware build/firmware.elf \
+              --hh3 evidence/hollyhock-upstream/demos/tetris/tetris.hh3 \
+              --out evidence/tetris-integration --startup 2 \
+              --action key:1 --action key:2 --action key:3 --action key:4 \
+              --action wait:2 --expect-log 'PE: ABI_READY' \
+              --expect-log 'PE: LCD_Refresh' --require-render
+          python3 -c '
+          from pathlib import Path
+          p=Path("evidence/tetris-integration/guest")
+          log=(p/"serial.log").read_text()
+          assert log.count("PE: LCD_Refresh")>=3,log
+          assert (p/"startup.ppm").read_bytes() != (p/"final.ppm").read_bytes(), "Tetris never advanced past input screen"
+          '
+          docker run --rm --entrypoint python3 \
+            -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src "$image" \
+            tools/run_hh3.py --firmware build/firmware.elf \
+              --hh3 evidence/hexeditor-upstream/dist/CPapp.hh3 \
+              --out evidence/hexeditor-integration --startup 3 \
+              --expect-log 'PE: ABI_READY' \
+              --expect-log 'PE: LCD_Refresh' --require-render
+          python3 -c '
+          from pathlib import Path
+          s=Path("evidence/hexeditor-integration/guest/serial.log").read_text()
+          assert "PE: FAULT" not in s,s
+          assert "PE: LCD_Refresh" in s,s
+          '
       - name: Upload guest logs, registers, framebuffer, images and digests
         if: always()
         uses: actions/upload-artifact@v4

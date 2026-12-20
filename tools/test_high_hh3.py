@@ -16,7 +16,7 @@ class HighLoad(unittest.TestCase):
     def test_multi_region_segments(self):
         with tempfile.TemporaryDirectory() as td:
             p=Path(td)/"split.hh3"
-            segments=[(pack.HIGH_APP_START,b"\\x00\\x09",2,5),
+            segments=[(pack.HIGH_APP_START,b"\x00\x09",2,5),
                       (0x8c900000,b"DATA",4096,6)]
             pack.write_elf(p,pack.HIGH_APP_START,0,segments)
             self.assertEqual(len(pack.parse_elf(p,0,pack.HIGH_APP_LIMIT,

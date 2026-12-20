@@ -2,8 +2,8 @@
 #include "peg.h"
 #else
 extern void firmware_main(void);
-extern void rush_hh3_key(unsigned code,unsigned direction);
-extern void rush_hh3_touch(unsigned direction,const uint32_t *adc_words);
+extern void rush_hh3_key(unsigned code, unsigned direction);
+extern void rush_hh3_touch(unsigned direction, const uint32_t *adc_words);
 #endif
 
 // The sole populated initialization list at 0x806338fc calls 0x8002a22c.
@@ -166,19 +166,26 @@ static void ini_tsk_02(void) {
 #ifdef RUSH_HH3
 /* Task 8 receives the *original* PVOS mailbox input packets. The HH3
  * application runs separately in task 11; all PEG widgets stay dormant. */
-static void hh3_application(void) { firmware_main(); }
+static void hh3_application(void) {
+    firmware_main();
+}
+
 static void menu_entry(void) {
-    CHECK(cre_tsk(11,7,hh3_application)==E_OK);
-    CHECK(act_tsk(11)==E_OK);
+    CHECK(cre_tsk(11, 7, hh3_application) == E_OK);
+    CHECK(act_tsk(11) == E_OK);
     trace("RUSH: HH3 task 11 active; native input task 8\n");
     for (;;) {
-        Message *m=receive(5);
-        CHECK(m->destination==5);
-        if(m->type==0x10 && m->source==4)
-            rush_hh3_key(m->payload[1]>>16,m->payload[0]&65535u);
-        if(m->type==0x10 && m->source==3)
-            rush_hh3_touch(m->payload[0],&m->payload[3]);
-        if(m->pool)CHECK(rel_mpf(m->pool,m)==E_OK);
+        Message *m = receive(5);
+        CHECK(m->destination == 5);
+        if (m->type == 0x10 && m->source == 4) {
+            rush_hh3_key(m->payload[1] >> 16, m->payload[0] & 65535u);
+        }
+        if (m->type == 0x10 && m->source == 3) {
+            rush_hh3_touch(m->payload[0], &m->payload[3]);
+        }
+        if (m->pool) {
+            CHECK(rel_mpf(m->pool, m) == E_OK);
+        }
     }
 }
 #else
@@ -369,7 +376,7 @@ static unsigned scan(void) {
 
 static void send_key(unsigned direction) {
 #ifdef RUSH_HH3
-    trace(direction==1 ? "RUSH: KEY DOWN\n" : direction==2 ? "RUSH: KEY HOLD\n" : "RUSH: KEY UP\n");
+    trace(direction == 1 ? "RUSH: KEY DOWN\n" : direction == 2 ? "RUSH: KEY HOLD\n"\n                                                          : "RUSH: KEY UP\n");
 #endif
     Message *m = input_packet(4, 0x20000 | direction);
     m->payload[1] = (unsigned)keymap[KEY_ROW][KEY_COL] << 16;

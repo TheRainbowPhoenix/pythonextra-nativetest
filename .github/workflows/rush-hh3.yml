@@ -71,6 +71,29 @@ jobs:
               --expect-log 'RUSH: TOUCH queued' \
               --expect-log 'RUSH: TOUCH dispatched'
           cat build/rush-hexeditor-test/serial.log
+      - name: Package actual PythonExtra HH3 with user's touch-draw Python script
+        run: |
+          set -euxo pipefail
+          mkdir -p build/pythonextra-root
+          cp fixtures/pythonextra-touch-draw.py build/pythonextra-root/touch_draw.py
+          curl --fail --location --retry 3 \
+            https://raw.githubusercontent.com/ClasspadDev/python/main/PythonExtra.hh3 \
+            -o build/PythonExtra.hh3
+          python3 tools/pack.py --firmware build/rush-hh3.elf \
+            --hh3 build/PythonExtra.hh3 --root build/pythonextra-root --writable \
+            --out build/rush-pythonextra.elf
+      - name: Exploratory PythonExtra native gint touch boot (diagnostic, not gate)
+        continue-on-error: true
+        run: |
+          set -euxo pipefail
+          docker run --rm --entrypoint python3 -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src \
+            ghcr.io/therainbowphoenix/exqlem:latest tools/app_run.py \
+              --qemu /usr/bin/qemu-system-sh4eb --kernel build/rush-pythonextra.elf \
+              --out build/rush-pythonextra-test --startup 4 \
+              --action drag:70:170:170:340 --action wait:1 \
+              --expect-log 'PE: ABI_READY' --expect-log 'RUSH: TOUCH dispatched' \
+              --require-render
+          cat build/rush-pythonextra-test/serial.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -81,6 +104,10 @@ jobs:
             build/toolchain-digest.json
             build/rush-tetris.elf
             build/rush-hexeditor.elf
+            build/rush-pythonextra.elf
+            build/PythonExtra.hh3
+            build/rush-pythonextra-test/
+            build/pythonextra-root/
             build/hexeditor/dist/CPapp.hh3
             build/rush-hexeditor-test/
             build/rush-tetris-test/

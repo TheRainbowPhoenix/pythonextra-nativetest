@@ -43,7 +43,7 @@ jobs:
           cat build/rush-tetris-test/serial.log
           python3 - <<'PY'
           from pathlib import Path
-                    root=Path("build/rush-tetris-test")
+          root=Path("build/rush-tetris-test")
           serial=(root/"serial.log").read_text()
           assert serial.count("RUSH: KEY dispatched")>=4, "native key input did not reach HH3 GetInput"
           assert (root/"startup.ppm").read_bytes()!=(root/"final.ppm").read_bytes(), "Tetris never advanced past seed prompt"

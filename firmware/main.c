@@ -58,7 +58,7 @@ void firmware_main(void){
     serial("PE: BOOT SH4BE\n");
     const struct boot_info *boot=(const void*)BOOT_ADDR;
     if(boot->magic!=0x50454254u||!((boot->entry>=0x8c052800u&&boot->entry<0x8c200000u)||
-         (boot->entry>=HIGH_APP_START&&boot->entry<HIGH_APP_END))||(boot->entry&1)){serial("PE: invalid entry\n");halt();}
+         (boot->entry>=HEAP_START&&boot->entry<HIGH_APP_END))||(boot->entry&1)){serial("PE: invalid entry\n");halt();}
     if(boot->app_name[0]){
         unsigned i=0;
         while(i<sizeof(app_name)-1 && boot->app_name[i]){
@@ -67,7 +67,11 @@ void firmware_main(void){
         app_name[i]=0;
     }
     serial("PE: APP_NAME ");serial(app_name);serial("\n");
-    init_heap(boot->entry);init_fs();init_symbols();os_lcd_clear();
+    if(boot->heap_end<=HEAP_START+4u*1024u*1024u+8192u||
+       boot->heap_end>HEAP_END||(boot->heap_end&3u)){
+        serial("PE: invalid heap reservation\n");halt();
+    }
+    init_heap(boot->heap_end);init_fs();init_symbols();os_lcd_clear();
     void *a=os_malloc(4096),*b=os_malloc(4*1024*1024);
     if(!a||!b||((uint32_t*)a)[-1]<4096||((uint32_t*)b)[-1]<4*1024*1024){
         serial("PE: allocator ABI check failed\n");halt();

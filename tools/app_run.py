@@ -88,7 +88,7 @@ def main():
                 elif kind=="sendkey" and len(fields)==2:
                     # ExQlem's native PVOS keyboard tests use QMP send-key,
                     # which drives both press and release via its KIU timer.
-                    q.call("send-key",keys=[{"type":"qcode","data":fields[1]}],**{"hold-time":250})
+                    q.call("send-key",keys=[{"type":"qcode","data":fields[1]}],**{"hold-time":100})
                     time.sleep(.5)
                 elif kind=="tap" and len(fields)==3:
                     x,y=map(int,fields[1:])

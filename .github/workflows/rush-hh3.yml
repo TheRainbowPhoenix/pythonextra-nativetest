@@ -1,0 +1,54 @@
+name: rush7002 µITRON HH3 mini OS
+on:
+  push:
+    branches: [feat/rush7002-hh3-minios]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+jobs:
+  native-hh3:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build standalone uITRON HH3 kernel using HollyHock cross compiler
+        run: |
+          set -euxo pipefail
+          mkdir -p build
+          image=ghcr.io/classpaddev/hollyhock-3:v2.2.2
+          docker pull "$image"
+          docker image inspect "$image" --format '{{json .RepoDigests}}' > build/toolchain-digest.json
+          docker run --rm --entrypoint /bin/bash -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src "$image" \
+            -c 'set -euxo pipefail; make rush-hh3; sh4a_nofpueb-elf-readelf -l build/rush-hh3.elf'
+      - name: Build unmodified upstream Tetris HH3
+        run: |
+          set -euxo pipefail
+          git clone --depth 1 https://github.com/ClasspadDev/hollyhock-3.git build/hollyhock
+          docker run --rm --entrypoint /bin/bash -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src \
+            ghcr.io/classpaddev/hollyhock-3:v2.2.2 \
+            -c 'set -euxo pipefail; make -C build/hollyhock/sdk -j2; make -C build/hollyhock/demos/tetris SDK_DIR=/src/build/hollyhock/sdk -j2'
+          python3 tools/pack.py --firmware build/rush-hh3.elf \
+            --hh3 build/hollyhock/demos/tetris/tetris.hh3 --root fixtures/root \
+            --writable --out build/rush-tetris.elf
+      - name: Boot real HH3 on µITRON, exercise keyboard and capture framebuffer
+        run: |
+          set -euxo pipefail
+          docker run --rm --entrypoint python3 -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src \
+            ghcr.io/therainbowphoenix/exqlem:latest tools/app_run.py \
+              --qemu /usr/bin/qemu-system-sh4eb --kernel build/rush-tetris.elf \
+              --out build/rush-tetris-test --startup 4 --action key:1 \
+              --action key:2 --action key:3 --action key:4 \
+              --action wait:2 --require-render --expect-log 'PE: ABI_READY'
+          cat build/rush-tetris-test/serial.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rush7002-hh3-minios-evidence
+          path: |
+            build/rush-hh3.elf
+            build/rush-hh3.map
+            build/toolchain-digest.json
+            build/rush-tetris.elf
+            build/rush-tetris-test/
+            build/hollyhock/demos/tetris/tetris.hh3

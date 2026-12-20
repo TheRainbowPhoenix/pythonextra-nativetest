@@ -41,6 +41,13 @@ jobs:
           python3 tools/pack.py --firmware build/rush-hh3.elf \
             --hh3 build/hollyhock/demos/tetris/tetris.hh3 --root fixtures/root \
             --writable --out build/rush-tetris.elf
+      - name: Build native HH3 fls0 read-write smoke app
+        run: |
+          set -euxo pipefail
+          docker run --rm --entrypoint /bin/bash -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src \
+            ghcr.io/classpaddev/hollyhock-3:v2.2.2 \
+            -c 'set -euxo pipefail; make -C fixtures/fls0-smoke SDK_DIR=/src/build/hollyhock/sdk -j2'
+          cp fixtures/fls0-smoke/fsprobe.hh3 build/fsprobe.hh3
       - name: Boot real HH3 on µITRON, exercise keyboard and capture framebuffer
         run: |
           set -euxo pipefail
@@ -141,6 +148,7 @@ jobs:
             build/rush-hexeditor.elf
             build/rush-pythonextra.elf
             build/PythonExtra.hh3
+            build/fsprobe.hh3
             build/rush-pythonextra-test/
             build/pythonextra-root/
             build/hexeditor/dist/CPapp.hh3

@@ -1,4 +1,10 @@
 #include "kernel.h"
+/* Dynamic task stacks must not collide with the fls0 writable overlay. */
+#ifdef RUSH_HH3
+#define RUSH_STACK_POOL 0x8c900000u
+#else
+#define RUSH_STACK_POOL 0x8ce80000u
+#endif
 
 enum wait { NONE, SLEEP, DELAY, SEM, FLAG, MBX, POOL, DTQS, DTQR, MTX, MPL, MBFS, MBFR, TFL };
 
@@ -362,7 +368,7 @@ void kernel_init(void) {
     sysmt.fixed_attr = (uintptr_t)mpfattr;
     sysmt.fixed_area = (uintptr_t)fixed_area;
     sysmt.fixed_size = sizeof(fixed_area);
-    sysmt.stack_pool = 0x8ce80000;
+    sysmt.stack_pool = RUSH_STACK_POOL;
     sysmt.stack_size = 0x100000;
     init_pools();
     init_sync();
@@ -528,7 +534,7 @@ int cre_tsk(int id, int priority, void (*entry)(void)) {
         return E_CTX;
     }
 
-    uint32_t (*stacks)[512] = (void *)0x8ce80000;
+    uint32_t (*stacks)[512] = (void *)RUSH_STACK_POOL;
     if (!valid(id)) {
         return E_ID;
     }

@@ -2,6 +2,7 @@
 #include "serial.h"
 extern void *os_sbrk(long);
 extern int os_sbrk_mode(int);
+extern int os_rename(const char*,const char*);
 extern int os_write(int,const void*,int),os_mkdir(const char*),os_remove(const char*);
 extern int os_open(const char*,int),os_close(int),os_read(int,void*,int),os_lseek(int,int,int),
            os_stat(const char*,struct file_stat*),os_fstat(int,struct file_stat*),
@@ -39,7 +40,7 @@ static void init_symbols(void){
     SYM("free_list_head",free_list_head);
     SYM("File_Open",os_open);SYM("File_Close",os_close);SYM("File_Read",os_read);
     SYM("File_Lseek",os_lseek);SYM("File_Stat",os_stat);SYM("File_Fstat",os_fstat);SYM("File_GetAddr",os_getaddr);
-    SYM("File_Write",os_write);SYM("File_Remove",os_remove);SYM("File_Mkdir",os_mkdir);SYM("File_Rename",os_readonly);
+    SYM("File_Write",os_write);SYM("File_Remove",os_remove);SYM("File_Mkdir",os_mkdir);SYM("File_Rename",os_rename);
     SYM("File_Flush",os_flush);SYM("File_FindFirst",os_findfirst);SYM("File_FindNext",os_findnext);SYM("File_FindClose",os_findclose);
     SYM("LCD_GetVRAMAddress",os_vram);SYM("LCD_GetSize",os_lcd_size);SYM("LCD_ClearScreen",os_lcd_clear);
     SYM("LCD_Refresh",os_lcd_refresh);SYM("Input_IsAnyKeyDown",os_any_key);
@@ -78,51 +79,71 @@ static int compare(const char *a,const char *b){
 static uint32_t word(const unsigned char *p){
     return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];
 }
+/* Load the HH3 from File_* streams, not a PEFS-only direct pointer.
+ * All program headers are validated before any guest memory is modified. */
+struct hh3_segment {
+    uint32_t offset,addr,file_bytes,mem_bytes,flags;
+};
+static struct hh3_segment hh3_segments[128];
+static unsigned char hh3_buffer[4096];
+static int read_at(int fd,uint32_t off,void *buf,unsigned len){
+    if(off>0x7fffffffu||os_lseek(fd,(int)off,0)<0)return 0;
+    return os_read(fd,buf,(int)len)==(int)len;
+}
 static int load_app(uint32_t *entry,uint32_t *heap){
-    int fd=os_open(app_name,1);
     struct file_stat st;
-    const void *ptr;
-    int ok=0;
+    unsigned char hdr[52],ph[32];
+    int fd=os_open(app_name,1),ok=0;
     if(fd<0)return 0;
-    if(os_fstat(fd,&st)||st.size<52||os_getaddr(fd,0,&ptr))goto done;
-    const unsigned char *p=ptr;
-    if(word(p)!=0x7f454c46||p[4]!=1||p[5]!=2||p[6]!=1||
-       word(p+16)!=0x0002002a||word(p+20)!=1||p[40]!=0||p[41]!=52||
-       p[42]!=0||p[43]!=32)goto done;
-    uint32_t off=word(p+28),n=((unsigned)p[44]<<8)|p[45],e=word(p+24);
-    if(!n||n>128||off>st.size||n>(st.size-off)/32||(e&1))goto done;
-    uint32_t limit=0x8c900000u;
+    if(os_fstat(fd,&st)||st.size<52||!read_at(fd,0,hdr,sizeof(hdr)))goto done;
+    if(word(hdr)!=0x7f454c46||hdr[4]!=1||hdr[5]!=2||hdr[6]!=1||
+       word(hdr+16)!=0x0002002au||word(hdr+20)!=1u||
+       hdr[40]!=0||hdr[41]!=52||hdr[42]!=0||hdr[43]!=32)goto done;
+    uint32_t phoff=word(hdr+28),n=((unsigned)hdr[44]<<8)|hdr[45];
+    uint32_t ent=word(hdr+24),limit=0x8c900000u;
     int executable=0;
+    if(!n||n>128||phoff>st.size||n>(st.size-phoff)/32||(ent&1))goto done;
     for(unsigned i=0;i<n;i++){
-        const unsigned char *h=p+off+i*32;
-        unsigned type=word(h),o=word(h+4),a=word(h+8),f=word(h+16),m=word(h+20),flags=word(h+24);
+        struct hh3_segment *s=&hh3_segments[i];
+        if(!read_at(fd,phoff+i*32,ph,sizeof(ph)))goto done;
+        uint32_t type=word(ph),a=word(ph+8),o=word(ph+4);
+        uint32_t f=word(ph+16),m=word(ph+20),flags=word(ph+24);
+        s->offset=o;s->addr=a;s->file_bytes=f;s->mem_bytes=m;s->flags=flags;
         if(type==2||type==3)goto done;
-        if(type!=1||!m)continue;
+        if(type!=1||!m){s->mem_bytes=0;continue;}
         if(!((a>=0x8c052800u&&a<0x8c200000u&&m<=0x8c200000u-a)||
              (a>=HEAP_START&&a<0x8c900000u&&m<=0x8c900000u-a)||
-             (a>=0x8cff0000u&&a<0x8d000000u&&m<=0x8d000000u-a)))goto done;
+             (a>=0x8cff0000u&&a<0x8d000000u&&m<=0x8d000000u-a)||
+             (a>=0xe5007000u&&a<0xe5009000u&&m<=0xe5009000u-a)||
+             (a>=0xe5017000u&&a<0xe5019000u&&m<=0xe5019000u-a)))goto done;
         if(f>m||o>st.size||f>st.size-o||(flags&~7u))goto done;
         for(unsigned j=0;j<i;j++){
-            const unsigned char *q=p+off+j*32;
-            unsigned b=word(q+8),s=word(q+20);
-            if(word(q)==1&&s&&a<b+s&&b<a+m)goto done;
+            const struct hh3_segment *q=&hh3_segments[j];
+            if(q->mem_bytes&&a<q->addr+q->mem_bytes&&q->addr<a+m)goto done;
         }
         if(a>=HEAP_START&&a<limit)limit=a;
-        if((flags&1)&&e>=a&&e-a<m)executable=1;
+        if((flags&1)&&ent>=a&&ent-a<m)executable=1;
     }
     if(!executable||limit<=HEAP_START+4u*1024u*1024u+8192u||(limit&3))goto done;
     for(unsigned i=0;i<n;i++){
-        const unsigned char *h=p+off+i*32;
-        unsigned a=word(h+8),f=word(h+16),m=word(h+20);
-        if(word(h)!=1||!m)continue;
-        copy((void*)a,p+word(h+4),f);
-        zero((void*)(a+f),0,m-f);
+        const struct hh3_segment *s=&hh3_segments[i];
+        if(!s->mem_bytes)continue;
+        if(os_lseek(fd,(int)s->offset,0)<0)goto done;
+        for(uint32_t j=0;j<s->file_bytes;){
+            unsigned chunk=s->file_bytes-j;
+            if(chunk>sizeof(hh3_buffer))chunk=sizeof(hh3_buffer);
+            if(os_read(fd,hh3_buffer,chunk)!=(int)chunk)goto done;
+            copy((void*)(s->addr+j),hh3_buffer,chunk);
+            j+=chunk;
+        }
+        zero((void*)(s->addr+s->file_bytes),0,s->mem_bytes-s->file_bytes);
     }
-    *entry=e;*heap=limit;ok=1;
+    *entry=ent;*heap=limit;ok=1;
 done:
     os_close(fd);
     return ok;
 }
+
 static void choose_name(unsigned i){
     const char prefix[]="\\fls0\\";
     copy(app_name,prefix,sizeof(prefix)-1);

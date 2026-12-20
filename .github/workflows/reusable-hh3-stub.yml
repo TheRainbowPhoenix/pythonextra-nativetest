@@ -1,7 +1,7 @@
 name: Reusable ClassPad HH3 autolaunch stub
 on:
   push:
-    branches: [feat/reusable-hh3-autolaunch]
+    branches: [main, feat/reusable-hh3-autolaunch]
   pull_request:
   workflow_dispatch:
 permissions:

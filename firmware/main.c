@@ -58,7 +58,8 @@ void firmware_main(void){
     serial("PE: BOOT SH4BE\n");
     const struct boot_info *boot=(const void*)BOOT_ADDR;
     if(boot->magic!=0x50454254u||!((boot->entry>=0x8c052800u&&boot->entry<0x8c200000u)||
-         (boot->entry>=HEAP_START&&boot->entry<HIGH_APP_END))||(boot->entry&1)){serial("PE: invalid entry\n");halt();}
+         (boot->entry>=HEAP_START&&boot->entry<HIGH_APP_END)||
+         (boot->entry>=0x8cff0000u&&boot->entry<0x8d000000u))||(boot->entry&1)){serial("PE: invalid entry\n");halt();}
     if(boot->app_name[0]){
         unsigned i=0;
         while(i<sizeof(app_name)-1 && boot->app_name[i]){

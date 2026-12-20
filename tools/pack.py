@@ -131,7 +131,7 @@ def main():
     # As in YAL, honor every PT_LOAD rather than assuming a single section
     # or deriving the location of all segments from the entry point.
     # Exclude reserved launcher, VRAM, debug font, and LCD backup ranges.
-    allowed=[(0x8c052800,APP_LIMIT),(HEAP_START,HIGH_APP_LIMIT)]
+    allowed=[(0x8c052800,APP_LIMIT),(HEAP_START,HIGH_APP_LIMIT),(0x8cff0000,0x8d000000)]
     entry,flags,app=parse_elf(a.hh3,0,HIGH_APP_LIMIT,allowed=allowed)
     # Reserve the *lowest* loaded segment in the heap address space. A
     # secondary PT_LOAD below a high-loaded entry must not be overwritten

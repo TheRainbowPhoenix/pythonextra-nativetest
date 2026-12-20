@@ -17,8 +17,25 @@ void os_lcd_restore(void) {
 }
 int os_debug_set_cursor(unsigned x,unsigned y){cx=x;cy=y;return 0;}
 void os_debug_get_cursor(unsigned *x,unsigned *y){if(x)*x=cx;if(y)*y=cy;}
+#ifdef RUSH_HH3
+static unsigned use_mini_font; /* Debug_Printf calls 7002 OS_GUI_PRINTF_MINI. */
+#endif
 static int draw(char c,int inv) {
 #ifdef RUSH_HH3
+    if(use_mini_font) {
+        /* OS_GUI_PRINTMINI -> FUN_8002caa4: unscaled 8x12 RGB565 glyph
+         * at x=6*cursor column, y=12*cursor row, with 2px overlap. */
+        if(c=='\n'){cx=0;cy++;return cy<HEIGHT/12;}
+        if(cx>52 || cy>43)return 0;
+        unsigned ch=(uint8_t)c;
+        if(ch<32||ch>126)ch=' ';
+        unsigned px=cx*6u,py=cy*12u;
+        for(unsigned y=0;y<12u;y++)for(unsigned x=0;x<8u;x++){
+            uint16_t color=font[(ch-32u)*96u+y*8u+x];
+            VRAM[(py+y)*WIDTH+px+x]=inv==1?(uint16_t)~color:color;
+        }
+        cx++;return 1;
+    }
     /* Recovered 7002 OS_GUI_PRINT (Debug_PrintString) at 0x8002d9f4:
      * 12-pixel cursor advance, 24-pixel line, original 8x12 RGB565 glyph
      * scaled 2x in each axis, with four columns of overlap. Source:
@@ -71,6 +88,9 @@ static void number(unsigned v,int neg,unsigned base,unsigned width,int pad,int u
 }
 void os_debug_printf(unsigned x,unsigned y,int inv,int unused,const char *fmt,...){
     (void)unused;os_debug_set_cursor(x,y);
+#ifdef RUSH_HH3
+    use_mini_font=1;
+#endif
     va_list ap;va_start(ap,fmt);
     while(*fmt){
         if(*fmt!='%'){draw(*fmt++,inv);continue;}
@@ -89,6 +109,9 @@ void os_debug_printf(unsigned x,unsigned y,int inv,int unused,const char *fmt,..
         else{draw('%',inv);draw(c,inv);}
     }
     va_end(ap);
+#ifdef RUSH_HH3
+    use_mini_font=0;
+#endif
 }
 static unsigned key(void){
     volatile uint16_t *m=(volatile uint16_t *)0xa44b0000u;

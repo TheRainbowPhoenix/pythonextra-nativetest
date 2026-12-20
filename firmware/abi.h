@@ -17,7 +17,7 @@
 #define RW_ADDR 0x8ce80000u
 #define RW_SIZE 0x140000u
 #define RW_MAGIC 0x464c5357u
-struct boot_info { uint32_t magic, entry; char app_name[128]; uint32_t rw_enable; };
+struct boot_info { uint32_t magic, entry; char app_name[128]; uint32_t rw_enable, heap_end; };
 struct fs_header { uint32_t magic, count, size; };
 struct fs_entry { char path[128]; uint32_t directory, size, offset; };
 struct file_stat { uint32_t attributes, size; uint16_t dates[6]; };
@@ -31,7 +31,7 @@ void *zero(void *d,int c,size_t n);
 void halt(void) __attribute__((noreturn));
 void *os_malloc(size_t n);
 void os_free(void *p);
-void init_heap(uint32_t app_entry);
+void init_heap(uint32_t heap_limit);
 void init_fs(void);
 
 void os_lcd_backup(void);

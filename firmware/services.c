@@ -1,6 +1,9 @@
 /* ROM-free services; signatures follow Hollyhock-3 sdk/os headers.
  * Not the Casio OS. Unsupported writes fail explicitly. */
 #include "abi.h"
+#ifdef RUSH_HH3
+#include "hostfs.h"
+#endif
 #define SCIF_TX (*(volatile uint8_t *)0xa441000cu)
 void serial(const char *s){while(*s){if(*s=='\n')SCIF_TX='\r';SCIF_TX=(uint8_t)*s++;}}
 void hex(uint32_t n){for(int i=28;i>=0;i-=4)SCIF_TX="0123456789abcdef"[(n>>i)&15];}
@@ -152,6 +155,10 @@ static int reserve(struct rw_entry *e,unsigned size){
 static void published(void){rw->generation++;}
 static struct {unsigned active,index;char dir[128],pattern[128];} find[8];
 void init_fs(void){
+#ifdef RUSH_HH3
+    if(hostfs_probe()){hostfs_mounted=1;serial("PE: live host fls0 mounted\n");return;}
+#endif
+
     rw_enabled=((const struct boot_info*)BOOT_ADDR)->rw_enable==RW_MAGIC;
     if(rw_enabled){zero(rw,0,RW_DATA);rw->magic=RW_MAGIC;rw->version=1;rw->used=RW_DATA;serial("PE: writable fls0 overlay enabled\n");}
     if(fs->magic!=0x50454653u||fs->size>FS_LIMIT-FS_ADDR||fs->size<sizeof(*fs)||fs->count>(fs->size-sizeof(*fs))/sizeof(*entries)){serial("PE: invalid filesystem\n");halt();}
@@ -179,6 +186,10 @@ static int parent_ok(const char *name){
     const struct fs_entry *e=lookup(parent);return e&&e->directory;
 }
 int os_open(const char *path,int flags){
+#ifdef RUSH_HH3
+    if(hostfs_mounted)return hostfs_open(path,flags?flags:1);
+#endif
+
     serial("PE: File_Open ");serial(path);serial("\n");
     if(flags==0)flags=1; /* preserve old stub read-open behavior */
     if(flags&~0x17||!(flags&3))return -2;
@@ -208,11 +219,19 @@ int os_open(const char *path,int flags){
     fd[n].e=w?0:e;fd[n].w=w;fd[n].flags=flags;fd[n].pos=(flags&16)?file_size(n):0;return n;
 }
 int os_close(int n){
+#ifdef RUSH_HH3
+    if(hostfs_mounted)return hostfs_close(n);
+#endif
+
     if(!valid_fd(n))return -18;
     if(writer==n){writer=0;published();rw->active_writer=0;serial("PE: File_Close committed ");serial(fd[n].w->path);serial(" bytes=");hex(fd[n].w->size);serial("\n");}
     zero(&fd[n],0,sizeof(fd[n]));return 0;
 }
 int os_read(int n,void *buf,int count){
+#ifdef RUSH_HH3
+    if(hostfs_mounted)return hostfs_read(n,buf,count);
+#endif
+
     if(!valid_fd(n))return -18;if(count<0)return -2;if(!(fd[n].flags&1))return -5;
     unsigned size=file_size(n);
     if(fd[n].pos>=size)return 0;
@@ -221,6 +240,10 @@ int os_read(int n,void *buf,int count){
     serial("PE: File_Read ");serial(fd[n].w?fd[n].w->path:fd[n].e->path);serial(" bytes=");hex(count);serial("\n");return count;
 }
 int os_write(int n,const void *buf,int count){
+#ifdef RUSH_HH3
+    if(hostfs_mounted)return hostfs_write(n,buf,count);
+#endif
+
     if(!valid_fd(n))return -18;if(count<0)return -2;if(writer!=n||!(fd[n].flags&2))return -5;
     if(!count)return 0;
     struct rw_entry *e=fd[n].w;unsigned pos=fd[n].pos;
@@ -232,6 +255,10 @@ int os_write(int n,const void *buf,int count){
     return count;
 }
 int os_lseek(int n,int off,int whence){
+#ifdef RUSH_HH3
+    if(hostfs_mounted)return hostfs_seek(n,off,whence);
+#endif
+
     if(!valid_fd(n))return -18;
     int base=whence==0?0:whence==1?(int)fd[n].pos:whence==2?(int)file_size(n):-1;
     int limit=writer==n?(int)(RW_SIZE-RW_DATA):(int)file_size(n);
@@ -244,18 +271,44 @@ static int stat_rw(const struct rw_entry *w,struct file_stat*s){
     if(w->state==3)return -14;zero(s,0,sizeof(*s));s->attributes=w->state==2?0x10:0x20;s->size=w->size;return 0;
 }
 int os_stat(const char *path,struct file_stat*s){
+#ifdef RUSH_HH3
+    if(hostfs_mounted)return hostfs_stat(path,s);
+#endif
+
     char name[128];if(normalize(path,name))return -2;
     if(!*name){zero(s,0,sizeof(*s));s->attributes=0x10;return 0;}
     struct rw_entry *w=rw_lookup(name);return w?stat_rw(w,s):stat_entry(lookup(name),s);
 }
-int os_fstat(int n,struct file_stat*s){if(!valid_fd(n))return -18;return fd[n].w?stat_rw(fd[n].w,s):stat_entry(fd[n].e,s);}
+int os_fstat(int n,struct file_stat*s){
+#ifdef RUSH_HH3
+    if(hostfs_mounted)return hostfs_fstat(n,s);
+#endif
+if(!valid_fd(n))return -18;return fd[n].w?stat_rw(fd[n].w,s):stat_entry(fd[n].e,s);}
 int os_getaddr(int n,int off,const void**addr){
+#ifdef RUSH_HH3
+    if(hostfs_mounted)return hostfs_getaddr(n,off,addr);
+#endif
+
     if(!valid_fd(n))return -18;if(off<0||(unsigned)off>=file_size(n))return -2;
     *addr=(const uint8_t*)file_data(n)+off;return 0;
 }
+int os_rename(const char *old,const char *to){
+#ifdef RUSH_HH3
+    if(hostfs_mounted)return hostfs_rename(old,to);
+#endif
+    (void)old;(void)to;return -5;
+}
 int os_readonly(void){serial("PE: read-only filesystem operation denied\n");return -5;}
-int os_flush(int n){if(!valid_fd(n))return -18;/* Publish only on close for stable mirror. */return 0;}
+int os_flush(int n){
+#ifdef RUSH_HH3
+    if(hostfs_mounted)return hostfs_flush(n);
+#endif
+if(!valid_fd(n))return -18;/* Publish only on close for stable mirror. */return 0;}
 int os_mkdir(const char *path){
+#ifdef RUSH_HH3
+    if(hostfs_mounted)return hostfs_mkdir(path);
+#endif
+
     if(!rw_enabled)return -5;
     char name[128];if(normalize(path,name)||!path_safe(name))return -2;
     if(!parent_ok(name))return -8;
@@ -264,6 +317,10 @@ int os_mkdir(const char *path){
     published();serial("PE: File_Mkdir ");serial(name);serial("\n");return 0;
 }
 int os_remove(const char *path){
+#ifdef RUSH_HH3
+    if(hostfs_mounted)return hostfs_remove(path);
+#endif
+
     if(!rw_enabled)return -5;
     char name[128];if(normalize(path,name)||!path_safe(name))return -2;
     struct rw_entry *w=rw_lookup(name);const struct fs_entry *e=lookup(name);
@@ -304,6 +361,10 @@ static int next_entry(int h,uint16_t *name,struct find_info *info){
     }serial("PE: File_FindEnd\n");return -16;
 }
 int os_findfirst(const uint16_t *pattern,int *handle,uint16_t*name,struct find_info*info){
+#ifdef RUSH_HH3
+    if(hostfs_mounted)return hostfs_findfirst(pattern,handle,name,info);
+#endif
+
     char p[128],norm[128];unsigned i=0;
     for(;i<127&&pattern[i];i++){if(pattern[i]>127)return -2;p[i]=(char)pattern[i];}
     if(pattern[i])return -2;p[i]=0;serial("PE: File_FindFirst ");serial(p);serial("\n");
@@ -315,8 +376,16 @@ int os_findfirst(const uint16_t *pattern,int *handle,uint16_t*name,struct find_i
     for(i=0;i<8;i++)if(!find[i].active){find[i].active=1;find[i].index=0;copy(find[i].dir,norm,slen(norm)+1);copy(find[i].pattern,pattern_copy,slen(pattern_copy)+1);*handle=i+1;
         int rc=next_entry(*handle,name,info);if(rc<0)find[i].active=0;return rc;}return -30;
 }
-int os_findnext(int h,uint16_t *name,struct find_info *info){return next_entry(h,name,info);}
+int os_findnext(int h,uint16_t *name,struct find_info *info){
+#ifdef RUSH_HH3
+    if(hostfs_mounted)return hostfs_findnext(h,name,info);
+#endif
+return next_entry(h,name,info);}
 int os_findclose(int h){
+#ifdef RUSH_HH3
+    if(hostfs_mounted)return hostfs_findclose(h);
+#endif
+
     if(h<1||h>8||!find[h-1].active)return -2;
     find[h-1].active=0;serial("PE: File_FindClose\n");return 0;
 }

@@ -47,6 +47,12 @@ int os_get_input(void *event, uint32_t mode, uint32_t options) {
             return 0;
         }
         if (mode!=0xffffffffu) {
+            /* The real OS's GetInput polling path has measurable overhead.
+             * Without pacing, this synthetic implementation executes Tetris's
+             * whole lifetime in a fraction of a second under QEMU TCG.
+             * A finite guest-side delay makes the nonblocking poll playable. */
+            for (volatile unsigned spin=0;spin<250000u;spin++)
+                __asm__ volatile("nop");
             zero(e,0,sizeof(*e));
             e->type=0x0fff; /* EVENT_NONE */
             return 0;

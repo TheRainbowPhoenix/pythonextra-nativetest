@@ -23,8 +23,9 @@ struct block **free_list_head = &free_head;
 static uintptr_t block_end(const struct block *b) {
     return (uintptr_t)b + 4u + b->size;
 }
-void init_heap(uint32_t app_entry) {
-    heap_end = app_entry >= HIGH_APP_START ? HIGH_APP_START : HEAP_END;
+void init_heap(uint32_t heap_limit) {
+    /* Computed by the host from every loaded PT_LOAD segment, not just e_entry. */
+    heap_end = heap_limit;
     free_head = (void *)HEAP_START;
     free_head->size = heap_end - HEAP_START - 4u;
     free_head->next = 0;
@@ -322,7 +323,9 @@ int os_findclose(int h){
 uint16_t*os_vram(void){return (uint16_t*)VRAM;}
 void os_lcd_size(unsigned*w,unsigned*h){*w=WIDTH;*h=HEIGHT;}
 void os_lcd_clear(void){for(unsigned i=0;i<WIDTH*HEIGHT;i++)VRAM[i]=0xffff;}
+#ifndef RUSH_HH3
 void os_lcd_refresh(void){serial("PE: LCD_Refresh\n");}
+#endif
 int os_any_key(void) {
     volatile uint16_t *matrix = (volatile uint16_t *)0xa44b0000u;
     for (unsigned i = 0; i < 6; i++)

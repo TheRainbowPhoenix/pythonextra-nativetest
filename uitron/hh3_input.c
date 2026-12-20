@@ -31,6 +31,7 @@ void rush_hh3_key(unsigned code,unsigned direction) {
     e.type=EVENT_KEY;
     put32(e.data,direction==1?1u:direction==2?0x100u:0x40u);
     put16(e.data+4,(uint16_t)code);
+    trace("RUSH: KEY queued\n");
     post(&e);
 }
 static unsigned divide(unsigned numerator,unsigned denominator){
@@ -62,6 +63,7 @@ void rush_hh3_touch(unsigned direction,const uint32_t *adc_words){
                         i==6?adc_words[3]>>16:adc_words[3]&65535;
         put16(e.data+12+2*i,(uint16_t)sample);
     }
+    trace("RUSH: TOUCH queued\n");
     post(&e);
 }
 int os_get_input(void *dest,uint32_t mode,uint32_t options){
@@ -77,6 +79,8 @@ int os_get_input(void *dest,uint32_t mode,uint32_t options){
     *out=events[read_index&31];
     __asm__ volatile("":::"memory");
     read_index++;
+    if(out->type==EVENT_KEY)trace("RUSH: KEY dispatched\n");
+    if(out->type==EVENT_TOUCH)trace("RUSH: TOUCH dispatched\n");
     return 0;
 }
 int os_input_get_key_state(const uint16_t *scan) {

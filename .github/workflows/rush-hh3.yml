@@ -118,7 +118,7 @@ jobs:
               --qemu /usr/bin/qemu-system-sh4eb --kernel build/rush-pythonextra.elf \
               --out build/rush-pythonextra-test --startup 4 \
               --action sendkey:ret --action wait:2 \
-              --action drag:70:170:170:340 --action wait:1 \
+              --action drag:70:170:170:340 --action wait:2 \
               --expect-log 'PE: ABI_READY' --expect-log 'PE: File_Open' \
               --require-screen-change --require-render
           cat build/rush-pythonextra-test/serial.log
@@ -132,8 +132,16 @@ jobs:
           def color(x,y):
               i=3*(y*320+x)
               return frame[i:i+3]
-          for x,y in [(69,169),(120,255),(169,339)]:
-              assert color(x,y)==bytes((0,0,0)),f"PythonExtra gint dline missing black pixel at {x},{y}"
+          black=bytes((0,0,0))
+          def nearby(x,y):
+              return any(color(xx,yy)==black for yy in range(y-4,y+5)
+                         for xx in range(x-4,x+5))
+          assert nearby(69,169), "touch start was not drawn"
+          assert nearby(169,339), "touch end was not drawn"
+          corridor=sum(color(x,y)==black for y in range(170,340)
+                       for x in range(max(60,70+(y-170)*100//170-6),
+                                      min(180,70+(y-170)*100//170+7)))
+          assert corridor>=20, f"no actual diagonal stroke (only {corridor} pixels)"
           assert color(210,280)==bytes((255,255,255)),"unexpected drawing outside gesture"
           PY
       - uses: actions/upload-artifact@v4

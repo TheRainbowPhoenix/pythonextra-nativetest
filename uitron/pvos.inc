@@ -362,6 +362,9 @@ static unsigned scan(void) {
         }
     }
     if (KEY_STATE) {
+#ifdef RUSH_HH3
+        trace("RUSH: key scan active\n");
+#endif
         return (rows[KEY_ROW / 2] >> (KEY_COL + 8 * (KEY_ROW & 1))) & 1;
     }
     return count;

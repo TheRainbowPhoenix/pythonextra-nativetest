@@ -18,6 +18,26 @@ void os_lcd_restore(void) {
 int os_debug_set_cursor(unsigned x,unsigned y){cx=x;cy=y;return 0;}
 void os_debug_get_cursor(unsigned *x,unsigned *y){if(x)*x=cx;if(y)*y=cy;}
 static int draw(char c,int inv) {
+#ifdef RUSH_HH3
+    /* Recovered 7002 OS_GUI_PRINT (Debug_PrintString) at 0x8002d9f4:
+     * 12-pixel cursor advance, 24-pixel line, original 8x12 RGB565 glyph
+     * scaled 2x in each axis, with four columns of overlap. Source:
+     * decompiled FUN_8002cb12 and OS_GUI_PRINT, not a guessed bitmap font. */
+    if(c=='\n'){cx=0;cy++;return cy<HEIGHT/24;}
+    if(cx>25 || cy>21)return 0;
+    unsigned ch=(uint8_t)c;
+    if(ch<32||ch>126)ch=' ';
+    for(unsigned y=0;y<12;y++)for(unsigned x=0;x<8;x++){
+        uint16_t color=font[(ch-32)*96+y*8+x];
+        if(inv==1)color=(uint16_t)~color;
+        unsigned px=cx*12+x*2,py=cy*24+y*2;
+        VRAM[py*WIDTH+px]=color;
+        VRAM[py*WIDTH+px+1]=color;
+        VRAM[(py+1)*WIDTH+px]=color;
+        VRAM[(py+1)*WIDTH+px+1]=color;
+    }
+    cx++;return 1;
+#else
     if(c=='\n'){cx=0;cy++;return cy<HEIGHT/14;}
     if(cx>=WIDTH/8){cx=0;cy++;}
     if(cy>=HEIGHT/14)return 0;
@@ -28,6 +48,7 @@ static int draw(char c,int inv) {
         VRAM[(cy*14+y)*WIDTH+cx*8+x]=inv?(uint16_t)~color:color;
     }
     cx++;return 1;
+#endif
 }
 int os_debug_print_string(const char *s,int inv){
     if(!s)s="(null)";

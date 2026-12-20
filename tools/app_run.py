@@ -85,6 +85,11 @@ def main():
                     for down in (True,False):
                         q.call("input-send-event",events=[{"type":"key","data":{"down":down,"key":{"type":"qcode","data":fields[1]}}}])
                         time.sleep(.2)
+                elif kind=="sendkey" and len(fields)==2:
+                    # ExQlem's native PVOS keyboard tests use QMP send-key,
+                    # which drives both press and release via its KIU timer.
+                    q.call("send-key",keys=[{"type":"qcode","data":fields[1]}],**{"hold-time":250})
+                    time.sleep(.5)
                 elif kind=="tap" and len(fields)==3:
                     x,y=map(int,fields[1:])
                     if not 0<=x<320 or not 0<=y<528:raise ValueError("tap outside screen")

@@ -46,7 +46,7 @@ static int32_t coord(unsigned raw,unsigned base,unsigned scale,unsigned size){
     unsigned px=divide((raw-base)*size,scale);
     return (int32_t)(px>=size?size-1:px);
 }
-void rush_hh3_touch(unsigned direction,const unsigned *adc_words){
+void rush_hh3_touch(unsigned direction,const uint32_t *adc_words){
     HH3Event e={0};
     e.type=EVENT_TOUCH;
     unsigned is_down=direction==0x10001u;

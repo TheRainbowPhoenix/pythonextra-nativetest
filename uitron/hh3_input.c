@@ -8,9 +8,9 @@
 enum { EVENT_KEY=0x17, EVENT_TOUCH=0x4000, EVENT_NONE=0x0fff };
 typedef struct {
     uint16_t type, zero;
-    uint8_t data[52]; /* largest HollyHock 3 Input_Event union */
+    uint8_t data[48]; /* largest HollyHock 3 Input_Event union */
 } HH3Event;
-_Static_assert(sizeof(HH3Event)==56,"HollyHock Input_Event ABI");
+_Static_assert(sizeof(HH3Event)==52,"HollyHock Input_Event ABI");
 static HH3Event events[32];
 static volatile unsigned write_index, read_index;
 static uint8_t pen_down;

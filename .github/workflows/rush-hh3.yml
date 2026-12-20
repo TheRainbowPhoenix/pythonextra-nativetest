@@ -43,12 +43,10 @@ jobs:
           cat build/rush-tetris-test/serial.log
           python3 - <<'PY'
           from pathlib import Path
-          from PIL import ImageChops,Image
-          root=Path("build/rush-tetris-test")
+                    root=Path("build/rush-tetris-test")
           serial=(root/"serial.log").read_text()
           assert serial.count("RUSH: KEY dispatched")>=4, "native key input did not reach HH3 GetInput"
-          a=Image.open(root/"startup.ppm"); b=Image.open(root/"final.ppm")
-          assert ImageChops.difference(a,b).getbbox() is not None, "Tetris never advanced past seed prompt"
+          assert (root/"startup.ppm").read_bytes()!=(root/"final.ppm").read_bytes(), "Tetris never advanced past seed prompt"
           PY
       - uses: actions/upload-artifact@v4
         if: always()

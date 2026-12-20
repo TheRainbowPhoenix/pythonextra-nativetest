@@ -60,7 +60,7 @@ RUSH_CROSS ?= sh4a_nofpueb-elf-
 RUSH_CC = $(RUSH_CROSS)gcc
 RUSH_LD = $(RUSH_CROSS)ld
 RUSH_CFLAGS = -mb -fno-leading-underscore -DRUSH_HH3 -O2 -ffreestanding -fno-builtin -fno-pic -fno-pie -fno-stack-protector -Wall -Wextra
-RUSH_SRC = uitron/start.S uitron/kernel.c uitron/boot.c uitron/hh3_input.c uitron/hh3_lcd.c firmware/main.c firmware/services.c firmware/extra.c firmware/debug.c firmware/serial.c
+RUSH_SRC = uitron/start.S uitron/kernel.c uitron/boot.c uitron/hh3_input.c uitron/hh3_lcd.c firmware/main.c firmware/services.c firmware/hostfs.c firmware/extra.c firmware/debug.c firmware/serial.c
 RUSH_OBJS = $(patsubst %.S,build/rush-%.o,$(filter %.S,$(RUSH_SRC))) $(patsubst %.c,build/rush-%.o,$(filter %.c,$(RUSH_SRC)))
 .PHONY: rush-hh3
 rush-hh3: build/rush-hh3.elf

@@ -21,6 +21,16 @@ jobs:
           docker image inspect "$image" --format '{{json .RepoDigests}}' > build/toolchain-digest.json
           docker run --rm --entrypoint /bin/bash -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src "$image" \
             -c 'set -euxo pipefail; make rush-hh3; sh4a_nofpueb-elf-readelf -l build/rush-hh3.elf'
+      - name: Package reusable Minitron launcher
+        run: |
+          python3 tools/pack.py --firmware build/rush-hh3.elf --writable --out build/minitron.elf
+          test -s build/minitron.elf
+      - name: Upload Minitron ELF
+        uses: actions/upload-artifact@v4
+        with:
+          name: minitron
+          path: build/minitron.elf
+          if-no-files-found: error
       - name: Build unmodified upstream Tetris HH3
         run: |
           set -euxo pipefail

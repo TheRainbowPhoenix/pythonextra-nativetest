@@ -1,7 +1,5 @@
 name: Native SH4 HH3 boot
 on:
-  push:
-  pull_request:
   workflow_dispatch:
     inputs:
       exqlem_run:

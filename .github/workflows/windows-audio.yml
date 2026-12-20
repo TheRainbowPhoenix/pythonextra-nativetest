@@ -1,9 +1,7 @@
 name: Build Windows SCIF audio bridge
 on:
   push:
-    branches: [feat/windows-scif-audio, main]
-    paths: ['tools/windows/**', '.github/workflows/windows-audio.yml']
-  pull_request:
+    branches: [feat/windows-scif-audio]
     paths: ['tools/windows/**', '.github/workflows/windows-audio.yml']
   workflow_dispatch:
 permissions:

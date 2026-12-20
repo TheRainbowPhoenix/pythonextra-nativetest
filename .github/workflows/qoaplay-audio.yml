@@ -1,7 +1,7 @@
 name: QOAPlay graphical audio HH3
 on:
   push:
-    branches: [main, test/qoaplay-audio]
+    branches: [test/qoaplay-audio]
   workflow_dispatch:
 permissions:
   contents: read

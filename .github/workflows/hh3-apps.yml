@@ -1,10 +1,7 @@
 name: Build independent ClassPad HH3 applications
 on:
   push:
-    branches: [main, test/qoaplay-usb]
-  pull_request:
-    branches: [feat/single-hh3-stub, main]
-    paths: ['fixtures/hh3-smoke/**', 'fixtures/qoaplay/**', '.github/workflows/hh3-apps.yml']
+    branches: [test/qoaplay-usb]
   workflow_dispatch:
 permissions:
   contents: read

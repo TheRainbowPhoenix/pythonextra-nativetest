@@ -71,6 +71,17 @@ int os_get_input(void *dest,uint32_t mode,uint32_t options){
     unsigned bits;
     (void)options;
     if(!out)return -1;
+#ifdef RUSH_HH3
+    static unsigned diagnostic_count;
+    if(diagnostic_count++<6u){
+        extern void hex(uint32_t);
+        trace("RUSH: TMU tstr=");hex(*(volatile uint8_t *)0xa4490004u);
+        trace(" tcr0=");hex(*(volatile uint16_t *)0xa4490010u);
+        trace(" ticks=");hex(ticks);
+        trace(" key_state=");hex(*(volatile uint32_t *)0x8c0a88d4u);
+        trace("\n");
+    }
+#endif
     while(read_index==write_index){
         if(mode!=0xffffffffu){*out=(HH3Event){.type=EVENT_NONE};return 0;}
         if(twai_flg(5,1,1,&bits,TMO_FEVR)!=E_OK)return -1;

@@ -72,6 +72,7 @@ int os_get_input(void *dest,uint32_t mode,uint32_t options){
     while(read_index==write_index){
         if(mode!=0xffffffffu){*out=(HH3Event){.type=EVENT_NONE};return 0;}
         if(twai_flg(5,1,1,&bits,TMO_FEVR)!=E_OK)return -1;
+        CHECK(clr_flg(5,~1u)==E_OK);
     }
     *out=events[read_index&31];
     __asm__ volatile("":::"memory");

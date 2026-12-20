@@ -48,6 +48,29 @@ jobs:
           assert serial.count("RUSH: KEY dispatched")>=4, "native key input did not reach HH3 GetInput"
           assert (root/"startup.ppm").read_bytes()!=(root/"final.ppm").read_bytes(), "Tetris never advanced past seed prompt"
           PY
+      - name: Build original CPHexEditor against upstream HH3 SDK
+        run: |
+          set -euxo pipefail
+          git clone --depth 1 https://github.com/PyCSharp/CPHexEditor-For-HHK3.git build/hexeditor
+          docker run --rm --entrypoint /bin/bash -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src \
+            ghcr.io/classpaddev/hollyhock-3:v2.2.2 \
+            -c 'set -euxo pipefail; make -C build/hexeditor SDK_DIR=/src/build/hollyhock/sdk WARNINGS="-Wall -Wextra -pedantic -Wno-error=switch" -j2'
+          test -s build/hexeditor/dist/CPapp.hh3
+          python3 tools/pack.py --firmware build/rush-hh3.elf \
+            --hh3 build/hexeditor/dist/CPapp.hh3 --root fixtures/root \
+            --writable --out build/rush-hexeditor.elf
+      - name: Prove native touch screen events reach original CPHexEditor
+        run: |
+          set -euxo pipefail
+          docker run --rm --entrypoint python3 -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src \
+            ghcr.io/therainbowphoenix/exqlem:latest tools/app_run.py \
+              --qemu /usr/bin/qemu-system-sh4eb --kernel build/rush-hexeditor.elf \
+              --out build/rush-hexeditor-test --startup 3 \
+              --action tap:250:500 --action wait:1 --require-render \
+              --expect-log 'PE: ABI_READY' \
+              --expect-log 'RUSH: TOUCH queued' \
+              --expect-log 'RUSH: TOUCH dispatched'
+          cat build/rush-hexeditor-test/serial.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -57,5 +80,8 @@ jobs:
             build/rush-hh3.map
             build/toolchain-digest.json
             build/rush-tetris.elf
+            build/rush-hexeditor.elf
+            build/hexeditor/dist/CPapp.hh3
+            build/rush-hexeditor-test/
             build/rush-tetris-test/
             build/hollyhock/demos/tetris/tetris.hh3

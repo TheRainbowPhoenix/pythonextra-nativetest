@@ -42,9 +42,15 @@ static unsigned divide(unsigned numerator,unsigned denominator){
     }
     return quotient;
 }
+/* ExQlem's cp_touch_raw and the actual 7002 I2C controller return
+ * 12-bit ADC positions in 16-bit samples with the low four bits empty.
+ * ExQlem computes raw=(base + pixel*scale/0x100)<<4, so the exact
+ * inverse uses 0x100, NOT the display dimensions (320x528).
+ * Failing to shift produces saturated right/bottom coordinates. */
 static int32_t coord(unsigned raw,unsigned base,unsigned scale,unsigned size){
+    raw >>= 4;
     if(raw<=base)return 0;
-    unsigned px=divide((raw-base)*size,scale);
+    unsigned px=divide((raw-base)*256u,scale);
     return (int32_t)(px>=size?size-1:px);
 }
 void rush_hh3_touch(unsigned direction,const uint32_t *adc_words){
@@ -63,6 +69,11 @@ void rush_hh3_touch(unsigned direction,const uint32_t *adc_words){
                         i==6?adc_words[3]>>16:adc_words[3]&65535;
         put16(e.data+12+2*i,(uint16_t)sample);
     }
+    extern void hex(uint32_t);
+    trace("RUSH: TOUCH dir="); hex(key_direction);
+    trace(" x="); hex((uint32_t)coord(adc_words[0]>>16,0x1b8,0x9e5,320));
+    trace(" y="); hex((uint32_t)coord(adc_words[0]&65535,0x104,0x660,528));
+    trace("\n");
     trace("RUSH: TOUCH queued\n");
     post(&e);
 }

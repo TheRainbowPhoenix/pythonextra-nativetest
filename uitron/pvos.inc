@@ -3,7 +3,7 @@
 #else
 extern void firmware_main(void);
 extern void rush_hh3_key(unsigned code,unsigned direction);
-extern void rush_hh3_touch(unsigned direction,const unsigned *adc_words);
+extern void rush_hh3_touch(unsigned direction,const uint32_t *adc_words);
 #endif
 
 // The sole populated initialization list at 0x806338fc calls 0x8002a22c.

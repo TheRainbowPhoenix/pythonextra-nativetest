@@ -2,6 +2,7 @@
 #include "serial.h"
 extern void *os_sbrk(long);
 extern int os_sbrk_mode(int);
+extern int os_write(int,const void*,int),os_mkdir(const char*),os_remove(const char*);
 extern int os_open(const char*,int),os_close(int),os_read(int,void*,int),os_lseek(int,int,int),
            os_stat(const char*,struct file_stat*),os_fstat(int,struct file_stat*),
            os_getaddr(int,int,const void**),os_readonly(void),os_flush(int),
@@ -32,10 +33,15 @@ static void init_symbols(void){
     SYM("free_list_head",free_list_head);
     SYM("File_Open",os_open);SYM("File_Close",os_close);SYM("File_Read",os_read);
     SYM("File_Lseek",os_lseek);SYM("File_Stat",os_stat);SYM("File_Fstat",os_fstat);SYM("File_GetAddr",os_getaddr);
-    SYM("File_Write",os_readonly);SYM("File_Remove",os_readonly);SYM("File_Mkdir",os_readonly);SYM("File_Rename",os_readonly);
+    SYM("File_Write",os_write);SYM("File_Remove",os_remove);SYM("File_Mkdir",os_mkdir);SYM("File_Rename",os_readonly);
     SYM("File_Flush",os_flush);SYM("File_FindFirst",os_findfirst);SYM("File_FindNext",os_findnext);SYM("File_FindClose",os_findclose);
     SYM("LCD_GetVRAMAddress",os_vram);SYM("LCD_GetSize",os_lcd_size);SYM("LCD_ClearScreen",os_lcd_clear);
     SYM("LCD_Refresh",os_lcd_refresh);SYM("Input_IsAnyKeyDown",os_any_key);
+    SYM("LCD_VRAMBackup",os_lcd_backup);SYM("LCD_VRAMRestore",os_lcd_restore);
+    SYM("DEBUG_FONTBASE",DEBUG_FONT_ADDR);
+    SYM("Debug_Printf",os_debug_printf);SYM("Debug_SetCursorPosition",os_debug_set_cursor);
+    SYM("Debug_GetCursorPosition",os_debug_get_cursor);SYM("Debug_PrintString",os_debug_print_string);
+    SYM("Debug_WaitKey",os_debug_wait_key);
     SYM("Serial_Open",os_serial_open);SYM("Serial_IsOpen",os_serial_isopen);
     SYM("Serial_Close",os_serial_close);SYM("Serial_Read",os_serial_read);
     SYM("Serial_ReadSingle",os_serial_readsingle);SYM("Serial_Peek",os_serial_peek);
@@ -51,7 +57,8 @@ void firmware_fault(uint32_t spc,uint32_t ssr,uint32_t evt,uint32_t tea){
 void firmware_main(void){
     serial("PE: BOOT SH4BE\n");
     const struct boot_info *boot=(const void*)BOOT_ADDR;
-    if(boot->magic!=0x50454254u||boot->entry<0x8c052800u||boot->entry>=0x8c200000u||(boot->entry&1)){serial("PE: invalid entry\n");halt();}
+    if(boot->magic!=0x50454254u||!((boot->entry>=0x8c052800u&&boot->entry<0x8c200000u)||
+         (boot->entry>=HEAP_START&&boot->entry<HIGH_APP_END))||(boot->entry&1)){serial("PE: invalid entry\n");halt();}
     if(boot->app_name[0]){
         unsigned i=0;
         while(i<sizeof(app_name)-1 && boot->app_name[i]){
@@ -60,7 +67,11 @@ void firmware_main(void){
         app_name[i]=0;
     }
     serial("PE: APP_NAME ");serial(app_name);serial("\n");
-    init_heap();init_fs();init_symbols();os_lcd_clear();
+    if(boot->heap_end<=HEAP_START+4u*1024u*1024u+8192u||
+       boot->heap_end>HEAP_END||(boot->heap_end&3u)){
+        serial("PE: invalid heap reservation\n");halt();
+    }
+    init_heap(boot->heap_end);init_fs();init_symbols();os_lcd_clear();
     void *a=os_malloc(4096),*b=os_malloc(4*1024*1024);
     if(!a||!b||((uint32_t*)a)[-1]<4096||((uint32_t*)b)[-1]<4*1024*1024){
         serial("PE: allocator ABI check failed\n");halt();

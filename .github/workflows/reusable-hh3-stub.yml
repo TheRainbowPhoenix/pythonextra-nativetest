@@ -1,0 +1,89 @@
+name: Reusable ClassPad HH3 autolaunch stub
+on:
+  push:
+    branches: [feat/reusable-hh3-autolaunch]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  build-and-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate ELF segment handling
+        run: |
+          python3 tools/test_high_hh3.py
+          python3 tools/test_mirror_fls0.py
+
+      - name: Build ROM-free HH3 stub with HollyHock 3
+        run: |
+          set -euxo pipefail
+          image=ghcr.io/classpaddev/hollyhock-3:v2.2.2
+          docker pull "$image"
+          mkdir -p evidence
+          docker image inspect "$image" --format '{{index .RepoDigests 0}}' > evidence/hollyhock-image.txt
+          docker run --rm --entrypoint /bin/bash -u "$(id -u):$(id -g)" \
+            -v "$PWD:/src" -w /src "$image" -c '
+              set -eu
+              sh4a_nofpueb-elf-gcc --version
+              make stub
+              sh4a_nofpueb-elf-readelf -h -l build/firmware.elf
+            '
+          cp build/firmware.map evidence/firmware.map
+          sha256sum build/firmware.elf > evidence/stub-sha256.txt
+      - name: Upload reusable firmware artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: classpad-hh3-autolaunch-stub
+          path: |
+            build/firmware.elf
+            build/firmware.map
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Build independent HH3 smoke app using gint
+        run: |
+          set -euxo pipefail
+          image=ghcr.io/therainbowphoenix/gint-docker@sha256:9f358bfc47ee95cfd8ee973aabdd641d995ca4bdd1324c92dc1bd87c78d8661e
+          docker pull "$image"
+          docker image inspect "$image" --format '{{index .RepoDigests 0}}' > evidence/gint-image.txt
+          docker run --rm --entrypoint /bin/bash -v "$PWD:/src" -w /src "$image" -c '
+            set -euxo pipefail
+            git clone https://github.com/TheRainbowPhoenix/gint-exword.git /tmp/gint-native
+            cd /tmp/gint-native
+            git checkout b5dcf320f03890dbe4ed4b6b1e0872c36d167f7f
+            fxsdk build-cp
+            fxsdk build-cp install
+            cd /src/fixtures/hh3-smoke
+            fxsdk build-cp
+            test -s HH3Smoke.hh3
+          '
+          sha256sum fixtures/hh3-smoke/HH3Smoke.hh3 > evidence/smoke-hh3-sha256.txt
+
+      - name: Boot the independent HH3 with ExQlem
+        run: |
+          set -euxo pipefail
+          image=ghcr.io/therainbowphoenix/exqlem:latest
+          docker pull "$image"
+          runtime=$(docker image inspect --format '{{.Id}}' "$image")
+          docker image inspect --format '{{index .RepoDigests 0}}' "$runtime" > evidence/exqlem-image.txt
+          docker run --rm --pull never "$runtime" qemu-system-sh4eb --version
+          docker run --rm --pull never --entrypoint python3 \
+            -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src "$runtime" \
+            tools/run_hh3.py --firmware build/firmware.elf \
+            --hh3 fixtures/hh3-smoke/HH3Smoke.hh3 \
+            --root fixtures/hh3-smoke/root --out evidence/smoke \
+            --expect-log 'PE: APP_NAME' \
+            --expect-log 'PE: File_Read hello.txt bytes=00000005' \
+            --action key:ret --action wait:2 --expect-return 0
+      - name: Upload guest logs, registers, framebuffer, images and digests
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: classpad-hh3-autolaunch-evidence
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 14

@@ -72,6 +72,14 @@ int os_get_input(void *dest,uint32_t mode,uint32_t options){
     (void)options;
     if(!out)return -1;
 #ifdef RUSH_HH3
+    /* HollyHock's user-mode initialization can start TMU2 while clearing
+     * TSTR.TMU0. Preserve TMU2 and restore the µITRON scheduler tick. */
+    volatile uint8_t *tstr=(volatile uint8_t *)0xa4490004u;
+    if(!(*tstr&1u)){
+        *tstr|=1u;
+        trace("RUSH: TMU0 restored after HH3 init\n");
+    }
+
     static unsigned diagnostic_count;
     if(diagnostic_count++<6u){
         extern void hex(uint32_t);

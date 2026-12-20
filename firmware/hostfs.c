@@ -7,7 +7,8 @@
  * the original HH3 File_* ABI stays unchanged.
  */
 #include "hostfs.h"
-#define FSIO ((volatile uint32_t *)0xa4cf0000u)
+/* Para-virtual ClassPad host filesystem transport, NOT SDHI/FLCTL. */
+#define FSIO ((volatile uint32_t *)0xa5f00000u)
 #define FSIO_MAGIC 0x43504631u
 
 enum {

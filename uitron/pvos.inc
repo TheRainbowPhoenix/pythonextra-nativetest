@@ -376,7 +376,13 @@ static unsigned scan(void) {
 
 static void send_key(unsigned direction) {
 #ifdef RUSH_HH3
-    trace(direction == 1 ? "RUSH: KEY DOWN\n" : direction == 2 ? "RUSH: KEY HOLD\n"\n                                                          : "RUSH: KEY UP\n");
+    if (direction == 1) {
+        trace("RUSH: KEY DOWN\n");
+    } else if (direction == 2) {
+        trace("RUSH: KEY HOLD\n");
+    } else {
+        trace("RUSH: KEY UP\n");
+    }
 #endif
     Message *m = input_packet(4, 0x20000 | direction);
     m->payload[1] = (unsigned)keymap[KEY_ROW][KEY_COL] << 16;

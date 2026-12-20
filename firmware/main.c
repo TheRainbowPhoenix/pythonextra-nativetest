@@ -65,12 +65,151 @@ static void init_symbols(void){
 void firmware_fault(uint32_t spc,uint32_t ssr,uint32_t evt,uint32_t tea){
     serial("PE: FAULT spc=");hex(spc);serial(" ssr=");hex(ssr);serial(" expevt=");hex(evt);serial(" tea=");hex(tea);serial("\n");halt();
 }
+
+#ifdef RUSH_HH3
+extern int dly_tsk(unsigned);
+static char choices[128][128];
+static unsigned count;
+static unsigned lower(unsigned c){return c>='A'&&c<='Z'?c+32:c;}
+static int compare(const char *a,const char *b){
+    while(*a&&lower(*a)==lower(*b)){a++;b++;}
+    return (int)lower(*a)-(int)lower(*b);
+}
+static uint32_t word(const unsigned char *p){
+    return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];
+}
+static int load_app(uint32_t *entry,uint32_t *heap){
+    int fd=os_open(app_name,1);
+    struct file_stat st;
+    const void *ptr;
+    int ok=0;
+    if(fd<0)return 0;
+    if(os_fstat(fd,&st)||st.size<52||os_getaddr(fd,0,&ptr))goto done;
+    const unsigned char *p=ptr;
+    if(word(p)!=0x7f454c46||p[4]!=1||p[5]!=2||p[6]!=1||
+       word(p+16)!=0x0002002a||word(p+20)!=1||p[40]!=0||p[41]!=52||
+       p[42]!=0||p[43]!=32)goto done;
+    uint32_t off=word(p+28),n=((unsigned)p[44]<<8)|p[45],e=word(p+24);
+    if(!n||n>128||off>st.size||n>(st.size-off)/32||(e&1))goto done;
+    uint32_t limit=0x8c900000u;
+    int executable=0;
+    for(unsigned i=0;i<n;i++){
+        const unsigned char *h=p+off+i*32;
+        unsigned type=word(h),o=word(h+4),a=word(h+8),f=word(h+16),m=word(h+20),flags=word(h+24);
+        if(type==2||type==3)goto done;
+        if(type!=1||!m)continue;
+        if(!((a>=0x8c052800u&&a<0x8c200000u&&m<=0x8c200000u-a)||
+             (a>=HEAP_START&&a<0x8c900000u&&m<=0x8c900000u-a)||
+             (a>=0x8cff0000u&&a<0x8d000000u&&m<=0x8d000000u-a)))goto done;
+        if(f>m||o>st.size||f>st.size-o||(flags&~7u))goto done;
+        for(unsigned j=0;j<i;j++){
+            const unsigned char *q=p+off+j*32;
+            unsigned b=word(q+8),s=word(q+20);
+            if(word(q)==1&&s&&a<b+s&&b<a+m)goto done;
+        }
+        if(a>=HEAP_START&&a<limit)limit=a;
+        if((flags&1)&&e>=a&&e-a<m)executable=1;
+    }
+    if(!executable||limit<=HEAP_START+4u*1024u*1024u+8192u||(limit&3))goto done;
+    for(unsigned i=0;i<n;i++){
+        const unsigned char *h=p+off+i*32;
+        unsigned a=word(h+8),f=word(h+16),m=word(h+20);
+        if(word(h)!=1||!m)continue;
+        copy((void*)a,p+word(h+4),f);
+        zero((void*)(a+f),0,m-f);
+    }
+    *entry=e;*heap=limit;ok=1;
+done:
+    os_close(fd);
+    return ok;
+}
+static void choose_name(unsigned i){
+    const char prefix[]="\\fls0\\";
+    copy(app_name,prefix,sizeof(prefix)-1);
+    unsigned j=0;
+    while(choices[i][j]&&j<sizeof(app_name)-sizeof(prefix)){
+        app_name[sizeof(prefix)-1+j]=choices[i][j];j++;
+    }
+    app_name[sizeof(prefix)-1+j]=0;
+}
+static void draw_menu(unsigned selected){
+    os_lcd_clear();
+    os_debug_set_cursor(0,0);
+    os_debug_print_string("Minitron",0);
+    unsigned first=selected/20*20;
+    for(unsigned i=first;i<count&&i<first+20;i++){
+        char line[26];unsigned j=0;
+        while(j<25&&choices[i][j]){line[j]=choices[i][j];j++;}
+        line[j]=0;
+        os_debug_set_cursor(0,i-first+2);
+        os_debug_print_string(line,i==selected);
+    }
+    os_lcd_refresh();
+}
+static int launcher(uint32_t *entry,uint32_t *heap){
+    uint16_t pattern[]={ '*',0 },name[128];
+    struct find_info info;
+    int handle;
+    int rc=os_findfirst(pattern,&handle,name,&info);
+    if(!rc){
+        do{
+            unsigned n=0;
+            while(n<127&&name[n])n++;
+            if(info.type!=1||n<5||n>120||name[n-4]!='.'||
+               lower(name[n-3])!='h'||lower(name[n-2])!='h'||name[n-1]!='3')continue;
+            char s[128];for(unsigned j=0;j<n;j++)s[j]=(char)name[j];s[n]=0;
+            if(!compare(s,"autorun.hh3")){
+                copy(choices[0],s,n+1);choose_name(0);
+                os_findclose(handle);
+                return load_app(entry,heap);
+            }
+            if(count==128)continue;
+            unsigned i=count++;
+            while(i&&compare(choices[i-1],s)>0){
+                copy(choices[i],choices[i-1],128);i--;
+            }
+            copy(choices[i],s,n+1);
+        }while(!os_findnext(handle,name,&info));
+        os_findclose(handle);
+    }
+    if(!count){
+        os_lcd_clear();os_debug_set_cursor(0,0);
+        os_debug_print_string("No HH3 files",0);os_lcd_refresh();return 0;
+    }
+    unsigned selected=0,elapsed=0,automatic=1;
+    draw_menu(selected);
+    for(;;){
+        uint32_t event[13]={0};
+        os_get_input(event,0,0x10);
+        if((event[0]>>16)==0x17&&event[1]==1){
+            unsigned key=event[2]>>16;
+            if(key==0x94)break;
+            automatic=0;
+            if(key==0x90&&selected)selected--;
+            if(key==0x91&&selected+1<count)selected++;
+            draw_menu(selected);
+        }
+        if(automatic&&elapsed>=2000000u)break;
+        dly_tsk(10000);elapsed+=10000;
+    }
+    choose_name(selected);
+    return load_app(entry,heap);
+}
+#endif
+
 void firmware_main(void){
     serial("PE: BOOT SH4BE\n");
     const struct boot_info *boot=(const void*)BOOT_ADDR;
-    if(boot->magic!=0x50454254u||!((boot->entry>=0x8c052800u&&boot->entry<0x8c200000u)||
-         (boot->entry>=HEAP_START&&boot->entry<HIGH_APP_END)||
-         (boot->entry>=0x8cff0000u&&boot->entry<0x8d000000u))||(boot->entry&1)){serial("PE: invalid entry\n");halt();}
+    uint32_t entry=boot->entry,heap_end=boot->heap_end;
+#ifdef RUSH_HH3
+    if(boot->magic==0x50454254u&&!entry){
+        init_fs();
+        if(!launcher(&entry,&heap_end)){serial("PE: no valid HH3\n");halt();}
+    }
+#endif
+    if(boot->magic!=0x50454254u||!((entry>=0x8c052800u&&entry<0x8c200000u)||
+         (entry>=HEAP_START&&entry<HIGH_APP_END)||
+         (entry>=0x8cff0000u&&entry<0x8d000000u))||(entry&1)){serial("PE: invalid entry\n");halt();}
     if(boot->app_name[0]){
         unsigned i=0;
         while(i<sizeof(app_name)-1 && boot->app_name[i]){
@@ -79,23 +218,23 @@ void firmware_main(void){
         app_name[i]=0;
     }
     serial("PE: APP_NAME ");serial(app_name);serial("\n");
-    if(boot->heap_end<=HEAP_START+4u*1024u*1024u+8192u||
-       boot->heap_end>HEAP_END||(boot->heap_end&3u)){
+    if(heap_end<=HEAP_START+4u*1024u*1024u+8192u||
+       heap_end>HEAP_END||(heap_end&3u)){
         serial("PE: invalid heap reservation\n");halt();
     }
 #ifdef RUSH_HH3
-    init_heap(boot->heap_end < 0x8c900000u ? boot->heap_end : 0x8c900000u);
+    init_heap(heap_end < 0x8c900000u ? heap_end : 0x8c900000u);
 #else
-    init_heap(boot->heap_end);
+    init_heap(heap_end);
 #endif
-    init_fs();init_symbols();os_lcd_clear();
+    if(boot->entry) init_fs();init_symbols();os_lcd_clear();
     void *a=os_malloc(4096),*b=os_malloc(4*1024*1024);
     if(!a||!b||((uint32_t*)a)[-1]<4096||((uint32_t*)b)[-1]<4*1024*1024){
         serial("PE: allocator ABI check failed\n");halt();
     }
     os_free(b);os_free(a);
     serial("PE: allocator ABI OK\n");
-    serial("PE: ABI_READY entry=");hex(boot->entry);serial("\n");
+    serial("PE: ABI_READY entry=");hex(entry);serial("\n");
     /* Direct boot starts with IMASK=15; a normal OS-to-HH3 call does not.
      * gint saves and restores IMASK around driver initialization, so leave
      * it unmasked before entering the application. The board powers up with
@@ -104,7 +243,7 @@ void firmware_main(void){
     __asm__ volatile("stc sr,%0" : "=r"(sr));
     sr &= ~0xf0u;
     __asm__ volatile("ldc %0,sr" : : "r"(sr) : "memory");
-    int rc=((int(*)(int,char**,char**))(uintptr_t)boot->entry)(1,argv,env);
+    int rc=((int(*)(int,char**,char**))(uintptr_t)entry)(1,argv,env);
     if(os_serial_isopen()) os_serial_close(0);
     serial("PE: APP_RETURN ");hex(rc);serial("\n");halt();
 }

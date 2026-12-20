@@ -119,7 +119,7 @@ def debug_font(rom=None):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--firmware",required=True);p.add_argument("--hh3",required=True)
+    p.add_argument("--firmware",required=True);p.add_argument("--hh3")
     p.add_argument("--root",help="Optional read-only fixture directory")
     p.add_argument("--app-name",help="Guest filename (default: HH3 basename)")
     p.add_argument("--out",required=True)
@@ -127,26 +127,28 @@ def main():
     p.add_argument("--writable",action="store_true",help="Enable bounded RAM overlay for fls0; export with tools/mirror_fls0.py")
     p.add_argument("--debug-font-rom",type=Path,help="Local 7002 ROM dump; extract only the debug font into the boot ELF")
     a=p.parse_args()
-    raw=Path(a.hh3).read_bytes()
-    if len(raw)<E.size: raise ValueError("short HH3")
-    entry=E.unpack_from(raw)[4]
-    # As in YAL, honor every PT_LOAD rather than assuming a single section
-    # or deriving the location of all segments from the entry point.
-    # Exclude reserved launcher, VRAM, debug font, and LCD backup ranges.
-    allowed=[(0x8c052800,APP_LIMIT),(HEAP_START,HIGH_APP_LIMIT),(0x8cff0000,0x8d000000)]
-    entry,flags,app=parse_elf(a.hh3,0,HIGH_APP_LIMIT,allowed=allowed)
-    # Reserve the *lowest* loaded segment in the heap address space. A
-    # secondary PT_LOAD below a high-loaded entry must not be overwritten
-    # by the synthetic allocator before the app even starts.
-    heap_end=min([HEAP_END]+[start for start,_,_,_ in app
-                           if HEAP_START<=start<HEAP_END])
-    if heap_end<=HEAP_START+4*1024*1024+8192:
-        raise ValueError(f"HH3 PT_LOAD at {heap_end:#x} leaves less than the 4 MiB test heap")
+    entry,flags,app,heap_end=0,0,[],HEAP_END
+    if a.hh3:
+        raw=Path(a.hh3).read_bytes()
+        if len(raw)<E.size: raise ValueError("short HH3")
+        entry=E.unpack_from(raw)[4]
+        # As in YAL, honor every PT_LOAD rather than assuming a single section
+        # or deriving the location of all segments from the entry point.
+        # Exclude reserved launcher, VRAM, debug font, and LCD backup ranges.
+        allowed=[(0x8c052800,APP_LIMIT),(HEAP_START,HIGH_APP_LIMIT),(0x8cff0000,0x8d000000)]
+        entry,flags,app=parse_elf(a.hh3,0,HIGH_APP_LIMIT,allowed=allowed)
+        # Reserve the *lowest* loaded segment in the heap address space. A
+        # secondary PT_LOAD below a high-loaded entry must not be overwritten
+        # by the synthetic allocator before the app even starts.
+        heap_end=min([HEAP_END]+[start for start,_,_,_ in app
+                               if HEAP_START<=start<HEAP_END])
+        if heap_end<=HEAP_START+4*1024*1024+8192:
+            raise ValueError(f"HH3 PT_LOAD at {heap_end:#x} leaves less than the 4 MiB test heap")
 
     fw,_,firmware=parse_elf(a.firmware,FW,0x8cff0000)
     fs=filesystem(a.root)
     guard=b"2023.0209.1500\0";version=b"02.01.7002.0001\0"
-    name=a.app_name or Path(a.hh3).name
+    name=a.app_name or (Path(a.hh3).name if a.hh3 else "launcher.hh3")
     if not name.lower().endswith(".hh3"):name+=".hh3"
     if not name or any(c in name for c in "/\\\0:") or any(ord(c)<32 or ord(c)>126 for c in name):
         raise ValueError("app name must be an ASCII filename")
@@ -168,7 +170,7 @@ def main():
                        (0xa4150024,struct.pack(">I",0x5000),4,6),
                        (0xa4150050,struct.pack(">I",0x4384),4,6)])
     write_elf(a.out,fw,flags,app+firmware+extras)
-    print(json.dumps({"hh3_sha256":hashlib.sha256(Path(a.hh3).read_bytes()).hexdigest(),
+    print(json.dumps({"hh3_sha256":hashlib.sha256(Path(a.hh3).read_bytes()).hexdigest() if a.hh3 else None,
         "entry":hex(entry),"firmware_entry":hex(fw),"heap_end":hex(heap_end),"filesystem_bytes":len(fs),
         "guest_app_name":guest_name.decode("ascii"),
         "app_segments":[{"address":hex(x),"file_bytes":len(b),"memory_bytes":n} for x,b,n,_ in app]},indent=2))
